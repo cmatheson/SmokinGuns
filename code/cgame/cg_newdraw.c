@@ -2120,7 +2120,8 @@ void CG_OwnerDraw(itemDef_t *item, float x, float y, float w, float h, float tex
 			int height;
 			int newy;
 
-			if ( buyitem->weapon_sort != cg.menustat )
+			if ( buyitem->weapon_sort != cg.menustat
+			|| (buyitem->giType == IT_POWERUP && buyitem->giTag == PW_SCOPE) )
 				continue;
 			j++;
 
