@@ -36,7 +36,10 @@ def run_game(args, game_id, mapname, port, extra, results, lock):
            "+set", "fs_basepath", args.basepath, "+set", "fs_homepath", home,
            "+set", "dedicated", "1", "+set", "net_port", str(port), "+set", "sv_pure", "0",
            "+set", "vm_game", "0", "+set", "g_gametype", "5", "+set", "sv_maxclients", "16",
-           "+set", "timescale", str(args.timescale), "+set", "g_roundtime", str(args.roundtime),
+           # timescale stretches each server frame, so raise sv_fps to keep
+           # 50 ms game frames, or bots think and move in coarse steps
+           "+set", "timescale", str(args.timescale), "+set", "sv_fps", str(int(20 * args.timescale)),
+           "+set", "g_roundtime", str(args.roundtime),
            "+set", "bot_minplayers", "0", "+set", "g_doWarmup", "0",
            "+set", "bot_nochat", "1", "+set", "com_hunkmegs", "128"] + extra
     cmd += ["+map", mapname]
