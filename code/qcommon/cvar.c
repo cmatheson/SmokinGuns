@@ -648,6 +648,15 @@ void Cvar_SetSafe( const char *var_name, const char *value )
 				"modify \"%s\"", var_name );
 		return;
 	}
+
+	// Latched cvars from game modules take effect when the subsystem
+	// restarts, like "set" from the console. Forcing them would, for
+	// example, change sv_maxclients under a running server.
+	if((flags != CVAR_NONEXISTENT) && (flags & CVAR_LATCH))
+	{
+		Cvar_Set2( var_name, value, qfalse );
+		return;
+	}
 	Cvar_Set( var_name, value );
 }
 
