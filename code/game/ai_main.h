@@ -299,6 +299,9 @@ typedef struct bot_state_s
 	int br_option;						// what the learned policy chose, BRO_*
 	float br_optionTime;				// when to choose again
 	vec3_t br_front;					// the spot right in front of the door to breach
+	int br_jumpThrow;					// 1: jump to throw over a counter, 2: jumped
+	float br_doorDodgeUntil;				// backing off a rotating door until then
+	vec3_t br_doorDodgeDir;
 	float br_frontTime;					// when br_front was last set
 #endif
 	//

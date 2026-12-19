@@ -2210,6 +2210,14 @@ qboolean G_RadiusDamage ( vec3_t origin, gentity_t *attacker, float damage, floa
 
 		points = damage * ( 1.0 - dist / radius );
 
+#ifdef SMOKINGUNS
+		{
+			extern vmCvar_t bot_br_debug;
+			if ( bot_br_debug.integer > 1 && ent->classname && !Q_stricmp( ent->classname, "func_breakable" ) )
+				G_Printf( "BRBLAST t=%d at=(%.0f %.0f %.0f) ent=%d dist=%.0f points=%.0f candamage=%d health=%d\n",
+					level.time, origin[0], origin[1], origin[2], ent->s.number, dist, points, CanDamage( ent, origin ), ent->health );
+		}
+#endif
 		if( CanDamage (ent, origin) ) {
 			if( LogAccuracyHit( ent, attacker ) ) {
 				hitClient = qtrue;

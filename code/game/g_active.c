@@ -430,7 +430,15 @@ void G_TouchTriggers( gentity_t *ent ) {
 				hit->s.pos.trType != TR_STATIONARY)
 				continue;
 
-			if(!G_CanEntityBeActivated(ent, hit, qtrue))
+			// a door's leaf is often clip with only a handle that stops
+			// shots; a bot walking into the door opens it
+			if ( ( ent->r.svFlags & SVF_BOT ) ) {
+				vec3_t bmins, bmaxs;
+				VectorAdd( mins, tv( -6, -6, 0 ), bmins );
+				VectorAdd( maxs, tv( 6, 6, 0 ), bmaxs );
+				if ( !trap_EntityContact( bmins, bmaxs, hit ) && !G_CanEntityBeActivated( ent, hit, qtrue ) )
+					continue;
+			} else if(!G_CanEntityBeActivated(ent, hit, qtrue))
 				continue;
 
 			hit->use(hit, NULL, ent);

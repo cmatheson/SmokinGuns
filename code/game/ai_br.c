@@ -47,6 +47,8 @@ extern bot_state_t *botstates[MAX_CLIENTS];
 #define BR_THROW_RANGE	90.0f
 // distance of the spot a breacher walks to in front of a door
 #define BR_STAND_DIST	36.0f
+// eye height gained at the top of a jump, a little short of it
+#define BR_JUMP_HEIGHT	44.0f
 // the blast reaches about 250 units
 #define BR_SAFE_DIST	380.0f
 
@@ -937,12 +939,24 @@ static void BotBR_CheckBreach(bot_state_t *bs) {
 	if (!BotBR_InFrontOfDoor(bs, door))
 		return;
 	BotBR_BlastPoint(bs, door, center);
-	trap_Trace(&tr, bs->eye, NULL, NULL, center, bs->entitynum, MASK_SOLID);
-	// a counter or sill just short of the spot stops the stick close enough,
-	// as long as the spot itself is open
-	if (tr.fraction < 1.0f && tr.entityNum != door &&
-		(Distance(tr.endpos, center) > 24 || (trap_PointContents(center, door) & CONTENTS_SOLID)))
+	if (trap_PointContents(center, door) & CONTENTS_SOLID)
 		return;
+	bs->br_jumpThrow = 0;
+	trap_Trace(&tr, bs->eye, NULL, NULL, center, bs->entitynum, MASK_SOLID);
+	// a counter or sill just short of the spot stops the stick close enough;
+	// the underside of one doesn't
+	if (tr.fraction < 1.0f && tr.entityNum != door &&
+		(Distance(tr.endpos, center) > 24 || tr.plane.normal[2] < -0.5f)) {
+		// over a counter: throw from the top of a jump
+		vec3_t high;
+		VectorCopy(bs->eye, high);
+		high[2] += BR_JUMP_HEIGHT;
+		trap_Trace(&tr, high, NULL, NULL, center, bs->entitynum, MASK_SOLID);
+		if (tr.fraction < 1.0f && tr.entityNum != door &&
+			(Distance(tr.endpos, center) > 24 || tr.plane.normal[2] < -0.5f))
+			return;
+		bs->br_jumpThrow = 1;
+	}
 
 	bs->br_door = door;
 	BotBR_SetState(bs, BRS_EQUIP);
@@ -1074,6 +1088,12 @@ static void BotBR_BlastPoint(bot_state_t *bs, int door, vec3_t out) {
 
 	for (i = 0; i < 3; i++) {
 		float below = ent->r.absmin[i] - (bs->origin[i] + pmaxs[i]);
+		if (i == 2 && !BotBR_IsHatch(door)) {
+			// a door set high, like a safe on a counter, still faces sideways
+			out[i] = Com_Clamp(MIN(ent->r.absmin[i] + 4, (ent->r.absmin[i] + ent->r.absmax[i]) * 0.5f),
+				MAX(ent->r.absmax[i] - 4, (ent->r.absmin[i] + ent->r.absmax[i]) * 0.5f), bs->origin[i]);
+			continue;
+		}
 		float above = (bs->origin[i] + pmins[i]) - ent->r.absmax[i];
 		float lo = MIN(ent->r.absmin[i] + 4, (ent->r.absmin[i] + ent->r.absmax[i]) * 0.5f);
 		float hi = MAX(ent->r.absmax[i] - 4, (ent->r.absmin[i] + ent->r.absmax[i]) * 0.5f);
@@ -1093,8 +1113,9 @@ static void BotBR_BlastPoint(bot_state_t *bs, int door, vec3_t out) {
 	if (axis == 2)
 		return;
 	// in front of a door in a wall it comes to rest on the floor
+	// (or on whatever the door stands on, when that's above the bot)
+	out[2] = MAX(MIN(out[2], bs->origin[2]), ent->r.absmin[2] + 8);
 	VectorCopy(out, end);
-	out[2] = MIN(out[2], bs->origin[2]);
 	end[2] = out[2] - 128;
 	trap_Trace(&tr, out, NULL, NULL, end, door, MASK_SOLID);
 	if (!tr.startsolid && tr.fraction < 1.0f) {
@@ -1411,6 +1432,20 @@ static void BotBR_Unstick(bot_state_t *bs) {
 		vec3_t end, mins = { -15, -15, -24 }, maxs = { 15, 15, 32 };
 		VectorMA(bs->origin, 64, dir, end);
 		trap_Trace(&tr, bs->origin, mins, maxs, end, bs->entitynum, MASK_PLAYERSOLID);
+		if (tr.startsolid) {
+			int list[16], n, k;
+			vec3_t a, b;
+			VectorAdd(bs->origin, mins, a);
+			VectorAdd(bs->origin, maxs, b);
+			n = trap_EntitiesInBox(a, b, list, 16);
+			for (k = 0; k < n; k++)
+				if (list[k] != bs->client)
+					G_Printf("BRSTUCKIN %d ent=%d %s contents=%x mover=%d angles=(%.0f %.0f %.0f) view=(%.0f %.0f)\n", bs->client, list[k],
+						g_entities[list[k]].classname, g_entities[list[k]].r.contents, g_entities[list[k]].moverState,
+						g_entities[list[k]].r.currentAngles[0], g_entities[list[k]].r.currentAngles[1],
+						g_entities[list[k]].r.currentAngles[2], bs->viewangles[0], bs->viewangles[1]);
+			G_Printf("BRSTUCKIN %d pointcontents=%x\n", bs->client, trap_PointContents(bs->origin, bs->entitynum));
+		}
 		G_Printf("BRSTUCK %d pos=(%.0f %.0f %.0f) dir=(%.2f %.2f) frac=%.2f ent=%d %s contents=%x normal=(%.2f %.2f %.2f) startsolid=%d\n",
 			bs->client, bs->origin[0], bs->origin[1], bs->origin[2], dir[0], dir[1], tr.fraction, tr.entityNum,
 			tr.entityNum < ENTITYNUM_WORLD ? g_entities[tr.entityNum].classname : "world", tr.contents,
@@ -1594,6 +1629,41 @@ static void BotBR_PutAwayDynamite(bot_state_t *bs) {
 Called after the AI nodes ran, so the breach overrides their choice of
 weapon, view and buttons
 */
+/*
+A rotating door swinging towards the bot stops against it, and a bot that
+keeps walking into it holds it there for good: step back and let it open
+*/
+static qboolean BotBR_ClearSwingingDoor(bot_state_t *bs) {
+	gentity_t *self = &g_entities[bs->client];
+	int list[16], n, i;
+	vec3_t mins, maxs;
+
+	if (bs->br_doorDodgeUntil > FloatTime()) {
+		trap_EA_Move(bs->client, bs->br_doorDodgeDir, 300);
+		return qtrue;
+	}
+	VectorAdd(self->r.absmin, tv(-8, -8, 0), mins);
+	VectorAdd(self->r.absmax, tv(8, 8, 0), maxs);
+	n = trap_EntitiesInBox(mins, maxs, list, ARRAY_LEN(list));
+	for (i = 0; i < n; i++) {
+		gentity_t *door = &g_entities[list[i]];
+		vec3_t center;
+		if (door->s.eType != ET_MOVER || !(door->s.eFlags & EF_ROTATING_DOOR) ||
+			door->moverState == MOVER_POS1 || door->moverState == MOVER_POS2)
+			continue;
+		VectorAdd(door->r.absmin, door->r.absmax, center);
+		VectorScale(center, 0.5f, center);
+		VectorSubtract(bs->origin, center, bs->br_doorDodgeDir);
+		bs->br_doorDodgeDir[2] = 0;
+		if (VectorNormalize(bs->br_doorDodgeDir) < 1)
+			continue;
+		bs->br_doorDodgeUntil = FloatTime() + 0.6f;
+		trap_EA_Move(bs->client, bs->br_doorDodgeDir, 300);
+		return qtrue;
+	}
+	return qfalse;
+}
+
 void BotBR_Actions(bot_state_t *bs) {
 	vec3_t center, dir, angles;
 	float elapsed;
@@ -1610,9 +1680,12 @@ void BotBR_Actions(bot_state_t *bs) {
 	BotBR_RecordTrail(bs);
 	if (!BotBR_IsRobber(bs)) {
 		bs->br_state = BRS_NONE;
-		BotBR_Flee(bs);
+		if (!BotBR_Flee(bs))
+			BotBR_ClearSwingingDoor(bs);
 		return;
 	}
+	if (bs->br_state == BRS_NONE && BotBR_ClearSwingingDoor(bs))
+		return;
 
 	if (bs->cur_ps.powerups[PW_GOLD]) {
 		BotBR_FinishEscape(bs);
@@ -1676,6 +1749,12 @@ void BotBR_Actions(bot_state_t *bs) {
 		VectorCopy(angles, bs->viewangles);
 		trap_EA_View(bs->client, bs->viewangles);
 		if (bs->br_state == BRS_RELEASE) {
+			// the stick leaves the hand 460ms after the press; a jump
+			// peaks about 340ms after takeoff
+			if (bs->br_jumpThrow == 1 && elapsed >= 0.12f) {
+				trap_EA_Jump(bs->client);
+				bs->br_jumpThrow = 2;
+			}
 			// the throw goes where we look when it leaves the hand
 			if (BotBR_OwnDynamiteFlying(bs) || bs->cur_ps.weapon != WP_DYNAMITE ||
 				bs->cur_ps.stats[STAT_WP_MODE] >= 0 || elapsed > 1.5f)
@@ -1687,7 +1766,7 @@ void BotBR_Actions(bot_state_t *bs) {
 			BotBR_PickRetreat(bs, center, bs->br_door);
 			bs->br_fleeUntil = FloatTime() + 0.5f;
 			if (bot_br_debug.integer)
-				G_Printf("BRTHROW %d at=(%.0f %.0f %.0f) blast=(%.0f %.0f %.0f) retreat=(%.0f %.0f %.0f) trail=%d\n", bs->client,
+				G_Printf("BRTHROW %d t=%d jump=%d at=(%.0f %.0f %.0f) blast=(%.0f %.0f %.0f) retreat=(%.0f %.0f %.0f) trail=%d\n", bs->client, level.time, bs->br_jumpThrow,
 					bs->origin[0], bs->origin[1], bs->origin[2], center[0], center[1], center[2],
 					bs->br_retreat[0], bs->br_retreat[1], bs->br_retreat[2], bs->br_trailCount);
 		} else if (bs->br_state == BRS_LIGHT && elapsed > 3.0f) {

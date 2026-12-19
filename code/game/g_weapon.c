@@ -1437,6 +1437,13 @@ void weapon_dynamite_fire (gentity_t *ent) {
 		return;
 	}
 
+	{
+		extern vmCvar_t bot_br_debug;
+		if ( bot_br_debug.integer > 1 && ( ent->r.svFlags & SVF_BOT ) )
+			G_Printf( "BRRELEASE %d t=%d muzzle=(%.0f %.0f %.0f) fwd=(%.2f %.2f %.2f) ground=%d velz=%.0f\n", ent->s.number,
+				level.time, muzzle[0], muzzle[1], muzzle[2], forward[0], forward[1], forward[2],
+				ent->client->ps.groundEntityNum != ENTITYNUM_NONE, ent->client->ps.velocity[2] );
+	}
 	fire_dynamite (ent, muzzle, forward, 700);
 }
 
