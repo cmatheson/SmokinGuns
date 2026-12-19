@@ -148,6 +148,11 @@ BotRecordNodeSwitch
 void BotRecordNodeSwitch(bot_state_t *bs, char *node, char *str, char *s) {
 	char netname[MAX_NETNAME];
 
+	// a node can enter several others in one frame, so the count can
+	// pass the number of node runs that BotDeathmatchAI allows
+	if (numnodeswitches >= ARRAY_LEN(nodeswitch))
+		return;
+
 	ClientName(bs->client, netname, sizeof(netname));
 	Com_sprintf(nodeswitch[numnodeswitches], 144, "%s at %2.1f entered %s: %s from %s\n", netname, FloatTime(), node, str, s);
 #ifdef DEBUG

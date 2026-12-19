@@ -722,7 +722,7 @@ qboolean G_OpenFileAiNode(const char *filename){
 		return qfalse;
 	}
 	if ( len > MAX_AINODEFILE ) {
-		G_Printf("ai file too big: %s! %d > " STRING(AINODE_FILE_MAX_SIZE) "\n", filename);
+		G_Printf("ai file too big: %s! %d > " STRING(AINODE_FILE_MAX_SIZE) "\n", filename, len);
 		trap_FS_FCloseFile( file );
 		return qfalse;
 	}
