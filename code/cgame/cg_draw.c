@@ -4345,6 +4345,52 @@ static void CG_DrawTourneyScoreboard( void ) {
 #endif
 
 #ifdef SMOKINGUNS
+/*
+=================
+CG_SelectMarkedWeapon
+
+Switch to the weapon marked in the weapon selection
+=================
+*/
+void CG_SelectMarkedWeapon( void ) {
+	playerState_t *ps = &cg.snap->ps;
+
+	if ( !cg.markedweapon ) {
+		return;
+	}
+
+	if (cg.markedweapon != cg.weaponSelect)
+		cg.lastusedweapon = cg.weaponSelect;
+
+	if (ps->stats[STAT_FLAGS] & SF_SEC_PISTOL
+		&& cg.markedweapon != WP_AKIMBO
+		&& bg_weaponlist[cg.markedweapon].wp_sort == WPS_PISTOL
+		&& cg.markedfirstpistol) {
+	// Player has two same pistols and change to one pistol,
+	// the one in the left holster.
+
+		if (cg.markedweapon == cg.weaponSelect) {
+		// Last selected weapon was the other pistol of the same type.
+		// Before the change, the current one will become the secondary pistol
+		// and will be in the left holster.
+			cg.lastusedweapon = WP_SEC_PISTOL;
+		}
+
+		// Keep the selected weapon type.
+		// cg.weaponSelect will be restored in
+		// -> ./cgame/cg_view.c, CG_DrawActiveFrame()
+		cg._weaponSelect = cg.markedweapon;
+		cg.weaponSelect = WP_SEC_PISTOL;
+	}
+	else
+		cg.weaponSelect = cg.markedweapon;
+
+	cg.weaponSelectTime = cg.time;
+	cg.markedweapon = 0;
+
+	trap_Cvar_Set("cl_menu", "0");
+}
+
 static void CheckWeaponChange(void){
 	playerState_t *ps = &cg.snap->ps;
 	static int delay;
@@ -4366,36 +4412,7 @@ static void CheckWeaponChange(void){
 		delay++;
 
 		if(Menu_IsKeyDown("+attack")) {
-			if (cg.markedweapon != cg.weaponSelect)
-				cg.lastusedweapon = cg.weaponSelect;
-
-			if (ps->stats[STAT_FLAGS] & SF_SEC_PISTOL
-				&& cg.markedweapon != WP_AKIMBO
-				&& bg_weaponlist[cg.markedweapon].wp_sort == WPS_PISTOL
-				&& cg.markedfirstpistol) {
-			// Player has two same pistols and change to one pistol,
-			// the one in the left holster.
-
-				if (cg.markedweapon == cg.weaponSelect) {
-				// Last selected weapon was the other pistol of the same type.
-				// Before the change, the current one will become the secondary pistol
-				// and will be in the left holster.
-					cg.lastusedweapon = WP_SEC_PISTOL;
-				}
-
-				// Keep the selected weapon type.
-				// cg.weaponSelect will be restored in
-				// -> ./cgame/cg_view.c, CG_DrawActiveFrame()
-				cg._weaponSelect = cg.markedweapon;
-				cg.weaponSelect = WP_SEC_PISTOL;
-			}
-			else
-				cg.weaponSelect = cg.markedweapon;
-
-			cg.weaponSelectTime = cg.time;
-			cg.markedweapon = 0;
-
-			trap_Cvar_Set("cl_menu", "0");
+			CG_SelectMarkedWeapon();
 		}
 
 		if(trap_Key_IsDown(K_ESCAPE)) {

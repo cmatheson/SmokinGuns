@@ -150,6 +150,7 @@ vmCvar_t	cg_autoswitch;
 vmCvar_t	cg_ignore;
 vmCvar_t	cg_simpleItems;
 vmCvar_t	cg_fov;
+vmCvar_t	cg_weaponSelectConfirm;
 #ifndef SMOKINGUNS
 vmCvar_t	cg_zoomFov;
 #endif
@@ -334,6 +335,9 @@ static cvarTable_t		cvarTable[] = {
 	{ &cg_fov, "cg_fov", "90", CVAR_ARCHIVE },
 #else
 	{ &cg_fov, "cg_fov", "90", CVAR_CHEAT },
+	// 0: mouse wheel and number keys switch weapons right away,
+	// 1: they mark a weapon in the selection list and fire confirms
+	{ &cg_weaponSelectConfirm, "cg_weaponSelectConfirm", "0", CVAR_ARCHIVE },
 #endif
 	{ &cg_viewsize, "cg_viewsize", "100", CVAR_ARCHIVE },
 	{ &cg_shadows, "cg_shadows", "1", CVAR_ARCHIVE  },
