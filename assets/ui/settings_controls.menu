@@ -20,7 +20,6 @@ menuDef {
 	onEsc { close control_menu ; close setup_menu ; open main }
 		disableColor .5 .5 .5 1
 
-
 itemDef {
 	name window
 	group grpControlbutton
@@ -47,7 +46,6 @@ itemDef {
 	visible 0
 	  	decoration
 	}
-
 
 itemDef {
 	name ctr_look
@@ -402,7 +400,6 @@ itemDef {
 		mouseexit { hide keyBindStatus }
 			}
 
-
 	itemDef {
 	  		name shoot
 		group grpControls
@@ -607,7 +604,6 @@ itemDef {
 		mouseexit { hide keyBindStatus }
 			}
 
-
 itemDef {
 	name ctr_miscellaneous
 	text "Misc/Chat"
@@ -690,86 +686,12 @@ itemDef {
 			}
 
 	itemDef {
-		name misc
-		group grpControls
-		type ITEM_TYPE_MULTI
-		text "Acceleration factor:"
-		cvar "cl_mouseAccel"
-		cvarFloatList { "None" 0 "x1" 1 "x2" 2 "x3" 3 "x4" 4 "x5" 5 "x6" 6 "x7" 7 "x8" 8 "x9" 9 "x10" 10 }
-		rect 50 160 220 25
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 110
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		mouseenter { show toggle_factor_message }
-		mouseexit { hide toggle_factor_message }
-	}
-
-	itemDef {
-		name misc
-		group grpControls
-		type ITEM_TYPE_MULTI
-		text "Acceleration style:"
-		cvar "cl_mouseAccelStyle"
-		cvarFloatList { "Classic style" 0 "Quake-live style" 1 }
-		rect 50 185 220 25
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 110
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvarTest "cl_mouseAccel"
-		disableCvar { "0" }
-		mouseenter { show toggle_style_message }
-		mouseexit { hide toggle_style_message }
-	}
-
-	itemDef {
-		name misc
-		group grpControls
-		type ITEM_TYPE_SLIDER
-		text "Acceleration Offset:"
-		cvarfloat "cl_mouseAccelOffset" 5 0.1 30
-		rect 50 210 220 25
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 110
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		mouseenter { show slider_message }
-		mouseexit { hide slider_message }
-		cvarTest "cl_mouseAccelStyle"
-		enableCvar { "1" }
-	}
-
-	itemDef {
-		name misc
-		group grpControls
-		type ITEM_TYPE_NUMERICFIELD
-		text ""
-		cvar "cl_mouseAccelOffset"
-		rect 280 210 40 25
-		textalign ITEM_ALIGN_LEFT
-		textalignx 0
-		textaligny 11
-		textscale .2
-		forecolor 1 1 1 1
-		visible 0
-		cvarTest "cl_mouseAccel"
-		disableCvar { "0" }
-	}
-
-	itemDef {
 	  		name misc
 		group grpControls
 	  		type ITEM_TYPE_SLIDER
 		text "Sensitivity:"
-		cvarfloat "sensitivity" 5 1 30
-		rect 50 235 220 25
+		cvarfloat "sensitivity" 2.5 0.2 8
+		rect 50 160 220 25
 	  		textalign ITEM_ALIGN_RIGHT
 	  		textalignx 110
 	  		textaligny 12
@@ -781,12 +703,43 @@ itemDef {
 			}
 
 	itemDef {
+		name misc
+		group grpControls
+		type ITEM_TYPE_NUMERICFIELD
+		text ""
+		cvar "sensitivity"
+		maxchars 5
+		rect 280 160 40 25
+		textalign ITEM_ALIGN_LEFT
+		textalignx 0
+		textaligny 12
+		textscale .25
+		forecolor 1 1 1 1
+		visible 0
+	}
+
+	itemDef {
+		name misc
+		group grpControls
+		type ITEM_TYPE_TEXT
+		text "Same scale as Counter-Strike 2"
+		rect 50 180 220 20
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 220
+		textaligny 12
+		textscale .2
+		forecolor 1 1 1 .6
+		visible 0
+		decoration
+	}
+
+	itemDef {
 	  		name misc
 		group grpControls
 	  		type ITEM_TYPE_YESNO
 		text "Invert Mouse:"
 		cvar "ui_mousePitch"
-		rect 50 260 220 25
+		rect 50 205 220 25
 	  		textalign ITEM_ALIGN_RIGHT
 	  		textalignx 110
 	  		textaligny 12
@@ -797,24 +750,6 @@ itemDef {
 		mouseenter { show yesno_message }
 		mouseexit { hide yesno_message }
 			}
-
-	itemDef {
-	  		name misc
-		group grpControls
-	  		type ITEM_TYPE_YESNO
-		text "Smooth Mouse:"
-		cvar "m_filter"
-		rect 50 285 220 25
-	  		textalign ITEM_ALIGN_RIGHT
-	  		textalignx 110
-	  		textaligny 12
-		textscale .28
-	  		forecolor 1 1 1 1
-	  		visible 0
-		mouseenter { show yesno_message }
-		mouseexit { hide yesno_message }
-			}
-
 
 itemDef {
 	  		name chat
@@ -881,7 +816,6 @@ itemDef {
 	  		forecolor 1 1 1 1
 	  		visible 0
 			}
-
 
 	itemDef {
 	  		name chat
@@ -980,7 +914,6 @@ itemDef {
 		mouseenter { show keyBindStatus }
 		mouseexit { hide keyBindStatus }
 	}
-
 
 //	TOOLS 	MESSAGE	//
 

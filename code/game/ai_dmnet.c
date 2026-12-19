@@ -104,7 +104,7 @@ ai_nodes aus der .ai-Datei geladen werden.
 #include "match.h"			//string matching types and vars
 
 // for the voice chats
-#include "../../ui/menudef.h"
+#include "../../assets/ui/menudef.h"
 
 //goal flag, see ../botlib/be_ai_goal.h for the other GFL_*
 #define GFL_AIR			128

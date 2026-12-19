@@ -53,7 +53,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define GAMENAME_FOR_MASTER		"smokinguns"
 #define CINEMATICS_LOGO			"idlogo.RoQ"
 #define CINEMATICS_INTRO			"intro.RoQ"
-#define CONFIG_PREFIX				"smokinguns"
+#define CONFIG_PREFIX				"smokinguns2"	// new name so old configs don't override the new defaults
 
 // Heartbeat for dpmaster protocol.
 #define HEARTBEAT_FOR_MASTER		GAMENAME_FOR_MASTER

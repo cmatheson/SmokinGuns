@@ -56,7 +56,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 // for the voice chats
 #ifdef SMOKINGUNS
-#include "../../ui/menudef.h"
+#include "../../assets/ui/menudef.h"
 #endif
 
 #define TIME_BETWEENCHATTING	25
