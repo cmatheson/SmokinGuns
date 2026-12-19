@@ -8,7 +8,9 @@
 # from (default: SmokinGuns.orig). Set CMAKE to pick a cmake binary and
 # SDL2_DIR to point at a static SDL2's cmake directory. On Linux, run this
 # somewhere with an old glibc (scripts/release-chroot.sh sets one up) so
-# the result runs on older distributions too.
+# the result runs on older distributions too. TARGET=windows cross-builds
+# with MinGW-w64 (see scripts/build-windows.sh). For debugging, set
+# BUILD_TYPE=RelWithDebInfo and NOSTRIP=1.
 set -euo pipefail
 
 src=$(cd "$(dirname "$0")/.." && pwd)
@@ -17,12 +19,20 @@ cmake=${CMAKE:-cmake}
 build=${BUILD_DIR:-$src/build-release}
 dist=$src/dist
 
-case "$(uname -s)" in
-	Linux) os=linux; exe=smokinguns; dll=.so ;;
-	Darwin) os=macos; exe=smokinguns; dll=.dylib ;;
-	*) echo "unsupported host; see scripts/build-windows.sh" >&2; exit 1 ;;
-esac
+extra=()
+strip=strip
 arch=$(uname -m)
+case "${TARGET:-$(uname -s)}" in
+	Linux) os=linux; exe=smokinguns; dll=.so
+		extra=(-DCMAKE_EXE_LINKER_FLAGS=-static-libgcc -DCMAKE_SHARED_LINKER_FLAGS=-static-libgcc) ;;
+	Darwin) os=macos; exe=smokinguns; dll=.dylib ;;
+	windows) os=windows; exe=smokinguns.exe; dll=.dll; arch=x86_64
+		strip=x86_64-w64-mingw32-strip
+		# link the MinGW runtime in so the exe needs only system DLLs
+		extra=(-DCMAKE_TOOLCHAIN_FILE="$src/cmake/toolchains/mingw-w64-x86_64.cmake"
+			-DCMAKE_EXE_LINKER_FLAGS=-static -DCMAKE_SHARED_LINKER_FLAGS=-static) ;;
+	*) echo "unsupported target" >&2; exit 1 ;;
+esac
 # module names inside the pak, by the ARCH_STRING the game was built for;
 # macOS builds are universal
 archs=$arch
@@ -33,7 +43,7 @@ for f in "$data/smokinguns/sg_pak0.pk3" "$data/smokinguns/included_fanpak0.pk3" 
 done
 
 "$cmake" -S "$src" -B "$build" -G Ninja \
-	-DCMAKE_BUILD_TYPE=Release \
+	-DCMAKE_BUILD_TYPE=${BUILD_TYPE:-Release} \
 	-DBUILD_SERVER=OFF \
 	-DBUILD_RENDERER_GL2=OFF \
 	-DBUILD_GAME_QVMS=OFF \
@@ -41,12 +51,11 @@ done
 	-DUSE_INTERNAL_SDL=OFF \
 	-DUSE_HTTP=OFF \
 	-DUSE_OPENAL=OFF \
-	-DCMAKE_EXE_LINKER_FLAGS="-static-libgcc" \
-	-DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc" \
+	"${extra[@]}" \
 	${SDL2_DIR:+-DSDL2_DIR="$SDL2_DIR"}
 "$cmake" --build "$build"
 
-out=$build/Release
+out=$build/${BUILD_TYPE:-Release}
 [ -d "$out" ] || out=$build
 mods=$out/modules/smokinguns
 
@@ -61,7 +70,7 @@ fi
 for m in cgame qagame ui; do
 	cp "$mods/$m$dll" "$stage/$m$dll"
 done
-strip "$stage"/* 2>/dev/null || strip -x "$stage"/*
+[ -n "${NOSTRIP:-}" ] || $strip "$stage"/* 2>/dev/null || $strip -x "$stage"/*
 
 args=()
 for m in cgame qagame ui; do
@@ -90,6 +99,7 @@ if [ $os = macos ]; then
 	ls -l "$dist/smokinguns-macos.zip"
 else
 	target=$dist/smokinguns-$os-$arch
+	[ $os = windows ] && target=$target.exe
 	cat "$stage/$exe" "$stage/data.pk3" > "$target"
 	chmod 755 "$target"
 	ls -l "$target"

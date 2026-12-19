@@ -650,7 +650,7 @@ void *Sys_LoadGameDllFromMemory(const char *name, const void *data, int len,
 	dir = Cvar_VariableString("fs_homestatepath");
 	if(!*dir)
 		dir = Sys_DefaultHomeStatePath();
-	Com_sprintf(cachePath, sizeof(cachePath), "%s%cbin%c%08x-%s", dir, PATH_SEP, PATH_SEP,
+	Com_sprintf(cachePath, sizeof(cachePath), "%s%cbin%c%08x-%s" DLL_EXT, dir, PATH_SEP, PATH_SEP,
 		(unsigned)Com_BlockChecksum(data, len), name);
 
 	if(!Sys_WriteMemoryLibrary(name, data, len, cachePath, libPath, sizeof(libPath)))

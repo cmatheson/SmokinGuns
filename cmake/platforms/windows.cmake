@@ -29,8 +29,12 @@ endif()
 
 list(APPEND CLIENT_DEFINITIONS USE_ICON)
 
+# Some windres versions lose the quotes in a -D value, so the icon path
+# goes through a generated header instead
+file(WRITE ${CMAKE_BINARY_DIR}/win_icon.h "#define WINDOWS_ICON_PATH \"${WINDOWS_ICON_PATH}\"\n")
 set_source_files_properties(${SOURCE_DIR}/sys/win_resource.rc
-    PROPERTIES COMPILE_DEFINITIONS WINDOWS_ICON_PATH="${WINDOWS_ICON_PATH}")
+    PROPERTIES COMPILE_DEFINITIONS USE_WINDOWS_ICON_HEADER
+    INCLUDE_DIRECTORIES ${CMAKE_BINARY_DIR})
 
 if(MSVC)
     # We have our own manifest, disable auto creation
