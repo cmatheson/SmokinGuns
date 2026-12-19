@@ -130,10 +130,12 @@ static void PP_DeleteFramebuffers( void ) {
 	pp_width = pp_height = 0;
 }
 
+static GLenum pp_colorFormat = GL_RGBA16;
+
 static qboolean PP_CreateFramebuffers( int width, int height ) {
 	GLint maxSamples = 0;
 	int samples = r_ext_multisample->integer;
-	GLenum colorFormat = GL_RGBA16;
+	GLenum colorFormat = pp_colorFormat;
 
 	PP_DeleteFramebuffers();
 
@@ -175,9 +177,14 @@ static qboolean PP_CreateFramebuffers( int width, int height ) {
 		qglFramebufferRenderbuffer( GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, pp_depthRb );
 	}
 	if ( qglCheckFramebufferStatus( GL_FRAMEBUFFER ) != GL_FRAMEBUFFER_COMPLETE ) {
-		ri.Printf( PRINT_WARNING, "Post process framebuffer incomplete\n" );
 		qglBindFramebuffer( GL_FRAMEBUFFER, 0 );
 		PP_DeleteFramebuffers();
+		if ( pp_colorFormat != GL_RGBA8 ) {
+			// some older drivers can't render to 16 bit textures
+			pp_colorFormat = GL_RGBA8;
+			return PP_CreateFramebuffers( width, height );
+		}
+		ri.Printf( PRINT_WARNING, "Post process framebuffer incomplete\n" );
 		return qfalse;
 	}
 
