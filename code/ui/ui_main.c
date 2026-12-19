@@ -110,6 +110,12 @@ static const serverFilter_t serverFilters[] = {
 
 static const int numServerFilters = ARRAY_LEN( serverFilters );
 
+// servers report no game when they run the base game
+static const char *UI_ServerGame( const char *info ) {
+	const char *game = Info_ValueForKey( info, "game" );
+	return *game ? game : BASEGAME;
+}
+
 
 static const char *teamArenaGameTypes[] = {
 #ifndef SMOKINGUNS
@@ -4643,7 +4649,7 @@ static void UI_BuildServerDisplayList(int force) {
 		for (i=0; i<count; i++) {
 			trap_LAN_GetServerInfo(ui_netSource.integer, i, info, MAX_STRING_CHARS);
 			// The second string of the comparison should translate in BASEGAME - and it does for normal SG
-			if (!Q_stricmp(Info_ValueForKey(info, "game"), serverFilters[ui_serverFilterType.integer].basedir)) {
+			if (!Q_stricmp(UI_ServerGame(info), serverFilters[ui_serverFilterType.integer].basedir)) {
 				trap_LAN_MarkServerVisible(lanSource, i, qtrue);
 			} else {
 				trap_LAN_MarkServerVisible(lanSource, i, qfalse);
@@ -4703,13 +4709,13 @@ static void UI_BuildServerDisplayList(int force) {
 
 #ifndef SMOKINGUNS
 			if (ui_serverFilterType.integer > 0) {
-				if (Q_stricmp(Info_ValueForKey(info, "game"), serverFilters[ui_serverFilterType.integer].basedir) != 0) {
+				if (Q_stricmp(UI_ServerGame(info), serverFilters[ui_serverFilterType.integer].basedir) != 0) {
 					trap_LAN_MarkServerVisible(lanSource, i, qfalse);
 					continue;
 				}
 			}
 #else
-			if (Q_stricmp(Info_ValueForKey(info, "game"), serverFilters[ui_serverFilterType.integer].basedir) != 0) {
+			if (Q_stricmp(UI_ServerGame(info), serverFilters[ui_serverFilterType.integer].basedir) != 0) {
 				trap_LAN_MarkServerVisible(ui_netSource.integer, i, qfalse);
 				continue;
 			}

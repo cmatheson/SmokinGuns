@@ -680,6 +680,13 @@ void SVC_Info( netadr_t from ) {
 		Info_SetValueForKey( infostring, "maxPing", va("%i", sv_maxPing->integer) );
 	}
 	gamedir = Cvar_VariableString( "fs_game" );
+#ifdef SMOKINGUNS
+	// the browser lists only servers whose game is smokinguns, which is
+	// the base game here, so fs_game is usually empty
+	if( !*gamedir ) {
+		gamedir = com_basegame->string;
+	}
+#endif
 	if( *gamedir ) {
 		Info_SetValueForKey( infostring, "game", gamedir );
 	}

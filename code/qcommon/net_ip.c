@@ -644,6 +644,40 @@ static char socksBuf[4096];
 
 /*
 ==================
+NET_SendSubnetBroadcasts
+
+255.255.255.255 only leaves through one adapter (on Windows, often a VPN
+or virtual one), so LAN searches also go to each IPv4 subnet's own
+broadcast address. Where the netmask isn't known (Windows lists every
+address as /32), assume the usual home /24.
+==================
+*/
+static void NET_SendSubnetBroadcasts( int length, const void *data, unsigned short port ) {
+	int i;
+
+	for( i = 0; i < numIP; i++ ) {
+		struct sockaddr_in addr;
+		unsigned int ip, mask;
+
+		if( localIP[i].type != NA_IP )
+			continue;
+		ip = ntohl( ((struct sockaddr_in *) &localIP[i].addr)->sin_addr.s_addr );
+		mask = ntohl( ((struct sockaddr_in *) &localIP[i].netmask)->sin_addr.s_addr );
+		if( ( ip >> 24 ) == 127 )
+			continue;
+		if( mask == 0xFFFFFFFF )
+			mask = 0xFFFFFF00;
+
+		memset( &addr, 0, sizeof( addr ) );
+		addr.sin_family = AF_INET;
+		addr.sin_port = port;
+		addr.sin_addr.s_addr = htonl( ip | ~mask );
+		sendto( ip_socket, data, length, 0, (struct sockaddr *) &addr, sizeof( addr ) );
+	}
+}
+
+/*
+==================
 Sys_SendPacket
 ==================
 */
@@ -699,6 +733,10 @@ void Sys_SendPacket( int length, const void *data, netadr_t to ) {
 		}
 
 		Com_Printf( "Sys_SendPacket: %s\n", NET_ErrorString() );
+	}
+
+	if( to.type == NA_BROADCAST && !usingSocks ) {
+		NET_SendSubnetBroadcasts( length, data, to.port );
 	}
 }
 
