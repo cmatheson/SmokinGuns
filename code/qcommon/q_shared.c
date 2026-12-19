@@ -51,10 +51,11 @@ qboolean Q_IsColorString(const char *p) {
 ============
 Com_Screen640
 
-Menus and the HUD are laid out on a 640x480 screen and were drawn
-stretched to fit, which looks right on the 16:9 screens most players
-have. Other shapes get the same 16:9 picture, centered, so nothing is
-squashed or stretched; things drawn edge to edge still fill the screen.
+Menus and the HUD are laid out on a 640x480 (4:3) screen and are drawn
+stretched to fill screens from 4:3 to 16:9, as players are used to.
+Wider screens get the 16:9 picture, centered, so ultrawide doesn't
+stretch it further, and screens narrower than 4:3 get the 4:3 one;
+things drawn edge to edge still fill the screen.
 ============
 */
 void Com_Screen640( screen640_t *s, int vidWidth, int vidHeight ) {
@@ -62,8 +63,8 @@ void Com_Screen640( screen640_t *s, int vidWidth, int vidHeight ) {
 
 	if ( vidWidth * 9 > vidHeight * 16 ) {
 		w = h * 16.0f / 9.0f;
-	} else if ( vidWidth * 9 < vidHeight * 16 ) {
-		h = w * 9.0f / 16.0f;
+	} else if ( vidWidth * 3 < vidHeight * 4 ) {
+		h = w * 3.0f / 4.0f;
 	}
 	s->width = vidWidth;
 	s->height = vidHeight;
@@ -95,7 +96,8 @@ void Com_AdjustFrom640( const screen640_t *s, float *x, float *y, float *w, floa
 Com_CropFrom640
 
 A picture covering the whole 640x480 screen, like a menu background,
-shows what a 16:9 screen would, cropped to fit rather than stretched.
+is cropped to fit screens wider than 16:9 or narrower than 4:3 rather
+than stretched further.
 ============
 */
 void Com_CropFrom640( const screen640_t *s, float x, float y, float w, float h, float *s0, float *t0, float *s1, float *t1 ) {
@@ -105,6 +107,9 @@ void Com_CropFrom640( const screen640_t *s, float x, float y, float w, float h, 
 		return;
 	}
 	aspect = (float)s->width / s->height;
+	if ( aspect >= 4.0f / 3.0f && aspect <= 16.0f / 9.0f ) {
+		return;
+	}
 	if ( aspect > 16.0f / 9.0f ) {
 		f = ( 16.0f / 9.0f ) / aspect;
 		mid = 0.5f * ( *t0 + *t1 );
@@ -112,7 +117,7 @@ void Com_CropFrom640( const screen640_t *s, float x, float y, float w, float h, 
 		*t0 = mid - half;
 		*t1 = mid + half;
 	} else {
-		f = aspect / ( 16.0f / 9.0f );
+		f = aspect / ( 4.0f / 3.0f );
 		mid = 0.5f * ( *s0 + *s1 );
 		half = 0.5f * ( *s1 - *s0 ) * f;
 		*s0 = mid - half;

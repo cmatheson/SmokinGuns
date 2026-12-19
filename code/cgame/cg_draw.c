@@ -2805,9 +2805,12 @@ static void CG_DrawCrosshair( qboolean changeCrosshair, qboolean isPlayer)
 		h *= ( 1 + f );
 	}
 
-	x = cg_crosshairX.integer;
-	y = cg_crosshairY.integer;
-	CG_AdjustFrom640( &x, &y, &w, &h );
+	// offset and size in screen pixels; the crosshair is always at the
+	// center of the view, whatever the screen shape
+	x = cg_crosshairX.integer * cgs.screenXScale;
+	y = cg_crosshairY.integer * cgs.screenYScale;
+	w *= cgs.screenXScale;
+	h *= cgs.screenYScale;
 
 	ca = cg_drawCrosshair.integer;
 	if (ca < 0) {
@@ -2823,7 +2826,9 @@ static void CG_DrawCrosshair( qboolean changeCrosshair, qboolean isPlayer)
 	if (drawFriendWarning) {
 		trap_R_SetColor(colorRed);
 		hShader = cgs.media.crosshairFriendShader;
-		CG_DrawPic( x + 320 - w/2, y + 240 - h/2, w, h, hShader );
+		trap_R_DrawStretchPic( x + cg.refdef.x + 0.5 * (cg.refdef.width - w),
+			y + cg.refdef.y + 0.5 * (cg.refdef.height - h),
+			w, h, 0, 0, 1, 1, hShader );
 	}
 
 	trap_R_SetColor( NULL );
