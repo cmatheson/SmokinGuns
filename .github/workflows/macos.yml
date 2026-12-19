@@ -1,0 +1,73 @@
+# Builds the single-file macOS release on GitHub's macOS runners.
+#
+# On every push it uploads the app as a workflow artifact. On a version tag
+# (v0.1.3.0 and so on) it also makes a draft release with the app attached;
+# add the Linux and Windows builds to the draft by hand and publish it.
+name: macOS
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # the official Smokin' Guns 1.1 release, for its game data; the MD5 is the
+  # one published on https://www.smokin-guns.org/downloads
+  SG_DATA_URL: https://www.smokin-guns.org/downloads/Smokin_Guns_1.1.zip
+  SG_DATA_MD5: f6eac64fa534fa9ff121dda5fd2dba44
+
+jobs:
+  macos:
+    name: macOS app
+    runs-on: macos-15
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        # the version check in CMakeLists.txt needs the tags
+        fetch-depth: 0
+
+    - name: Install Ninja
+      run: brew install ninja
+
+    - name: Cache Smokin' Guns 1.1
+      id: data-cache
+      uses: actions/cache@v4
+      with:
+        path: Smokin_Guns_1.1.zip
+        key: sg-data-${{ env.SG_DATA_MD5 }}
+
+    - name: Download Smokin' Guns 1.1
+      if: steps.data-cache.outputs.cache-hit != 'true'
+      run: curl -fsSL --retry 3 -o Smokin_Guns_1.1.zip "$SG_DATA_URL"
+
+    - name: Unpack Smokin' Guns 1.1
+      run: |
+        sum=$(md5 -q Smokin_Guns_1.1.zip)
+        if [ "$sum" != "$SG_DATA_MD5" ]; then
+          echo "Smokin_Guns_1.1.zip has MD5 $sum, expected $SG_DATA_MD5"
+          exit 1
+        fi
+        unzip -q Smokin_Guns_1.1.zip \
+          "Smokin' Guns 1.1/baseq3/*" "Smokin' Guns 1.1/smokinguns/*" -d sgdata
+
+    - name: Build
+      run: scripts/build-release.sh "$PWD/sgdata/Smokin' Guns 1.1"
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: smokinguns-macos
+        path: dist/smokinguns-macos.zip
+
+    - name: Draft release
+      if: startsWith(github.ref, 'refs/tags/v')
+      uses: softprops/action-gh-release@v2
+      with:
+        draft: true
+        name: Smokin' Guns (unofficial) ${{ github.ref_name }}
+        files: dist/smokinguns-macos.zip
