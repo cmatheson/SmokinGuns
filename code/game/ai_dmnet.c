@@ -1404,10 +1404,6 @@ however this saves us a lot of code
 ==================
 */
 int BotGetLongTermGoal(bot_state_t *bs, int tfl, int retreat, bot_goal_t *goal) {
-#ifdef SMOKINGUNS
-	if (BotBR_LongTermGoal(bs, goal))
-		return qtrue;
-#endif
 	vec3_t target, dir, dir2;
 	char netname[MAX_NETNAME];
 	char buf[MAX_MESSAGE_SIZE];
@@ -1415,6 +1411,11 @@ int BotGetLongTermGoal(bot_state_t *bs, int tfl, int retreat, bot_goal_t *goal) 
 	float croucher;
 	aas_entityinfo_t entinfo, botinfo;
 	bot_waypoint_t *wp;
+
+#ifdef SMOKINGUNS
+	if (BotBR_LongTermGoal(bs, goal))
+		return qtrue;
+#endif
 
 	if (bs->ltgtype == LTG_TEAMHELP && !retreat) {
 		//check for bot typing status message
