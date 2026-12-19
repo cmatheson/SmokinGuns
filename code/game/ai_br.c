@@ -71,6 +71,8 @@ typedef struct {
 	vec3_t	point;					// a reachable spot inside the trigger, or near it
 	int		area;
 	qboolean outside;				// point isn't in the trigger: walk the rest
+	int		pathLen;				// -1 not searched yet; the walk from point into the trigger
+	vec3_t	*path;
 } brEscape_t;
 
 static struct {
@@ -281,8 +283,10 @@ static void BotBR_BuildMapKnowledge(void) {
 						esc->area = BotBR_ApproachPoint(center, mins, maxs, esc->point);
 						esc->outside = k > 0;
 					}
-					if (esc->area)
+					if (esc->area) {
+						esc->pathLen = -1;
 						br.numEscapes++;
+					}
 				}
 			}
 		}
@@ -1184,27 +1188,172 @@ static qboolean BotBR_Flee(bot_state_t *bs) {
 }
 
 /*
-Some escape triggers lie past a jump the AAS doesn't know about; from the
-closest spot it does know, head straight for the trigger, jumping when
-stuck
+Some escape triggers lie off the routing's map, past a gap, up some rocks,
+or behind the botclip mappers fenced the old bots off with. Search a small
+grid around the closest spot the routing knows for a walk into the trigger,
+the way the player would move: stepping up, dropping down, never through
+anything solid.
+*/
+#define BR_GRID			16
+#define BR_STEPSIZE		22					// as bg_pmove
+#define BR_WALK_NORMAL	0.7f
+#define BR_GRID_HALF	40					// cells each way from the start
+#define BR_GRID_SIZE	(BR_GRID_HALF * 2 + 1)
+#define BR_MAX_PATH		256
+
+static vec3_t	br_paths[BR_MAX_ESCAPES][BR_MAX_PATH];
+
+// from origin, one grid step along (dx, dy); out is where the player ends up
+static qboolean BotBR_GridStep(const vec3_t origin, int dx, int dy, vec3_t out) {
+	static const vec3_t mins = { -15, -15, -24 }, maxs = { 15, 15, 32 };
+	const int mask = MASK_PLAYERSOLID & ~CONTENTS_BOTCLIP;
+	vec3_t up, ahead, down;
+	trace_t tr;
+
+	// up a step, across, then down onto the floor
+	VectorCopy(origin, up);
+	up[2] += BR_STEPSIZE;
+	trap_Trace(&tr, origin, mins, maxs, up, ENTITYNUM_NONE, mask);
+	if (tr.allsolid)
+		return qfalse;
+	VectorCopy(tr.endpos, up);
+	VectorSet(ahead, up[0] + dx * BR_GRID, up[1] + dy * BR_GRID, up[2]);
+	trap_Trace(&tr, up, mins, maxs, ahead, ENTITYNUM_NONE, mask);
+	if (tr.fraction < 1.0f)
+		return qfalse;
+	VectorCopy(ahead, down);
+	down[2] -= BR_STEPSIZE + 96;
+	trap_Trace(&tr, ahead, mins, maxs, down, ENTITYNUM_NONE, mask);
+	if (tr.startsolid || tr.fraction >= 1.0f || tr.plane.normal[2] < BR_WALK_NORMAL)
+		return qfalse;
+	if (trap_PointContents(tr.endpos, ENTITYNUM_NONE) & (CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_NODROP))
+		return qfalse;
+	VectorCopy(tr.endpos, out);
+	return qtrue;
+}
+
+static void BotBR_EscapePath(brEscape_t *esc) {
+	static float z[BR_GRID_SIZE * BR_GRID_SIZE];
+	static short parent[BR_GRID_SIZE * BR_GRID_SIZE];
+	static short queue[BR_GRID_SIZE * BR_GRID_SIZE];
+	int head = 0, tail = 0, goal = -1, i, n;
+	vec3_t start, rev[BR_MAX_PATH];
+	trace_t tr;
+
+	esc->pathLen = 0;
+	esc->path = br_paths[esc - br.escapes];
+	// settle the start onto the floor
+	VectorCopy(esc->point, start);
+	{
+		static const vec3_t mins = { -15, -15, -24 }, maxs = { 15, 15, 32 };
+		vec3_t down;
+		VectorCopy(start, down);
+		down[2] -= 64;
+		trap_Trace(&tr, start, mins, maxs, down, ENTITYNUM_NONE, MASK_PLAYERSOLID & ~CONTENTS_BOTCLIP);
+		if (tr.startsolid)
+			return;
+		VectorCopy(tr.endpos, start);
+	}
+	for (i = 0; i < ARRAY_LEN(parent); i++)
+		parent[i] = -2;
+	n = BR_GRID_HALF * BR_GRID_SIZE + BR_GRID_HALF;
+	parent[n] = -1;
+	z[n] = start[2];
+	queue[tail++] = n;
+	while (head < tail && goal < 0) {
+		int cur = queue[head++], cx = cur % BR_GRID_SIZE, cy = cur / BR_GRID_SIZE, dx, dy;
+		vec3_t o;
+		VectorSet(o, start[0] + (cx - BR_GRID_HALF) * BR_GRID, start[1] + (cy - BR_GRID_HALF) * BR_GRID, z[cur]);
+		for (dy = -1; dy <= 1 && goal < 0; dy++) {
+			for (dx = -1; dx <= 1; dx++) {
+				int nx = cx + dx, ny = cy + dy, next;
+				vec3_t p;
+				if ((!dx && !dy) || nx < 0 || ny < 0 || nx >= BR_GRID_SIZE || ny >= BR_GRID_SIZE)
+					continue;
+				next = ny * BR_GRID_SIZE + nx;
+				if (parent[next] != -2 || !BotBR_GridStep(o, dx, dy, p))
+					continue;
+				parent[next] = cur;
+				z[next] = p[2];
+				queue[tail++] = next;
+				// touching it is enough
+				if (p[0] + 15 >= esc->mins[0] && p[0] - 15 <= esc->maxs[0] && p[1] + 15 >= esc->mins[1] &&
+					p[1] - 15 <= esc->maxs[1] && p[2] + 32 >= esc->mins[2] && p[2] - 24 <= esc->maxs[2]) {
+					goal = next;
+					break;
+				}
+			}
+		}
+	}
+	if (goal < 0) {
+		if (bot_br_debug.integer)
+			G_Printf("BRPATH escape %d: no walk in (%d cells)\n", (int)(esc - br.escapes), tail);
+		return;
+	}
+	for (n = 0, i = goal; i >= 0 && n < BR_MAX_PATH; i = parent[i], n++)
+		VectorSet(rev[n], start[0] + (i % BR_GRID_SIZE - BR_GRID_HALF) * BR_GRID,
+			start[1] + (i / BR_GRID_SIZE - BR_GRID_HALF) * BR_GRID, z[i]);
+	for (i = 0; i < n; i++)
+		VectorCopy(rev[n - 1 - i], esc->path[i]);
+	esc->pathLen = n;
+	if (bot_br_debug.integer)
+		G_Printf("BRPATH escape %d: %d steps from (%.0f %.0f %.0f) to (%.0f %.0f %.0f)\n", (int)(esc - br.escapes),
+			n, esc->path[0][0], esc->path[0][1], esc->path[0][2], esc->path[n - 1][0], esc->path[n - 1][1],
+			esc->path[n - 1][2]);
+}
+
+/*
+From the closest spot the routing knows, follow the searched walk into an
+escape trigger
 */
 static void BotBR_FinishEscape(bot_state_t *bs) {
+	static const vec3_t mins = { -15, -15, -24 }, maxs = { 15, 15, 32 };
 	brEscape_t *esc = BotBR_NearestEscape(bs);
 	vec3_t target, dir;
-	int i;
+	int i, near = -1;
+	float nearDist = 64;
 
-	if (!esc || !esc->outside || Distance(bs->origin, esc->point) > 96)
+	if (!esc || !esc->outside)
 		return;
-	for (i = 0; i < 3; i++)
-		target[i] = Com_Clamp(esc->mins[i], esc->maxs[i], bs->origin[i]);
+	if (esc->pathLen < 0)
+		BotBR_EscapePath(esc);
+	if (!esc->pathLen)
+		return;
+	// on the walk: the step nearest the bot
+	for (i = 0; i < esc->pathLen; i++) {
+		float d = Distance(bs->origin, esc->path[i]);
+		if (d < nearDist) {
+			nearDist = d;
+			near = i;
+		}
+	}
+	if (near < 0)
+		return;
+	// the furthest step along within sight, a few ahead at most
+	VectorCopy(esc->path[MIN(near + 1, esc->pathLen - 1)], target);
+	for (i = MIN(near + 6, esc->pathLen - 1); i > near + 1; i--) {
+		trace_t tr;
+		if (fabs(esc->path[i][2] - bs->origin[2]) > BR_STEPSIZE)
+			continue;
+		trap_Trace(&tr, bs->origin, mins, maxs, esc->path[i], bs->entitynum, MASK_PLAYERSOLID & ~CONTENTS_BOTCLIP);
+		if (tr.fraction >= 1.0f) {
+			VectorCopy(esc->path[i], target);
+			break;
+		}
+	}
 	VectorSubtract(target, bs->origin, dir);
 	dir[2] = 0;
 	if (VectorNormalize(dir) < 1)
-		return;
-	if (VectorLengthSquared(bs->cur_ps.velocity) < 100 * 100 || target[2] > bs->origin[2] + 18)
-		trap_BotMoveInDirection(bs->ms, dir, 400, MOVE_JUMP);
-	else
-		trap_BotMoveInDirection(bs->ms, dir, 400, MOVE_WALK);
+		VectorSubtract(esc->path[esc->pathLen - 1], bs->origin, dir), dir[2] = 0, VectorNormalize(dir);
+	if (bot_br_debug.integer > 1)
+		G_Printf("BRFINISH %d pos=(%.0f %.0f %.0f) step=%d/%d target=(%.0f %.0f %.0f) vel=%.0f\n", bs->client,
+			bs->origin[0], bs->origin[1], bs->origin[2], near, esc->pathLen, target[0], target[1], target[2],
+			VectorLength(bs->cur_ps.velocity));
+	// mappers fenced the old bots off from some escapes with botclip
+	g_entities[bs->client].client->botIgnoreClipUntil = level.time + 500;
+	trap_EA_Move(bs->client, dir, 400);
+	if (VectorLengthSquared(bs->cur_ps.velocity) < 50 * 50 && bs->cur_ps.groundEntityNum != ENTITYNUM_NONE)
+		trap_EA_Jump(bs->client);
 	vectoangles(dir, bs->ideal_viewangles);
 }
 
@@ -1895,15 +2044,15 @@ static qboolean BotBR_RobberGoal(bot_state_t *bs, bot_goal_t *goal) {
 
 	ordinal = BotBR_TeamOrdinal(bs, &count);
 
-	// a teammate has the gold: escort, then go on to the escape point
+	// a teammate has the gold: tag along behind; running ahead to the
+	// escape only plugs the way in for the carrier
 	carrier = BotBR_GoldCarrier();
 	if (carrier >= 0) {
 		vec3_t corigin;
 		VectorCopy(g_entities[carrier].client->ps.origin, corigin);
-		if (Distance(bs->origin, corigin) > 250)
+		if (Distance(bs->origin, corigin) > 160)
 			return BotBR_SetGoal(goal, corigin, carrier);
-		esc = BotBR_EscapeNearPoint(corigin);
-		return esc && BotBR_SetGoal(goal, esc->point, -1);
+		return BotBR_SetGoal(goal, bs->origin, -1);
 	}
 
 	// gold we can take now
