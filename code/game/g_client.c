@@ -1397,7 +1397,8 @@ void ClientUserinfoChanged( int clientNum ) {
 #else
 	health = atoi( Info_ValueForKey( userinfo, "handicap" ) );
 	client->pers.maxHealth = health;
-	if ( client->pers.maxHealth < 1 || client->pers.maxHealth > 100 ) {
+	// players' handicap is off for now; bots still use it for their skill level
+	if ( client->pers.maxHealth < 1 || client->pers.maxHealth > 100 || !( ent->r.svFlags & SVF_BOT ) ) {
 		client->pers.maxHealth = 100;
 	}
 #endif
@@ -2169,7 +2170,11 @@ void ClientSpawn(gentity_t *ent) {
 	trap_GetUserinfo( index, userinfo, sizeof(userinfo) );
 	// set max health
 	client->pers.maxHealth = atoi( Info_ValueForKey( userinfo, "handicap" ) );
-	if ( client->pers.maxHealth < 1 || client->pers.maxHealth > 100 ) {
+	if ( client->pers.maxHealth < 1 || client->pers.maxHealth > 100
+#ifdef SMOKINGUNS
+		|| !( ent->r.svFlags & SVF_BOT )
+#endif
+		) {
 		client->pers.maxHealth = 100;
 	}
 	// clear entity values

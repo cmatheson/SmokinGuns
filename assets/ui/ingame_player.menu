@@ -55,24 +55,6 @@ itemDef {
    	visible 1 
 }
 
-itemDef {
-      	name handicapfield
-	group "playersettinggroup"
-      	style 0	
-	text "Handicap:"
-	ownerdraw UI_HANDICAP
-	rect 20 60 256 20
-      	textalign ITEM_ALIGN_LEFT		
-      	textalignx 10
-      	textaligny 18
-	textscale .27    
-      	outlinecolor 1 .5 .5 .5
-      	backcolor 0 0 0 0
-      	forecolor 1 1 1 1
-      	border 0
-      	bordercolor 0 0 0 0
-      	visible 1 
-    	}
 
 /*itemDef {
       	name effectentry

@@ -2384,8 +2384,13 @@ void Com_ExecuteCfg(void)
 			Cvar_Set("sv_maxclients", "64");
 			Cvar_Set("con_scale", "0");
 		}
-		Cvar_Get("com_cfgversion", "1", CVAR_ARCHIVE);
-		Cvar_Set("com_cfgversion", "1");
+		if (Cvar_VariableIntegerValue("com_cfgversion") < 2)
+		{
+			// the handicap setting is gone from the menus for now
+			Cvar_Set("handicap", "100");
+		}
+		Cvar_Get("com_cfgversion", "2", CVAR_ARCHIVE);
+		Cvar_Set("com_cfgversion", "2");
 #endif
 		Cbuf_ExecuteText(EXEC_NOW, "exec autoexec.cfg\n");
 		Cbuf_Execute();
