@@ -414,6 +414,7 @@ qboolean UI_ConsoleCommand( int realTime ) {
 		if ( trap_Cvar_VariableValue( "cl_menu" ) ) {
 			return qtrue;
 		}
+		UI_BuildRosters();
 		trap_Key_SetCatcher( KEYCATCH_UI );
 		Menus_CloseAll();
 		Menus_ActivateByName( "ingame_jointeam" );

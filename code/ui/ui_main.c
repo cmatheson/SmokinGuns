@@ -2237,13 +2237,16 @@ Who is on which team, for the join window. Players waiting on a team's
 bench for the next round are marked.
 ==================
 */
-static void UI_BuildRosters( void ) {
+void UI_BuildRosters( void ) {
 	char info[MAX_INFO_STRING];
 	int n, count, team, list;
 	const char *name;
 
 	uiInfo.rosterCount[0] = uiInfo.rosterCount[1] = uiInfo.rosterCount[2] = 0;
 	trap_GetConfigString( CS_SERVERINFO, info, sizeof(info) );
+	// the join window picks its team or free-for-all layout from this;
+	// g_gametype itself is only set on the machine running the server
+	trap_Cvar_Set( "ui_joinGametype", Info_ValueForKey( info, "g_gametype" ) );
 	count = atoi( Info_ValueForKey( info, "sv_maxclients" ) );
 	if ( count > MAX_CLIENTS ) {
 		count = MAX_CLIENTS;
@@ -6510,6 +6513,9 @@ void _UI_SetActiveMenu( uiMenuCommand_t menu ) {
 			trap_Key_SetCatcher( KEYCATCH_UI );
 			UI_BuildPlayerList();
 			UI_BuildMapCycleList();
+#ifdef SMOKINGUNS
+			UI_BuildRosters();
+#endif
 			Menus_CloseAll();
 			Menus_ActivateByName("ingame");
 			return;

@@ -179,7 +179,7 @@ itemDef {
 	forecolor 1 1 1 1
 	backcolor 1 1 1 1
 	visible 1
-	cvarTest "g_gametype"
+	cvarTest "ui_joinGametype"
 	hideCvar { "0" ; "1" }
 	action { play "sound/misc/menu3.wav" ; exec "cmd team red" ; uiScript closeingame }
 	}
@@ -199,7 +199,7 @@ itemDef {
 	border 1
 	bordercolor .5 .5 .5 1
 	visible 1
-	cvarTest "g_gametype"
+	cvarTest "ui_joinGametype"
 	hideCvar { "0" ; "1" }
 	}
 
@@ -217,7 +217,7 @@ itemDef {
 	forecolor 1 1 1 1
 	backcolor 1 1 1 1
 	visible 1
-	cvarTest "g_gametype"
+	cvarTest "ui_joinGametype"
 	hideCvar { "0" ; "1" }
 	action { play "sound/misc/menu3.wav" ; exec "cmd team blue" ; uiScript closeingame }
 	}
@@ -237,7 +237,7 @@ itemDef {
 	border 1
 	bordercolor .5 .5 .5 1
 	visible 1
-	cvarTest "g_gametype"
+	cvarTest "ui_joinGametype"
 	hideCvar { "0" ; "1" }
 	}
 
@@ -255,7 +255,7 @@ itemDef {
 	forecolor 1 1 1 1
 	backcolor 1 1 1 1
 	visible 1
-	cvarTest "g_gametype"
+	cvarTest "ui_joinGametype"
 	showCvar { "0" ; "1" }
 	action { play "sound/misc/menu3.wav" ; exec "cmd team free" ; uiScript closeingame }
 	}
@@ -275,7 +275,7 @@ itemDef {
 	border 1
 	bordercolor .5 .5 .5 1
 	visible 1
-	cvarTest "g_gametype"
+	cvarTest "ui_joinGametype"
 	showCvar { "0" ; "1" }
 	}
 
@@ -293,7 +293,7 @@ itemDef {
 	forecolor 1 1 1 1
 	backcolor 1 1 1 1
 	visible 1
-	cvarTest "g_gametype"
+	cvarTest "ui_joinGametype"
 	hideCvar { "0" ; "1" }
 	action { play "sound/misc/menu3.wav" ; uiScript autojoin ; uiScript closeingame }
 	}
