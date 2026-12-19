@@ -175,6 +175,8 @@ def run_arena(args, policy_file, json_file, explore):
         cmd += ["--maps", args.maps]
     if args.parallel:
         cmd += ["--parallel", str(args.parallel)]
+    if args.timescale:
+        cmd += ["--timescale", str(args.timescale)]
     cmd += ["--", "+set", "bot_br_policy", "1", "+set", "bot_br_record", "1",
             "+set", "bot_br_explore", str(explore)]
     out = subprocess.run(cmd, capture_output=True, text=True).stdout
@@ -188,6 +190,7 @@ def main():
     ap.add_argument("--games", type=int, default=1, help="games per map per iteration")
     ap.add_argument("--maps")
     ap.add_argument("--parallel", type=int)
+    ap.add_argument("--timescale", type=int, help="game speed passed to bot-arena.py (25 or 50 keep 50 ms frames)")
     ap.add_argument("--lr", type=float, default=0.003)
     ap.add_argument("--epochs", type=int, default=4)
     ap.add_argument("--clip", type=float, default=0.2)
