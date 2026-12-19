@@ -159,6 +159,9 @@ def main():
     ap.add_argument("--file", action="append", default=[], metavar="SRC=DEST",
                     help="copy SRC to DEST under each server's smokinguns home directory")
     ap.add_argument("--quiet", action="store_true", help="print only the summary")
+    ap.add_argument("--eval-file", help="add this run's totals, named by --label, to a JSON list "
+                                        "(shown by scripts/download-page.py --evals)")
+    ap.add_argument("--label", default="bots", help="name for --eval-file")
     args, extra = ap.parse_known_args()
     extra = [a for a in extra if a != "--"]
 
@@ -180,6 +183,21 @@ def main():
         t.join()
     print(summarize(results))
     print(f"({time.time() - t0:.0f} s)")
+    if args.eval_file and results:
+        n = len(results)
+        entry = {"name": args.label, "rounds": n,
+                 "robbers_won": sum(r["result"] in ("robbed", "defenders_dead") for r in results) / n,
+                 "robbed": sum(r["result"] == "robbed" for r in results) / n,
+                 "breach": sum(any(e[0] == "breach" for e in r["events"]) for r in results) / n,
+                 "gold": sum(any(e[0] == "gold" for e in r["events"]) for r in results) / n,
+                 "date": time.strftime("%Y-%m-%d %H:%M")}
+        try:
+            entries = json.load(open(args.eval_file))
+        except (OSError, ValueError):
+            entries = []
+        entries = [e for e in entries if e["name"] != args.label] + [entry]
+        with open(args.eval_file, "w") as f:
+            json.dump(entries, f, indent=1)
     if args.json:
         with open(args.json, "w") as f:
             json.dump(results, f, indent=1)
