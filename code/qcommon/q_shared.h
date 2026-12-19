@@ -772,6 +772,17 @@ void PerpendicularVector( vec3_t dst, const vec3_t src );
 
 float Com_Clamp( float min, float max, float value );
 
+// where the 640x480 virtual screen goes on the real one
+typedef struct {
+	float	xscale, yscale;
+	float	xbias, ybias;
+	int		width, height;
+} screen640_t;
+
+void Com_Screen640( screen640_t *s, int vidWidth, int vidHeight );
+void Com_AdjustFrom640( const screen640_t *s, float *x, float *y, float *w, float *h );
+void Com_CropFrom640( const screen640_t *s, float x, float y, float w, float h, float *s0, float *t0, float *s1, float *t1 );
+
 char	*COM_SkipPath( char *pathname );
 const char	*COM_GetExtension( const char *name );
 void	COM_StripExtension(const char *in, char *out, int destsize);

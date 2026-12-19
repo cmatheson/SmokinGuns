@@ -2814,6 +2814,9 @@ void CG_LoadHudMenu( void ) {
 	const char *hudSet;
 
 	cgDC.registerShaderNoMip = &trap_R_RegisterShaderNoMip;
+	cgDC.screen640 = cgs.screen640;
+	cgDC.xscale = cgs.screen640.xscale;
+	cgDC.yscale = cgs.screen640.yscale;
 	cgDC.setColor = &trap_R_SetColor;
 	cgDC.drawHandlePic = &CG_DrawPic;
 	cgDC.drawStretchPic = &trap_R_DrawStretchPic;
@@ -2971,8 +2974,10 @@ void CG_Init( int serverMessageNum, int serverCommandSequence, int clientNum ) {
 
 	// get the rendering configuration from the client system
 	trap_GetGlconfig( &cgs.glconfig );
-	cgs.screenXScale = cgs.glconfig.vidWidth / 640.0;
-	cgs.screenYScale = cgs.glconfig.vidHeight / 480.0;
+	Com_Screen640( &cgs.screen640, cgs.glconfig.vidWidth, cgs.glconfig.vidHeight );
+	cgs.screenXScale = cgs.screen640.xscale;
+	cgs.screenYScale = cgs.screen640.yscale;
+	cgs.screenXBias = cgs.screen640.xbias;
 
 	// get the gamestate from the client system
 	trap_GetGameState( &cgs.gameState );

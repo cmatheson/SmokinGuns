@@ -409,6 +409,7 @@ typedef struct {
 	float		yscale;
 	float		xscale;
 	float		bias;
+	screen640_t	screen640;
 	int			realTime;
 	int			frameTime;
 	int			cursorx;

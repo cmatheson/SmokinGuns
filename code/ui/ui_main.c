@@ -6134,8 +6134,9 @@ void _UI_Init( qboolean inGameLoad ) {
 	trap_GetGlconfig( &uiInfo.uiDC.glconfig );
 
 	// for 640x480 virtualized screen
-	uiInfo.uiDC.yscale = uiInfo.uiDC.glconfig.vidHeight * (1.0/480.0);
-	uiInfo.uiDC.xscale = uiInfo.uiDC.glconfig.vidWidth * (1.0/640.0);
+	Com_Screen640( &uiInfo.uiDC.screen640, uiInfo.uiDC.glconfig.vidWidth, uiInfo.uiDC.glconfig.vidHeight );
+	uiInfo.uiDC.yscale = uiInfo.uiDC.screen640.yscale;
+	uiInfo.uiDC.xscale = uiInfo.uiDC.screen640.xscale;
 	if ( uiInfo.uiDC.glconfig.vidWidth * 480 > uiInfo.uiDC.glconfig.vidHeight * 640 ) {
 		// wide screen
 		uiInfo.uiDC.bias = 0.5 * ( uiInfo.uiDC.glconfig.vidWidth - ( uiInfo.uiDC.glconfig.vidHeight * (640.0/480.0) ) );

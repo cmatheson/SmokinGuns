@@ -33,17 +33,7 @@ Adjusted for resolution and screen aspect ratio
 ================
 */
 void CG_AdjustFrom640( float *x, float *y, float *w, float *h ) {
-#if 0
-	// adjust for wide screens
-	if ( cgs.glconfig.vidWidth * 480 > cgs.glconfig.vidHeight * 640 ) {
-		*x += 0.5 * ( cgs.glconfig.vidWidth - ( cgs.glconfig.vidHeight * 640 / 480 ) );
-	}
-#endif
-	// scale for screen sizes
-	*x *= cgs.screenXScale;
-	*y *= cgs.screenYScale;
-	*w *= cgs.screenXScale;
-	*h *= cgs.screenYScale;
+	Com_AdjustFrom640( &cgs.screen640, x, y, w, h );
 }
 
 /*
@@ -108,8 +98,11 @@ Coordinates are 640*480 virtual values
 =================
 */
 void CG_DrawPic( float x, float y, float width, float height, qhandle_t hShader ) {
+	float s0 = 0, t0 = 0, s1 = 1, t1 = 1;
+
+	Com_CropFrom640( &cgs.screen640, x, y, width, height, &s0, &t0, &s1, &t1 );
 	CG_AdjustFrom640( &x, &y, &width, &height );
-	trap_R_DrawStretchPic( x, y, width, height, 0, 0, 1, 1, hShader );
+	trap_R_DrawStretchPic( x, y, width, height, s0, t0, s1, t1, hShader );
 }
 
 
@@ -726,7 +719,7 @@ static void UI_DrawBannerString2( int x, int y, const char* str, vec4_t color )
 	trap_R_SetColor( color );
 
 	ax = x * cgs.screenXScale + cgs.screenXBias;
-	ay = y * cgs.screenYScale;
+	ay = y * cgs.screenYScale + cgs.screen640.ybias;
 
 	s = str;
 	while ( *s )
@@ -844,7 +837,7 @@ void UI_DrawProportionalString2( int x, int y, const char* str, vec4_t color, fl
 	trap_R_SetColor( color );
 
 	ax = x * cgs.screenXScale + cgs.screenXBias;
-	ay = y * cgs.screenYScale;
+	ay = y * cgs.screenYScale + cgs.screen640.ybias;
 
 	s = str;
 	while ( *s )
