@@ -3534,6 +3534,11 @@ int AINode_Battle_Fight(bot_state_t *bs) {
 			return qfalse;
 		}
 		else {
+#ifdef SMOKINGUNS
+			// the sound that led here has been acted on; hearing it
+			// again would send the bot straight back into this fight
+			bs->heard_until = 0;
+#endif
 			AIEnter_Seek_LTG(bs, "battle fight: enemy out of sight");
 			return qfalse;
 		}
