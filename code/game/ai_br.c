@@ -59,6 +59,11 @@ typedef struct {
 	int		numDoors;
 	int		fails[BR_MAX_DOORS];		// breaches that left the door standing
 	float	ignoreUntil[BR_MAX_DOORS];	// given up on the door until then
+	int		standDoors;				// intact doors when stand was worked out, -1 never
+	vec3_t	stand;					// where to go for the gold of an open vault
+	int		standArea;
+	qboolean hasFront;				// stand is off the routing's map: walk from stand to front
+	vec3_t	front;
 } brVault_t;
 
 typedef struct {
@@ -219,6 +224,7 @@ static void BotBR_BuildMapKnowledge(void) {
 			VectorSet(mins, vault->origin[0] - 128, vault->origin[1] - 128, vault->origin[2] - 96);
 			VectorSet(maxs, vault->origin[0] + 128, vault->origin[1] + 128, vault->origin[2] + 64);
 			vault->approachArea = BotBR_ApproachPoint(vault->origin, mins, maxs, vault->approach);
+			vault->standDoors = -1;
 		}
 
 		for (j = MAX_CLIENTS; j < level.num_entities && vault->numDoors < BR_MAX_DOORS; j++) {
@@ -435,6 +441,8 @@ static brVault_t *BotBR_VaultForMoney(int money) {
 Gold a robber can pick up now: dropped by a carrier, or in an opened vault.
 Picks the one with the shortest travel time.
 */
+static int BotBR_GoldStand(brVault_t *vault, vec3_t out);
+
 static int BotBR_ReachableGold(bot_state_t *bs, vec3_t origin) {
 	int i, area, best = -1, bestTime = 9999999;
 
@@ -451,8 +459,7 @@ static int BotBR_ReachableGold(bot_state_t *bs, vec3_t origin) {
 		if (vault && !BotBR_VaultOpen(vault))
 			continue;
 		if (vault && VectorCompare(ent->r.currentOrigin, vault->origin)) {
-			VectorCopy(vault->approach, p);
-			area = vault->approachArea;
+			area = BotBR_GoldStand(vault, p);
 		} else {
 			vec3_t mins, maxs;
 			VectorSet(mins, ent->r.currentOrigin[0] - 96, ent->r.currentOrigin[1] - 96, ent->r.currentOrigin[2] - 96);
@@ -667,6 +674,102 @@ static int BotBR_DoorToBreach(bot_state_t *bs, brVault_t *vault, vec3_t stand) {
 	return BotBR_DoorToBreachFront(bs, vault, stand, NULL);
 }
 
+/*
+Can a bot standing at from walk straight up to the gold and touch it?
+Steps and floor seams don't count as being in the way.
+*/
+#define BR_GOLD_STEP	160.0f
+static qboolean BotBR_GoldInStep(const vec3_t from, const vec3_t gold, int passent) {
+	static const vec3_t mins = { -15, -15, -6 }, maxs = { 15, 15, 32 };
+	vec3_t target;
+	trace_t tr;
+
+	if (fabs(gold[2] - from[2]) > 64)
+		return qfalse;
+	VectorSet(target, gold[0], gold[1], from[2]);
+	if (Distance(from, target) > BR_GOLD_STEP)
+		return qfalse;
+	trap_Trace(&tr, from, mins, maxs, target, passent, MASK_PLAYERSOLID);
+	// stopping just short is fine: picking it up only takes a touch
+	return !tr.startsolid && (tr.fraction >= 1.0f || Distance(tr.endpos, target) <= 24);
+}
+
+/*
+Where to go for the gold of an open vault. The routing's spot nearest the
+gold may be on the other side of a wall from it, when the vault room
+itself is off the routing's map; then the front of a blown door, from
+where the bot steps in.
+*/
+static int BotBR_GoldStand(brVault_t *vault, vec3_t out) {
+	int i, f, k, intact = 0;
+
+	for (i = 0; i < vault->numDoors; i++) {
+		if (BotBR_DoorIntact(vault->doors[i]))
+			intact |= 1 << i;
+	}
+	if (intact == vault->standDoors) {
+		VectorCopy(vault->stand, out);
+		return vault->standArea;
+	}
+	vault->standDoors = intact;
+	vault->hasFront = qfalse;
+	VectorCopy(vault->approach, vault->stand);
+	vault->standArea = vault->approachArea;
+	if (!vault->approachArea || !BotBR_GoldInStep(vault->approach, vault->origin, ENTITYNUM_NONE)) {
+		qboolean found = qfalse;
+		for (i = 0; i < vault->numDoors && !found; i++) {
+			int door = vault->doors[i], thin;
+			vec3_t size;
+
+			if (intact & (1 << i))
+				continue;
+			VectorSubtract(g_entities[door].r.absmax, g_entities[door].r.absmin, size);
+			thin = size[0] < size[1] ? 0 : 1;
+			for (f = 0; f < 4 && !found; f++) {
+				int axis = BotBR_IsBox(door, vault->origin) ? f >> 1 : thin;
+				int side = (f & 1) ? 1 : -1;
+				for (k = 0; k < 3; k++) {
+					static const float dists[] = { BR_STAND_DIST, 64, 100 };
+					vec3_t q, p, mins, maxs;
+					int area;
+
+					BotBR_FacePoint(door, axis, side, dists[k], q);
+					VectorSet(mins, q[0] - 48, q[1] - 48, q[2] - 64);
+					VectorSet(maxs, q[0] + 48, q[1] + 48, q[2] + 32);
+					area = BotBR_ApproachPoint(q, mins, maxs, p);
+					if (area && BotBR_GoldInStep(p, vault->origin, ENTITYNUM_NONE)) {
+						VectorCopy(p, vault->stand);
+						vault->standArea = area;
+						vault->hasFront = qfalse;
+						found = qtrue;
+						break;
+					}
+					// the door's front is off the routing's map too: go
+					// to the nearest spot it has, and walk from there
+					if (!vault->hasFront && !(trap_PointContents(q, ENTITYNUM_NONE) & CONTENTS_SOLID) &&
+						BotBR_GoldInStep(q, vault->origin, ENTITYNUM_NONE)) {
+						VectorSet(mins, q[0] - 160, q[1] - 160, q[2] - 160);
+						VectorSet(maxs, q[0] + 160, q[1] + 160, q[2] + 32);
+						area = BotBR_ApproachPoint(q, mins, maxs, p);
+						if (area) {
+							VectorCopy(p, vault->stand);
+							VectorCopy(q, vault->front);
+							vault->standArea = area;
+							vault->hasFront = qtrue;
+						}
+					}
+				}
+			}
+		}
+		if (bot_br_debug.integer)
+			G_Printf("BRSTAND vault %d stand=(%.0f %.0f %.0f) area=%d found=%d front=%d (%.0f %.0f %.0f)\n",
+				(int)(vault - br.vaults), vault->stand[0], vault->stand[1], vault->stand[2], vault->standArea,
+				found, vault->hasFront, vault->front[0], vault->front[1], vault->front[2]);
+	}
+	VectorCopy(vault->stand, out);
+	return vault->standArea;
+}
+
 static brVault_t *BotBR_TargetVault(bot_state_t *bs) {
 	int i, bestTime = 9999999;
 	brVault_t *best = NULL;
@@ -676,11 +779,11 @@ static brVault_t *BotBR_TargetVault(bot_state_t *bs) {
 		vec3_t p;
 		int t;
 
-		VectorCopy(v->approach, p);
 		if (BotBR_VaultOpen(v)) {
-			if (!v->approachArea)
+			int area = BotBR_GoldStand(v, p);
+			if (!area)
 				continue;
-			t = BotBR_TravelTime(bs, p, v->approachArea);
+			t = BotBR_TravelTime(bs, p, area);
 		}
 		else {
 			vec3_t stand;
@@ -1156,29 +1259,37 @@ The routing's map sometimes stops short of the floor in front of a safe;
 from the nearest spot it knows, walk the last bit straight in when nothing
 is in the way
 */
-static void BotBR_StepToFront(bot_state_t *bs) {
+/*
+Walk straight to a spot off the routing's map, when nothing's in the way
+*/
+static qboolean BotBR_WalkTo(bot_state_t *bs, const vec3_t point) {
 	// steps and floor seams don't count as being in the way
 	static const vec3_t mins = { -15, -15, -6 }, maxs = { 15, 15, 32 };
 	vec3_t target, dir;
 	trace_t tr;
 	float dist;
 
-	if (bs->br_state != BRS_NONE || bs->br_frontTime < FloatTime() - 1.0f || bs->enemy >= 0 ||
-		!BotBR_HasDynamite(&bs->cur_ps) || bs->cur_ps.powerups[PW_GOLD])
-		return;
-	VectorCopy(bs->br_front, target);
+	VectorCopy(point, target);
 	target[2] = bs->origin[2];
 	VectorSubtract(target, bs->origin, dir);
 	dist = VectorNormalize(dir);
 	if (dist < 12 || dist > 160)
-		return;
+		return qfalse;
 	trap_Trace(&tr, bs->origin, mins, maxs, target, bs->entitynum, MASK_PLAYERSOLID);
 	if (tr.fraction < 1.0f || tr.startsolid)
-		return;
+		return qfalse;
 	g_entities[bs->client].client->botIgnoreClipUntil = level.time + 500;
 	trap_EA_Move(bs->client, dir, dist > 48 ? 400 : 200);
 	if (bs->enemy < 0)
 		vectoangles(dir, bs->ideal_viewangles);
+	return qtrue;
+}
+
+static void BotBR_StepToFront(bot_state_t *bs) {
+	if (bs->br_state != BRS_NONE || bs->br_frontTime < FloatTime() - 1.0f || bs->enemy >= 0 ||
+		!BotBR_HasDynamite(&bs->cur_ps) || bs->cur_ps.powerups[PW_GOLD])
+		return;
+	BotBR_WalkTo(bs, bs->br_front);
 }
 
 /*
@@ -1206,8 +1317,14 @@ static void BotBR_StepToGold(bot_state_t *bs) {
 		target[2] = bs->origin[2];
 		VectorSubtract(target, bs->origin, dir);
 		dist = VectorNormalize(dir);
-		if (dist < 4 || dist > 160)
+		if (dist < 4)
 			continue;
+		if (dist > BR_GOLD_STEP) {
+			vec3_t stand;
+			if (vault->hasFront && BotBR_GoldStand(vault, stand) && BotBR_WalkTo(bs, vault->front))
+				return;
+			continue;
+		}
 		trap_Trace(&tr, bs->origin, mins, maxs, target, bs->entitynum, MASK_PLAYERSOLID);
 		if (bot_br_debug.integer > 1)
 			G_Printf("BRGOLD %d pos=(%.0f %.0f %.0f) gold=(%.0f %.0f %.0f) frac=%.2f end=(%.0f %.0f %.0f) ent=%d %s startsolid=%d\n",
@@ -1224,8 +1341,32 @@ static void BotBR_StepToGold(bot_state_t *bs) {
 			}
 		}
 		// stopping just short is fine: picking it up only takes a touch
-		if (tr.startsolid || (tr.fraction < 1.0f && Distance(tr.endpos, target) > 24))
+		if (!tr.startsolid && tr.fraction < 1.0f && Distance(tr.endpos, bs->origin) < 32) {
+			// a ledge in front: jump up it if there's room above
+			vec3_t up, uptarget;
+			trace_t tr2;
+			VectorCopy(bs->origin, up);
+			up[2] += 44;
+			VectorCopy(target, uptarget);
+			uptarget[2] = up[2];
+			trap_Trace(&tr2, up, mins, maxs, uptarget, bs->entitynum, MASK_PLAYERSOLID);
+			if (!tr2.startsolid && (tr2.fraction >= 1.0f || Distance(tr2.endpos, uptarget) <= 24) &&
+				Distance(tr2.endpos, up) > 32) {
+				g_entities[bs->client].client->botIgnoreClipUntil = level.time + 500;
+				trap_EA_Move(bs->client, dir, 400);
+				trap_EA_Jump(bs->client);
+				if (bs->enemy < 0)
+					vectoangles(dir, bs->ideal_viewangles);
+				return;
+			}
+		}
+		if (tr.startsolid || (tr.fraction < 1.0f && Distance(tr.endpos, target) > 24)) {
+			// through the blown door, from the routing's nearest spot
+			vec3_t stand;
+			if (vault->hasFront && BotBR_GoldStand(vault, stand) && BotBR_WalkTo(bs, vault->front))
+				return;
 			continue;
+		}
 		g_entities[bs->client].client->botIgnoreClipUntil = level.time + 500;
 		trap_EA_Move(bs->client, dir, 400);
 		if (bs->enemy < 0)
