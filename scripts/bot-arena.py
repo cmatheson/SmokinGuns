@@ -15,6 +15,7 @@ import collections
 import json
 import os
 import random
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -32,6 +33,11 @@ TEAM_NAMES = {1: "red", 2: "blue"}
 
 def run_game(args, game_id, mapname, port, extra, results, lock):
     home = tempfile.mkdtemp(prefix="sgarena-")
+    for spec in args.file:
+        src, dest = spec.split("=", 1)
+        dest = os.path.join(home, "smokinguns", dest)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        shutil.copy(src, dest)
     cmd = [args.server,
            "+set", "fs_basepath", args.basepath, "+set", "fs_homepath", home,
            "+set", "dedicated", "1", "+set", "net_port", str(port), "+set", "sv_pure", "0",
@@ -63,6 +69,11 @@ def run_game(args, game_id, mapname, port, extra, results, lock):
             line = line.strip()
             if line.startswith("Kill:") and cur is not None:
                 cur["kills"] += 1
+            if line.startswith("BRDEC ") and cur is not None:
+                # a learned-policy decision: client team option prob features...
+                f = line.split()
+                cur["decisions"].append([f[2], int(f[3]), float(f[4])] + [float(x) for x in f[5:]])
+                continue
             if not line.startswith("BR: "):
                 if "switched more than" in line and cur is not None:
                     cur["node_overflows"] += 1
@@ -71,7 +82,8 @@ def run_game(args, game_id, mapname, port, extra, results, lock):
             ev = parts[0]
             if ev == "round":
                 cur = {"map": mapname, "game": game_id, "robbers": TEAM_NAMES.get(int(parts[3]), parts[3]),
-                       "events": [], "kills": 0, "node_overflows": 0, "start": time.time()}
+                       "events": [], "kills": 0, "node_overflows": 0, "decisions": [],
+                       "start": time.time()}
             elif cur is None:
                 continue
             elif ev in ("gold", "breach", "escape"):
@@ -92,10 +104,13 @@ def run_game(args, game_id, mapname, port, extra, results, lock):
         if log:
             log.close()
             print(f"  log: {log.name}", file=sys.stderr)
+        else:
+            shutil.rmtree(home, ignore_errors=True)
     with lock:
         results.extend(rounds)
-        print(f"  game {game_id} {mapname}: {len(rounds)} rounds, "
-              f"{collections.Counter(r['result'] for r in rounds).most_common()}", file=sys.stderr)
+        if not args.quiet:
+            print(f"  game {game_id} {mapname}: {len(rounds)} rounds, "
+                  f"{collections.Counter(r['result'] for r in rounds).most_common()}", file=sys.stderr)
 
 
 def summarize(rounds):
@@ -109,6 +124,8 @@ def summarize(rounds):
     lines = [f"{n} rounds"]
     for k in ("robbed", "defenders_dead", "robbers_dead", "timeout", "tied"):
         lines.append(f"  {k:15s} {c.get(k, 0):4d}  {100 * c.get(k, 0) / n:5.1f}%")
+    won = c.get("robbed", 0) + c.get("defenders_dead", 0)
+    lines.append(f"  robbers won     {won:4d}  {100 * won / n:5.1f}%")
     lines.append(f"  vault breached  {breach:4d}  {100 * breach / n:5.1f}%")
     lines.append(f"  gold picked up  {gold:4d}  {100 * gold / n:5.1f}%")
     lines.append(f"  kills/round     {sum(r['kills'] for r in rounds) / n:6.2f}")
@@ -139,6 +156,9 @@ def main():
     ap.add_argument("--game-timeout", type=float, default=600)
     ap.add_argument("--json", help="write the per-round records here")
     ap.add_argument("--keep-logs", action="store_true")
+    ap.add_argument("--file", action="append", default=[], metavar="SRC=DEST",
+                    help="copy SRC to DEST under each server's smokinguns home directory")
+    ap.add_argument("--quiet", action="store_true", help="print only the summary")
     args, extra = ap.parse_known_args()
     extra = [a for a in extra if a != "--"]
 

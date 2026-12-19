@@ -29,6 +29,9 @@ Released under the GNU General Public License, version 2 or later.
 
 vmCvar_t bot_br_objectives;
 vmCvar_t bot_br_debug;
+vmCvar_t bot_br_policy;
+vmCvar_t bot_br_explore;
+vmCvar_t bot_br_record;
 
 extern bot_state_t *botstates[MAX_CLIENTS];
 
@@ -177,11 +180,14 @@ static int BotBR_ApproachPoint(const vec3_t point, const vec3_t mins, const vec3
 	return best;
 }
 
+static void BotBR_ForgetPolicy(void);
+
 static void BotBR_BuildMapKnowledge(void) {
 	int i, j;
 
 	memset(&br, 0, sizeof(br));
 	br.valid = qtrue;
+	BotBR_ForgetPolicy();
 	br.levelStart = level.startTime;
 
 	for (i = MAX_CLIENTS; i < level.num_entities && br.numVaults < BR_MAX_VAULTS; i++) {
@@ -1191,6 +1197,313 @@ void BotBR_Actions(bot_state_t *bs) {
 
 /*
 ==================
+Learned choice of what to do
+
+Every couple of seconds a bot that isn't busy with dynamite or the gold
+picks one of a few options from what it knows about the round, using a
+small neural network per team trained by self-play (scripts/train-br-
+policy.py). The scripted code above and below carries the option out. The
+weights come from botfiles/br_policy.txt; without that file, or with
+bot_br_policy 0, bots always take the scripted objective.
+==================
+*/
+
+enum {
+	BRO_OBJECTIVE,		// the scripted plan: breach, take the gold, guard
+	BRO_COVER,			// robber: hang back covering the door / defender: watch the escapes
+	BRO_HUNT,			// go after the nearest enemy
+	BRO_REGROUP,		// robber: stay with the nearest teammate / defender: go to the gold
+	BRO_NUM
+};
+
+#define BRP_FEATURES	16
+#define BRP_HIDDEN		32
+#define BRP_INTERVAL	2.0f
+
+typedef struct {
+	float	w1[BRP_HIDDEN][BRP_FEATURES];
+	float	b1[BRP_HIDDEN];
+	float	w2[BRO_NUM][BRP_HIDDEN];
+	float	b2[BRO_NUM];
+} brNet_t;
+
+static struct {
+	qboolean	loaded, tried;
+	brNet_t		net[2];			// robbers, defenders
+} brp;
+
+// a new level: the file may have changed
+static void BotBR_ForgetPolicy(void) {
+	brp.tried = brp.loaded = qfalse;
+}
+
+static float BotBR_ParseFloat(char **p) {
+	char *tok = COM_Parse(p);
+	return atof(tok);
+}
+
+static void BotBR_LoadPolicy(void) {
+	fileHandle_t f;
+	int len, t, i, j;
+	char *buf, *p;
+
+	brp.tried = qtrue;
+	brp.loaded = qfalse;
+	len = trap_FS_FOpenFile("botfiles/br_policy.txt", &f, FS_READ);
+	if (len <= 0 || !f) {
+		if (f)
+			trap_FS_FCloseFile(f);
+		return;
+	}
+	buf = G_Alloc(len + 1);
+	trap_FS_Read(buf, len, f);
+	trap_FS_FCloseFile(f);
+	buf[len] = 0;
+
+	p = buf;
+	// header: features hidden options
+	if ((int)BotBR_ParseFloat(&p) != BRP_FEATURES || (int)BotBR_ParseFloat(&p) != BRP_HIDDEN ||
+		(int)BotBR_ParseFloat(&p) != BRO_NUM) {
+		G_Printf("botfiles/br_policy.txt doesn't match this build, ignoring it\n");
+		return;
+	}
+	for (t = 0; t < 2; t++) {
+		brNet_t *n = &brp.net[t];
+		for (i = 0; i < BRP_HIDDEN; i++)
+			for (j = 0; j < BRP_FEATURES; j++)
+				n->w1[i][j] = BotBR_ParseFloat(&p);
+		for (i = 0; i < BRP_HIDDEN; i++)
+			n->b1[i] = BotBR_ParseFloat(&p);
+		for (i = 0; i < BRO_NUM; i++)
+			for (j = 0; j < BRP_HIDDEN; j++)
+				n->w2[i][j] = BotBR_ParseFloat(&p);
+		for (i = 0; i < BRO_NUM; i++)
+			n->b2[i] = BotBR_ParseFloat(&p);
+	}
+	brp.loaded = qtrue;
+	G_Printf("Bank Robbery bots: loaded the learned policy\n");
+}
+
+// nearest living enemy, and how many enemies and teammates are close by
+static int BotBR_Surroundings(bot_state_t *bs, float *enemyDist, int *enemiesNear, int *matesNear) {
+	int i, best = -1;
+	int team = g_entities[bs->client].client->sess.sessionTeam;
+
+	*enemyDist = 4000;
+	*enemiesNear = *matesNear = 0;
+	for (i = 0; i < level.maxclients; i++) {
+		float d;
+		if (i == bs->client || !BotBR_ClientAlive(i))
+			continue;
+		d = Distance(g_entities[i].client->ps.origin, bs->origin);
+		if (g_entities[i].client->sess.sessionTeam == team) {
+			if (d < 500)
+				(*matesNear)++;
+			continue;
+		}
+		if (d < 800)
+			(*enemiesNear)++;
+		if (d < *enemyDist) {
+			*enemyDist = d;
+			best = i;
+		}
+	}
+	return best;
+}
+
+static void BotBR_Features(bot_state_t *bs, float *f) {
+	int i, team = g_entities[bs->client].client->sess.sessionTeam;
+	int mates = 0, enemies = 0, matesAlive = 0, enemiesAlive = 0, enemiesNear, matesNear, carrier;
+	float enemyDist, elapsed, roundLen;
+	qboolean anyOpen = qfalse;
+	brVault_t *vault;
+	brEscape_t *esc;
+
+	for (i = 0; i < level.maxclients; i++) {
+		gentity_t *ent = &g_entities[i];
+		if (!ent->inuse || !ent->client || ent->client->pers.connected != CON_CONNECTED)
+			continue;
+		if (ent->client->sess.sessionTeam == team) {
+			mates++;
+			matesAlive += BotBR_ClientAlive(i);
+		} else if (ent->client->sess.sessionTeam == TEAM_RED || ent->client->sess.sessionTeam == TEAM_BLUE) {
+			enemies++;
+			enemiesAlive += BotBR_ClientAlive(i);
+		}
+	}
+	for (i = 0; i < br.numVaults; i++)
+		anyOpen |= BotBR_VaultOpen(&br.vaults[i]);
+	BotBR_Surroundings(bs, &enemyDist, &enemiesNear, &matesNear);
+	carrier = BotBR_GoldCarrier();
+	roundLen = MAX(trap_Cvar_VariableValue("g_roundtime") * 60.0f, 1);
+	elapsed = (level.time - g_roundstarttime) * 0.001f;
+	vault = BotBR_TargetVault(bs);
+	esc = BotBR_NearestEscape(bs);
+
+	f[0] = bs->cur_ps.stats[STAT_HEALTH] / 100.0f;
+	f[1] = bs->cur_ps.ammo[WP_DYNAMITE] * 0.5f;
+	f[2] = mates ? (float)matesAlive / mates : 0;
+	f[3] = enemies ? (float)enemiesAlive / enemies : 0;
+	f[4] = Com_Clamp(0, 1, elapsed / roundLen);
+	f[5] = anyOpen;
+	f[6] = carrier >= 0 && g_entities[carrier].client->sess.sessionTeam == team;
+	f[7] = carrier >= 0 && g_entities[carrier].client->sess.sessionTeam != team;
+	f[8] = enemyDist / 2000.0f;
+	f[9] = vault ? Distance(bs->origin, vault->origin) / 2000.0f : 1;
+	f[10] = esc ? Distance(bs->origin, esc->point) / 3000.0f : 1;
+	f[11] = matesNear / 3.0f;
+	f[12] = enemiesNear / 3.0f;
+	f[13] = bs->enemy >= 0;
+	f[14] = carrier >= 0 ? Distance(bs->origin, g_entities[carrier].client->ps.origin) / 2000.0f : 1;
+	f[15] = 1;	// bias
+}
+
+static int BotBR_ChooseOption(bot_state_t *bs) {
+	brNet_t *n = &brp.net[BotBR_IsRobber(bs) ? 0 : 1];
+	float f[BRP_FEATURES], h[BRP_HIDDEN], logits[BRO_NUM], prob[BRO_NUM];
+	float maxl = -1e9f, sum = 0, temp = bot_br_explore.value, r;
+	int i, j, choice = BRO_OBJECTIVE;
+
+	BotBR_Features(bs, f);
+	for (i = 0; i < BRP_HIDDEN; i++) {
+		float a = n->b1[i];
+		for (j = 0; j < BRP_FEATURES; j++)
+			a += n->w1[i][j] * f[j];
+		h[i] = tanh(a);
+	}
+	for (i = 0; i < BRO_NUM; i++) {
+		logits[i] = n->b2[i];
+		for (j = 0; j < BRP_HIDDEN; j++)
+			logits[i] += n->w2[i][j] * h[j];
+		if (logits[i] > maxl) {
+			maxl = logits[i];
+			choice = i;
+		}
+	}
+	// softmax; sampled while training, the likeliest option otherwise
+	for (i = 0; i < BRO_NUM; i++) {
+		prob[i] = exp(logits[i] - maxl);
+		sum += prob[i];
+	}
+	for (i = 0; i < BRO_NUM; i++)
+		prob[i] /= sum;
+	if (temp > 0) {
+		r = random();
+		for (choice = 0; choice < BRO_NUM - 1; choice++) {
+			r -= prob[choice];
+			if (r < 0)
+				break;
+		}
+	}
+	if (bot_br_record.integer) {
+		char line[512];
+		Com_sprintf(line, sizeof(line), "BRDEC %d %c %d %.4f", bs->client, BotBR_IsRobber(bs) ? 'R' : 'D',
+			choice, prob[choice]);
+		for (i = 0; i < BRP_FEATURES - 1; i++)
+			Q_strcat(line, sizeof(line), va(" %.3f", f[i]));
+		G_Printf("%s\n", line);
+	}
+	return choice;
+}
+
+/*
+The option the bot follows now; the scripted objective while it is busy
+with dynamite or the gold, or when there's no policy
+*/
+static int BotBR_Option(bot_state_t *bs) {
+	// bot_br_policy 2 and 3 give it to one side only, to compare
+	if (!bot_br_policy.integer || g_gametype.integer != GT_BR ||
+		(bot_br_policy.integer == 2 && !BotBR_IsRobber(bs)) ||
+		(bot_br_policy.integer == 3 && BotBR_IsRobber(bs)))
+		return BRO_OBJECTIVE;
+	if (!brp.tried)
+		BotBR_LoadPolicy();
+	if (!brp.loaded)
+		return BRO_OBJECTIVE;
+	if (bs->cur_ps.powerups[PW_GOLD] || bs->br_state != BRS_NONE || bs->br_fleeUntil > FloatTime())
+		return BRO_OBJECTIVE;
+	if (bs->br_optionTime < FloatTime() || bs->br_optionTime > FloatTime() + BRP_INTERVAL * 2) {
+		bs->br_option = BotBR_ChooseOption(bs);
+		bs->br_optionTime = FloatTime() + BRP_INTERVAL;
+	}
+	return bs->br_option;
+}
+
+// carry out a non-scripted option; qfalse falls back to the objective
+static qboolean BotBR_OptionGoal(bot_state_t *bs, int option, bot_goal_t *goal) {
+	float enemyDist;
+	int enemiesNear, matesNear, i, best = -1;
+	float bestDist = 1e9f;
+	vec3_t p;
+
+	switch (option) {
+	case BRO_HUNT:
+		i = BotBR_Surroundings(bs, &enemyDist, &enemiesNear, &matesNear);
+		if (i < 0)
+			return qfalse;
+		VectorCopy(g_entities[i].client->ps.origin, p);
+		return BotBR_SetGoal(goal, p, i);
+
+	case BRO_REGROUP:
+		if (!BotBR_IsRobber(bs)) {
+			// defenders: to the gold, wherever it is
+			int carrier = BotBR_GoldCarrier();
+			if (carrier >= 0) {
+				VectorCopy(g_entities[carrier].client->ps.origin, p);
+				return BotBR_SetGoal(goal, p, carrier);
+			}
+			for (i = 0; i < br.numVaults; i++) {
+				float d = Distance(bs->origin, br.vaults[i].approach);
+				if (br.vaults[i].approachArea && d < bestDist) {
+					bestDist = d;
+					best = i;
+				}
+			}
+			return best >= 0 && BotBR_SetGoal(goal, br.vaults[best].approach, -1);
+		}
+		// robbers: stick with the nearest teammate
+		for (i = 0; i < level.maxclients; i++) {
+			float d;
+			if (i == bs->client || !BotBR_ClientAlive(i) ||
+				g_entities[i].client->sess.sessionTeam != g_entities[bs->client].client->sess.sessionTeam)
+				continue;
+			d = Distance(g_entities[i].client->ps.origin, bs->origin);
+			if (d < bestDist) {
+				bestDist = d;
+				best = i;
+			}
+		}
+		if (best < 0)
+			return qfalse;
+		if (bestDist < 150)
+			return BotBR_SetGoal(goal, bs->origin, -1);
+		VectorCopy(g_entities[best].client->ps.origin, p);
+		return BotBR_SetGoal(goal, p, best);
+
+	case BRO_COVER:
+		if (!BotBR_IsRobber(bs)) {
+			brEscape_t *esc;
+			if (!br.numEscapes)
+				return qfalse;
+			esc = &br.escapes[bs->client % br.numEscapes];
+			return BotBR_SetGoal(goal, esc->point, -1);
+		}
+		{
+			brVault_t *vault = BotBR_TargetVault(bs);
+			vec3_t stand;
+			int door, ordinal = BotBR_TeamOrdinal(bs, NULL);
+			if (!vault || BotBR_VaultOpen(vault) || (door = BotBR_DoorToBreach(bs, vault, stand)) < 0)
+				return qfalse;
+			BotBR_DoorFront(door, bs->origin, 320, (ordinal % 2 ? 1 : -1) * (64 + 48 * (ordinal / 2)), p);
+			return BotBR_SetGoal(goal, p, -1) &&
+				BotBR_TravelTime(bs, goal->origin, goal->areanum) < BR_NO_ROUTE;
+		}
+	}
+	return qfalse;
+}
+
+/*
+==================
 Goals
 ==================
 */
@@ -1219,7 +1532,7 @@ static qboolean BotBR_IsBreacher(bot_state_t *bs, int door, vec3_t stand) {
 }
 
 static qboolean BotBR_RobberGoal(bot_state_t *bs, bot_goal_t *goal) {
-	int carrier, gold, door, ordinal, count;
+	int carrier, gold, door, ordinal, count, option;
 	brVault_t *vault;
 	brEscape_t *esc;
 	vec3_t p, stand;
@@ -1237,6 +1550,10 @@ static qboolean BotBR_RobberGoal(bot_state_t *bs, bot_goal_t *goal) {
 	// the breach itself happens where the bot stands
 	if (bs->br_state == BRS_EQUIP || bs->br_state == BRS_LIGHT || bs->br_state == BRS_RELEASE)
 		return BotBR_SetGoal(goal, bs->origin, -1);
+
+	option = BotBR_Option(bs);
+	if (option != BRO_OBJECTIVE && BotBR_OptionGoal(bs, option, goal))
+		return qtrue;
 
 	ordinal = BotBR_TeamOrdinal(bs, &count);
 
@@ -1277,12 +1594,16 @@ static qboolean BotBR_RobberGoal(bot_state_t *bs, bot_goal_t *goal) {
 }
 
 static qboolean BotBR_DefenderGoal(bot_state_t *bs, bot_goal_t *goal) {
-	int carrier, ordinal, count, i, numOpen = 0;
+	int carrier, ordinal, count, i, numOpen = 0, option;
 	brVault_t *open[BR_MAX_VAULTS];
 	brEscape_t *esc;
 	vec3_t p;
 
 	if (bs->br_fleeUntil > FloatTime() && BotBR_SetGoal(goal, bs->br_retreat, -1))
+		return qtrue;
+
+	option = BotBR_Option(bs);
+	if (option != BRO_OBJECTIVE && BotBR_OptionGoal(bs, option, goal))
 		return qtrue;
 
 	// the gold is moving: cut off the escape nearest to it
@@ -1408,9 +1729,15 @@ int BotBR_WantsToChase(bot_state_t *bs) {
 void BotBR_RegisterCvars(void) {
 	trap_Cvar_Register(&bot_br_objectives, "bot_br_objectives", "1", 0);
 	trap_Cvar_Register(&bot_br_debug, "bot_br_debug", "0", 0);
+	trap_Cvar_Register(&bot_br_policy, "bot_br_policy", "1", 0);
+	trap_Cvar_Register(&bot_br_explore, "bot_br_explore", "0", 0);
+	trap_Cvar_Register(&bot_br_record, "bot_br_record", "0", 0);
 }
 
 void BotBR_UpdateCvars(void) {
 	trap_Cvar_Update(&bot_br_objectives);
 	trap_Cvar_Update(&bot_br_debug);
+	trap_Cvar_Update(&bot_br_policy);
+	trap_Cvar_Update(&bot_br_explore);
+	trap_Cvar_Update(&bot_br_record);
 }
