@@ -599,6 +599,19 @@ static void BotBR_FacePoint(int door, int axis, int side, float dist, vec3_t out
 	out[2] = ent->r.absmin[2] + 24;
 }
 
+// nothing solid between a and b for a walking player, steps aside
+static qboolean BotBR_ClearWalk(const vec3_t a, const vec3_t b) {
+	static const vec3_t mins = { -15, -15, -6 }, maxs = { 15, 15, 32 };
+	vec3_t end;
+	trace_t tr;
+
+	VectorSet(end, b[0], b[1], a[2]);
+	if (fabs(b[2] - a[2]) > 64)
+		return qfalse;
+	trap_Trace(&tr, a, mins, maxs, end, ENTITYNUM_NONE, MASK_PLAYERSOLID);
+	return !tr.startsolid && tr.fraction >= 1.0f;
+}
+
 /*
 The intact door of a vault that the bot can best get to, the spot to throw
 from in front of it that the routing can reach, and optionally the ideal
@@ -662,6 +675,19 @@ static int BotBR_DoorToBreachFront(bot_state_t *bs, brVault_t *vault, vec3_t sta
 				if (t < BR_NO_ROUTE)
 					break;
 			}
+			// no floor the routing knows near the door: from further off,
+			// if the bot can walk straight to the front from there
+			if (t >= BR_NO_ROUTE) {
+				vec3_t mins, maxs;
+				VectorSet(mins, q0[0] - 160, q0[1] - 160, q0[2] - 64);
+				VectorSet(maxs, q0[0] + 160, q0[1] + 160, q0[2] + 32);
+				area = BotBR_ApproachPoint(q0, mins, maxs, p);
+				if (area && BotBR_ClearWalk(p, q0))
+					t = BotBR_TravelTime(bs, p, area);
+			}
+			if (bot_br_debug.integer > 2)
+				G_Printf("BRFACE %d door %d face %d/%d q0=(%.0f %.0f %.0f) p=(%.0f %.0f %.0f) area=%d t=%d\n",
+					bs->client, door, faces[f][0], faces[f][1], q0[0], q0[1], q0[2], p[0], p[1], p[2], area, t);
 			if (t < bestTime && t < BR_NO_ROUTE) {
 				bestTime = t;
 				best = door;
@@ -2178,9 +2204,9 @@ qboolean BotBR_LongTermGoal(bot_state_t *bs, bot_goal_t *goal) {
 		if (ok)
 			VectorCopy(goal->origin, bs->br_goal);
 		if (bot_br_debug.integer && bs->br_debugTime < FloatTime()) {
-			bs->br_debugTime = FloatTime() + 2.0f;
-			G_Printf("BRGOAL %d %s pos=(%.0f %.0f %.0f) ok=%d goal=(%.0f %.0f %.0f) area=%d ent=%d state=%d door=%d dyn=%d gold=%d enemy=%d\n",
-				bs->client, BotBR_IsRobber(bs) ? "R" : "D", bs->origin[0], bs->origin[1], bs->origin[2],
+			bs->br_debugTime = FloatTime() + (bot_br_debug.integer > 2 ? 0.25f : 2.0f);
+			G_Printf("BRGOAL %d %s t=%.1f pos=(%.0f %.0f %.0f) ok=%d goal=(%.0f %.0f %.0f) area=%d ent=%d state=%d door=%d dyn=%d gold=%d enemy=%d\n",
+				bs->client, BotBR_IsRobber(bs) ? "R" : "D", (level.time - level.startTime) / 1000.0f, bs->origin[0], bs->origin[1], bs->origin[2],
 				ok, goal->origin[0], goal->origin[1], goal->origin[2], goal->areanum, goal->entitynum,
 				bs->br_state, bs->br_door, bs->cur_ps.ammo[WP_DYNAMITE], bs->cur_ps.powerups[PW_GOLD],
 				bs->enemy);
