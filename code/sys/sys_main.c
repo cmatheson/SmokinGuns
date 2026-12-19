@@ -751,9 +751,25 @@ char *Sys_ParseProtocolUri( const char *uri )
 Sys_SigHandler
 =================
 */
+static volatile sig_atomic_t sys_quitSignal = 0;
+
 void Sys_SigHandler( int signal )
 {
 	static qboolean signalcaught = qfalse;
+
+	// A request to quit: let the main loop shut down normally. Shutting
+	// down from here can deadlock if the signal interrupted a call into
+	// a library that holds a lock, such as Xlib. A second request exits
+	// right away.
+	if( signal == SIGTERM || signal == SIGINT )
+	{
+		if( !sys_quitSignal )
+		{
+			sys_quitSignal = signal;
+			return;
+		}
+		_Exit( 1 );
+	}
 
 	if( signalcaught )
 	{
@@ -895,6 +911,8 @@ int main( int argc, char **argv )
 #else
 	while( 1 )
 	{
+		if( sys_quitSignal )
+			Cbuf_ExecuteText( EXEC_NOW, va( "quit Received signal %d\n", (int)sys_quitSignal ) );
 		Com_Frame( );
 	}
 #endif
