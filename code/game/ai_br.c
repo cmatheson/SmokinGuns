@@ -64,6 +64,7 @@ typedef struct {
 	int		standDoors;				// intact doors when stand was worked out, -1 never
 	vec3_t	stand;					// where to go for the gold of an open vault
 	int		standArea;
+	qboolean standOk;				// the gold is a straight step from stand
 	qboolean hasFront;				// stand is off the routing's map: walk from stand to front
 	vec3_t	front;
 } brVault_t;
@@ -285,6 +286,12 @@ static void BotBR_BuildMapKnowledge(void) {
 						esc->area = BotBR_ApproachPoint(center, mins, maxs, esc->point);
 						esc->outside = k > 0;
 					}
+					// finding the area can move the point; a player standing
+					// there must touch the trigger
+					if (esc->area && (esc->point[0] + 15 < esc->mins[0] || esc->point[0] - 15 > esc->maxs[0] ||
+						esc->point[1] + 15 < esc->mins[1] || esc->point[1] - 15 > esc->maxs[1] ||
+						esc->point[2] + 32 < esc->mins[2] || esc->point[2] - 24 > esc->maxs[2]))
+						esc->outside = qtrue;
 					if (esc->area) {
 						esc->pathLen = -1;
 						br.numEscapes++;
@@ -745,6 +752,7 @@ static int BotBR_GoldStand(brVault_t *vault, vec3_t out) {
 	}
 	vault->standDoors = intact;
 	vault->hasFront = qfalse;
+	vault->standOk = vault->approachArea && BotBR_GoldInStep(vault->approach, vault->origin, ENTITYNUM_NONE);
 	VectorCopy(vault->approach, vault->stand);
 	vault->standArea = vault->approachArea;
 	if (!vault->approachArea || !BotBR_GoldInStep(vault->approach, vault->origin, ENTITYNUM_NONE)) {
@@ -773,6 +781,7 @@ static int BotBR_GoldStand(brVault_t *vault, vec3_t out) {
 						VectorCopy(p, vault->stand);
 						vault->standArea = area;
 						vault->hasFront = qfalse;
+						vault->standOk = qtrue;
 						found = qtrue;
 						break;
 					}
@@ -1584,8 +1593,32 @@ static void BotBR_StepToGold(bot_state_t *bs) {
 		trace_t tr;
 		float dist;
 
-		if (!gold->inuse || !gold->r.linked || (gold->r.svFlags & SVF_NOCLIENT) ||
-			!BotBR_VaultOpen(vault) || fabs(gold->r.currentOrigin[2] - bs->origin[2]) > 64)
+		if (!gold->inuse || !gold->r.linked || (gold->r.svFlags & SVF_NOCLIENT) || !BotBR_VaultOpen(vault))
+			continue;
+		// no spot the routing knows has the gold in a straight step: walk
+		// a searched way to it
+		{
+			vec3_t stand;
+			BotBR_GoldStand(vault, stand);
+		}
+		if (!vault->standOk && Distance(bs->origin, gold->r.currentOrigin) < BR_GRID * (BR_GRID_HALF - 2)) {
+			if (bs->br_outFor != 2 + i || (bs->br_outLen <= 0 && bs->br_outTime < FloatTime())) {
+				vec3_t gmins, gmaxs;
+				VectorAdd(gold->r.currentOrigin, tv(-16, -16, -24), gmins);
+				VectorAdd(gold->r.currentOrigin, tv(16, 16, 24), gmaxs);
+				bs->br_outFor = 2 + i;
+				bs->br_outTime = FloatTime() + 2.0f;
+				bs->br_outLen = BotBR_GridSearch(bs->origin, bs->entitynum, gmins, gmaxs, NULL, bs->br_outPath, BR_OUT_PATH);
+				if (bot_br_debug.integer)
+					G_Printf("BRGOLDWALK %d pos=(%.0f %.0f %.0f) vault=%d steps=%d\n", bs->client, bs->origin[0],
+						bs->origin[1], bs->origin[2], i, bs->br_outLen);
+			}
+			if (bs->br_outLen > 0 && Distance(bs->origin, bs->br_outPath[bs->br_outLen - 1]) > 16 &&
+				BotBR_FollowPath(bs, bs->br_outPath, bs->br_outLen))
+				return;
+			bs->br_outLen = 0;
+		}
+		if (fabs(gold->r.currentOrigin[2] - bs->origin[2]) > 64)
 			continue;
 		VectorCopy(gold->r.currentOrigin, target);
 		target[2] = bs->origin[2];
@@ -1736,7 +1769,8 @@ static qboolean BotBR_Backtrack(bot_state_t *bs) {
 	// walk to wherever the routing knows a way on: out through a blown
 	// vault door botclipped off its map, or up out of a pit it only knows
 	// how to drop into
-	if (bs->br_outLen <= 0 && bs->br_outTime < FloatTime()) {
+	if (bs->br_outFor != 1 || (bs->br_outLen <= 0 && bs->br_outTime < FloatTime())) {
+		bs->br_outFor = 1;
 		bs->br_outTime = FloatTime() + 2.0f;
 		bs->br_outLen = BotBR_GridSearch(bs->origin, bs->entitynum, vec3_origin, vec3_origin, esc,
 			bs->br_outPath, BR_OUT_PATH);

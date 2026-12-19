@@ -305,6 +305,7 @@ typedef struct bot_state_s
 	vec3_t br_outPath[BR_OUT_PATH];		// a searched walk out of a vault the routing can't leave
 	int br_outLen;
 	float br_outTime;					// no new search for a walk out before then
+	int br_outFor;						// 1: br_outPath leads out, 2 + vault: to its gold
 	float br_frontTime;					// when br_front was last set
 #endif
 	//
