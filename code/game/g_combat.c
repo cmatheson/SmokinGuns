@@ -2173,6 +2173,14 @@ qboolean G_RadiusDamage ( vec3_t origin, gentity_t *attacker, float damage, floa
 	int			i, e;
 	qboolean	hitClient = qfalse;
 
+#ifdef SMOKINGUNS
+	{
+		extern vmCvar_t bot_br_debug;
+		if ( bot_br_debug.integer > 1 && mod == MOD_DYNAMITE )
+			G_Printf( "BREXPLODE t=%d at=(%.0f %.0f %.0f) radius=%.0f by=%d\n", level.time, origin[0], origin[1], origin[2],
+				radius, attacker ? attacker->s.number : -1 );
+	}
+#endif
 	if ( radius < 1 ) {
 		radius = 1;
 	}

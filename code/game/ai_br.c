@@ -189,10 +189,23 @@ static int BotBR_ApproachPoint(const vec3_t point, const vec3_t mins, const vec3
 		if (!trap_AAS_AreaReachability(areas[i]))
 			continue;
 		trap_AAS_AreaInfo(areas[i], &info);
-		// the spot in the area nearest the point, standing on its floor
+		// the spot in the area nearest the point, standing on its floor;
+		// a tall area's bounds can reach down into the floor of the one
+		// below, so go up until the spot is in the area
 		for (j = 0; j < 3; j++)
 			p[j] = Com_Clamp(MAX(info.mins[j], mins[j]), MIN(info.maxs[j], maxs[j]), point[j]);
 		p[2] = MAX(info.mins[2], mins[2]) + 24;
+		if (trap_AAS_PointAreaNum(p) != areas[i]) {
+			vec3_t q;
+			VectorCopy(p, q);
+			for (q[2] = MAX(info.mins[2], mins[2]) + 1; q[2] < MIN(info.maxs[2], maxs[2]); q[2] += 8)
+				if (trap_AAS_PointAreaNum(q) == areas[i])
+					break;
+			if (q[2] < MIN(info.maxs[2], maxs[2]))
+				VectorCopy(q, p);
+			else if (trap_PointContents(p, ENTITYNUM_NONE) & CONTENTS_SOLID)
+				continue;
+		}
 		d = Distance(p, point);
 		if (d < bestDist) {
 			bestDist = d;
@@ -682,15 +695,26 @@ static int BotBR_DoorToBreachFront(bot_state_t *bs, brVault_t *vault, vec3_t sta
 				trap_Trace(&tr, q0, NULL, NULL, q8, door, MASK_SOLID);
 				if (tr.fraction < 1.0f || tr.startsolid)
 					continue;
+				// a strongbox's clip can cover a shell of wall with the door
+				// in one side of it: the way in has to meet the door first
+				if (isBox) {
+					trap_Trace(&tr, q8, NULL, NULL, center, ENTITYNUM_NONE, MASK_SOLID | CONTENTS_BODY);
+					if (tr.fraction < 1.0f && tr.entityNum != door)
+						continue;
+				}
 				BotBR_FacePoint(door, faces[f][0], faces[f][1], BR_STAND_DIST, q0);
 				trap_Trace(&tr, q0, pmins, pmaxs, q0, door, MASK_PLAYERSOLID);
 				if (tr.startsolid) {
-					// no room to stand right there; a step back will do if
-					// the way to the door is open
-					BotBR_FacePoint(door, faces[f][0], faces[f][1], 64, q0);
+					// no room to stand right there; up close in a narrow
+					// space, or a step back if the way to the door is open
+					BotBR_FacePoint(door, faces[f][0], faces[f][1], 20, q0);
 					trap_Trace(&tr, q0, pmins, pmaxs, q0, door, MASK_PLAYERSOLID);
-					if (tr.startsolid)
-						continue;
+					if (tr.startsolid) {
+						BotBR_FacePoint(door, faces[f][0], faces[f][1], 64, q0);
+						trap_Trace(&tr, q0, pmins, pmaxs, q0, door, MASK_PLAYERSOLID);
+						if (tr.startsolid)
+							continue;
+					}
 				}
 			}
 			BotBR_FacePoint(door, faces[f][0], faces[f][1], BR_STAND_DIST, q0);
@@ -704,6 +728,9 @@ static int BotBR_DoorToBreachFront(bot_state_t *bs, brVault_t *vault, vec3_t sta
 				VectorSet(maxs, q[0] + 48, q[1] + 48, q[2] + 32);
 				area = BotBR_ApproachPoint(q, mins, maxs, p);
 				t = BotBR_TravelTime(bs, p, area);
+				if (bot_br_debug.integer > 3)
+					G_Printf("BRDIST %d door %d face %d/%d dist %.0f q=(%.0f %.0f %.0f) p=(%.0f %.0f %.0f) area=%d t=%d\n",
+						bs->client, door, faces[f][0], faces[f][1], dists[k], q[0], q[1], q[2], p[0], p[1], p[2], area, t);
 				if (t < BR_NO_ROUTE)
 					break;
 			}
@@ -1287,6 +1314,43 @@ static vec3_t	br_paths[BR_MAX_ESCAPES][BR_MAX_PATH];
 static int br_gridPass = ENTITYNUM_NONE;
 
 // from origin, one grid step along (dx, dy); out is where the player ends up
+/*
+A ladder in the way: up it until the next cell is clear at the top. The
+ladder flag only shows on traces that look the surface up in the map's
+shader info
+*/
+#define BR_LADDER_MAX	320
+
+static qboolean BotBR_LadderStep(const vec3_t origin, int dx, int dy, vec3_t ahead) {
+	static const vec3_t mins = { -15, -15, -24 }, maxs = { 15, 15, 32 };
+	const int mask = MASK_PLAYERSOLID & ~CONTENTS_BOTCLIP;
+	vec3_t start, end, top;
+	trace_t tr;
+	float h;
+
+	VectorCopy(origin, start);
+	VectorSet(end, start[0] + dx * BR_GRID, start[1] + dy * BR_GRID, start[2]);
+	trap_Trace_New(&tr, start, mins, maxs, end, br_gridPass, mask);
+	if (tr.fraction >= 1.0f || tr.startsolid || !(tr.surfaceFlags & SURF_LADDER))
+		return qfalse;
+	// as high as there's head room
+	VectorCopy(origin, top);
+	top[2] += BR_LADDER_MAX;
+	trap_Trace(&tr, origin, mins, maxs, top, br_gridPass, mask);
+	if (tr.startsolid)
+		return qfalse;
+	for (h = BR_JUMP_STEP + 8; h <= tr.endpos[2] - origin[2]; h += 8) {
+		trace_t t2;
+		VectorCopy(origin, start);
+		start[2] += h;
+		VectorSet(ahead, start[0] + dx * BR_GRID, start[1] + dy * BR_GRID, start[2]);
+		trap_Trace(&t2, start, mins, maxs, ahead, br_gridPass, mask);
+		if (t2.fraction >= 1.0f && !t2.startsolid)
+			return qtrue;
+	}
+	return qfalse;
+}
+
 static qboolean BotBR_GridStep(const vec3_t origin, int dx, int dy, vec3_t out) {
 	static const vec3_t mins = { -15, -15, -24 }, maxs = { 15, 15, 32 };
 	static const float raise[] = { BR_STEPSIZE, BR_JUMP_STEP };
@@ -1309,13 +1373,20 @@ static qboolean BotBR_GridStep(const vec3_t origin, int dx, int dy, vec3_t out) 
 		if (tr.fraction >= 1.0f)
 			break;
 	}
-	if (r == ARRAY_LEN(raise))
+	if (r == ARRAY_LEN(raise) && !BotBR_LadderStep(origin, dx, dy, ahead)) {
+		if (bot_br_debug.integer > 3)
+			G_Printf("BRSTEP (%.0f %.0f %.0f) %d %d blocked\n", origin[0], origin[1], origin[2], dx, dy);
 		return qfalse;
+	}
 	VectorCopy(ahead, down);
 	down[2] -= BR_JUMP_STEP + 96;
 	trap_Trace(&tr, ahead, mins, maxs, down, br_gridPass, mask);
-	if (tr.startsolid || tr.fraction >= 1.0f || tr.plane.normal[2] < BR_WALK_NORMAL)
+	if (tr.startsolid || tr.fraction >= 1.0f || tr.plane.normal[2] < BR_WALK_NORMAL) {
+		if (bot_br_debug.integer > 3)
+			G_Printf("BRSTEP (%.0f %.0f %.0f) %d %d floor startsolid=%d frac=%.2f normal=%.2f end=(%.0f %.0f %.0f)\n", origin[0], origin[1], origin[2], dx, dy,
+				tr.startsolid, tr.fraction, tr.plane.normal[2], tr.endpos[0], tr.endpos[1], tr.endpos[2]);
 		return qfalse;
+	}
 	if (trap_PointContents(tr.endpos, ENTITYNUM_NONE) & (CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_NODROP))
 		return qfalse;
 	VectorCopy(tr.endpos, out);
@@ -1360,11 +1431,27 @@ static int BotBR_GridSearch(const vec3_t origin, int passent, const vec3_t gmins
 	{
 		static const vec3_t mins = { -15, -15, -24 }, maxs = { 15, 15, 32 };
 		vec3_t down;
+		static const float nudge[][2] = { { 0, 0 }, { 0, -8 }, { 0, 8 }, { -8, 0 }, { 8, 0 }, { 0, -16 }, { 0, 16 },
+			{ -16, 0 }, { 16, 0 } };
+		int j;
+		// pressed into a wall or a ladder, the box overlaps it a little
+		for (j = 0; j < ARRAY_LEN(nudge); j++) {
+			VectorSet(down, origin[0] + nudge[j][0], origin[1] + nudge[j][1], origin[2]);
+			trap_Trace(&tr, down, mins, maxs, down, passent, MASK_PLAYERSOLID & ~CONTENTS_BOTCLIP);
+			if (!tr.startsolid) {
+				VectorCopy(down, start);
+				break;
+			}
+		}
 		VectorCopy(start, down);
 		down[2] -= 64;
 		trap_Trace(&tr, start, mins, maxs, down, passent, MASK_PLAYERSOLID & ~CONTENTS_BOTCLIP);
-		if (tr.startsolid)
+		if (tr.startsolid) {
+			if (bot_br_debug.integer > 1)
+				G_Printf("BRGRID start (%.0f %.0f %.0f) in solid: ent %d contents %x\n", start[0], start[1], start[2],
+					tr.entityNum, tr.contents);
 			return 0;
+		}
 		VectorCopy(tr.endpos, start);
 	}
 	br_gridPass = passent;
@@ -1494,6 +1581,16 @@ static void BotBR_EscapePath(brEscape_t *esc) {
 	}
 }
 
+static qboolean BotBR_LadderAhead(bot_state_t *bs, const vec3_t dir) {
+	static const vec3_t mins = { -15, -15, -24 }, maxs = { 15, 15, 32 };
+	vec3_t end;
+	trace_t tr;
+
+	VectorMA(bs->origin, 24, dir, end);
+	trap_Trace_New(&tr, bs->origin, mins, maxs, end, bs->entitynum, MASK_PLAYERSOLID & ~CONTENTS_BOTCLIP);
+	return tr.fraction < 1.0f && (tr.surfaceFlags & SURF_LADDER);
+}
+
 /*
 Head along a searched walk from wherever the bot is on it; false when it
 isn't near any step of it
@@ -1538,6 +1635,15 @@ static qboolean BotBR_FollowPath(bot_state_t *bs, vec3_t *path, int len) {
 			VectorLength(bs->cur_ps.velocity));
 	// mappers fenced the old bots off from vaults and escapes with botclip
 	g_entities[bs->client].client->botIgnoreClipUntil = level.time + 500;
+	if (target[2] - bs->origin[2] > BR_JUMP_STEP && BotBR_LadderAhead(bs, dir)) {
+		// face the ladder and push on: walking into one climbs it
+		vectoangles(dir, bs->ideal_viewangles);
+		bs->ideal_viewangles[PITCH] = 0;
+		VectorCopy(bs->ideal_viewangles, bs->viewangles);
+		trap_EA_View(bs->client, bs->viewangles);
+		trap_EA_MoveForward(bs->client);
+		return qtrue;
+	}
 	trap_EA_Move(bs->client, dir, 400);
 	if (VectorLengthSquared(bs->cur_ps.velocity) < 50 * 50 && bs->cur_ps.groundEntityNum != ENTITYNUM_NONE)
 		trap_EA_Jump(bs->client);
