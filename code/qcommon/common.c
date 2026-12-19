@@ -308,7 +308,11 @@ void QDECL Com_Error( int code, const char *fmt, ... ) {
 
 	if (code == ERR_DISCONNECT || code == ERR_SERVERDISCONNECT) {
 		VM_Forced_Unload_Start();
-		SV_Shutdown( "Server disconnected" );
+		// leaving is not a crash: let SV_Shutdown tell the other players,
+		// or they sit waiting on a server that is gone
+		com_errorEntered = qfalse;
+		SV_Shutdown( code == ERR_DISCONNECT ? "The host left the game" : "Server disconnected" );
+		com_errorEntered = qtrue;
 		if ( restartClient ) {
 			CL_Init();
 		}

@@ -716,8 +716,16 @@ void SV_FinalMessage( char *message ) {
 	int			i, j;
 	client_t	*cl;
 	
-	// send it twice, ignoring rate
-	for ( j = 0 ; j < 2 ; j++ ) {
+	// send it a few times, ignoring rate, spread over a moment so one
+	// dropped burst on wifi doesn't leave players waiting for a server
+	// that is gone
+	for ( j = 0 ; j < 3 ; j++ ) {
+		if ( j ) {
+			int until = Sys_Milliseconds() + 50;
+			while ( Sys_Milliseconds() < until ) {
+				NET_Sleep( until - Sys_Milliseconds() );
+			}
+		}
 		for (i=0, cl = svs.clients ; i < sv_maxclients->integer ; i++, cl++) {
 			if (cl->state >= CS_CONNECTED) {
 				// don't send a disconnect to a local client
