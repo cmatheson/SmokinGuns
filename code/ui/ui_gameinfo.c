@@ -185,6 +185,24 @@ void UI_SortMapInfos( void ){
 UI_LoadArenas
 ===============
 */
+#ifdef SMOKINGUNS
+// Bank Robbery maps where robber bots can't rob the bank yet; see
+// docs/bank-robbery-bots.md. Take a map off once its bots work.
+static const char *ui_brokenBotMaps[] = {
+	"br_alamo_2", "br_backwater", "br_cobber", "br_lake", "br_train"
+};
+
+static const char *UI_MapLabel( const char *mapLoadName, const char *longName ) {
+	int i;
+
+	for ( i = 0; i < ARRAY_LEN( ui_brokenBotMaps ); i++ ) {
+		if ( !Q_stricmp( mapLoadName, ui_brokenBotMaps[i] ) )
+			return va( "%s (bots broken)", longName );
+	}
+	return longName;
+}
+#endif
+
 void UI_LoadArenas( void ) {
 	int			numdirs;
 #ifndef SMOKINGUNS
@@ -235,7 +253,12 @@ void UI_LoadArenas( void ) {
 
 		uiInfo.mapList[uiInfo.mapCount].cinematic = -1;
 		uiInfo.mapList[uiInfo.mapCount].mapLoadName = String_Alloc(Info_ValueForKey(ui_arenaInfos[n], "map"));
+#ifndef SMOKINGUNS
 		uiInfo.mapList[uiInfo.mapCount].mapName = String_Alloc(Info_ValueForKey(ui_arenaInfos[n], "longname"));
+#else
+		uiInfo.mapList[uiInfo.mapCount].mapName = String_Alloc(UI_MapLabel(
+			uiInfo.mapList[uiInfo.mapCount].mapLoadName, Info_ValueForKey(ui_arenaInfos[n], "longname")));
+#endif
 		uiInfo.mapList[uiInfo.mapCount].levelShot = -1;
 		uiInfo.mapList[uiInfo.mapCount].imageName = String_Alloc(va("levelshots/%s", uiInfo.mapList[uiInfo.mapCount].mapLoadName));
 		uiInfo.mapList[uiInfo.mapCount].typeBits = 0;
