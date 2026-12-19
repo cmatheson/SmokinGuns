@@ -1821,6 +1821,11 @@ int BotInitLibrary(void) {
 	if (strlen(buf)) trap_BotLibVarSet("sv_mapChecksum", buf);
 	//maximum number of aas links
 	trap_Cvar_VariableStringBuffer("max_aaslinks", buf, sizeof(buf));
+#ifdef SMOKINGUNS
+	// the botlib's 6144 run out on a finely cut AAS, linking every entity
+	// into a lot of small areas, and then area lookups by box find nothing
+	if (!strlen(buf)) strcpy(buf, "65536");
+#endif
 	if (strlen(buf)) trap_BotLibVarSet("max_aaslinks", buf);
 	//maximum number of items in a level
 	trap_Cvar_VariableStringBuffer("max_levelitems", buf, sizeof(buf));
