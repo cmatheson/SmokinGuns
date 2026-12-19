@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -38,7 +40,7 @@ static char		*ui_botInfos[MAX_BOTS];
 static int		ui_numArenas;
 static char		*ui_arenaInfos[MAX_ARENAS];
 
-#ifndef MISSIONPACK
+#ifndef SMOKINGUNS
 static int		ui_numSinglePlayerArenas;
 static int		ui_numSpecialSinglePlayerArenas;
 #endif
@@ -127,6 +129,57 @@ static void UI_LoadArenasFromFile( char *filename ) {
 	ui_numArenas += UI_ParseInfos( buf, MAX_ARENAS - ui_numArenas, &ui_arenaInfos[ui_numArenas] );
 }
 
+#ifdef SMOKINGUNS
+void CopyMapInfo( mapInfo *from, mapInfo *to){
+	int i;
+
+	to->active = from->active;
+	to->cinematic = from->cinematic;
+	to->teamMembers = from->teamMembers;
+	to->typeBits = from->typeBits;
+	to->levelShot = from->levelShot;
+	to->imageName = from->imageName;
+
+	for(i=0; i < MAX_GAMETYPES; i++){
+		to->timeToBeat[i] = from->timeToBeat[i];
+	}
+
+	to->author = String_Alloc(from->author);
+	to->mapLoadName = String_Alloc(from->mapLoadName);
+	to->mapName = String_Alloc(from->mapName);
+	to->opponentName = String_Alloc(from->opponentName);
+
+	for(i=0; i < 6; i++){
+		to->description[i] = String_Alloc(from->description[i]);
+	}
+}
+
+/*
+===============
+UI_SortMapInfos
+===============
+*/
+void UI_SortMapInfos( void ){
+	int n, i;
+	mapInfo temp;
+
+	for ( n = ui_numArenas - 1; n != 0; n-- ){
+
+		for ( i = 0; i < ui_numArenas - 1; i++ ) {
+
+			if( Q_stricmp( uiInfo.mapList[i].mapLoadName,
+				uiInfo.mapList[i+1].mapLoadName) == 1) {
+
+				// switch the positions of the info
+				CopyMapInfo(&uiInfo.mapList[i], &temp);
+				CopyMapInfo(&uiInfo.mapList[i+1], &uiInfo.mapList[i]);
+				CopyMapInfo(&temp, &uiInfo.mapList[i+1]);
+			}
+		}
+	}
+}
+#endif
+
 /*
 ===============
 UI_LoadArenas
@@ -134,15 +187,20 @@ UI_LoadArenas
 */
 void UI_LoadArenas( void ) {
 	int			numdirs;
+#ifndef SMOKINGUNS
 	vmCvar_t	arenasFile;
+#endif
 	char		filename[128];
-	char		dirlist[4096];
+	char		dirlist[1024];
 	char*		dirptr;
-	int			i;
+	int			i, n;
 	int			dirlen;
+	char		*type;
 
 	ui_numArenas = 0;
+	uiInfo.mapCount = 0;
 
+#ifndef SMOKINGUNS
 	trap_Cvar_Register( &arenasFile, "g_arenasFile", "", CVAR_INIT|CVAR_ROM );
 	if( *arenasFile.string ) {
 		UI_LoadArenasFromFile(arenasFile.string);
@@ -152,11 +210,18 @@ void UI_LoadArenas( void ) {
 	}
 
 	// get all arenas from .arena files
-	numdirs = trap_FS_GetFileList("scripts", ".arena", dirlist, 4096 );
+	numdirs = trap_FS_GetFileList("scripts", ".arena", dirlist, 1024 );
+#else
+	numdirs = trap_FS_GetFileList("maps", ".cfg", dirlist, 1024 );
+#endif
 	dirptr  = dirlist;
 	for (i = 0; i < numdirs; i++, dirptr += dirlen+1) {
 		dirlen = strlen(dirptr);
+#ifndef SMOKINGUNS
 		strcpy(filename, "scripts/");
+#else
+		strcpy(filename, "maps/");
+#endif
 		strcat(filename, dirptr);
 		UI_LoadArenasFromFile(filename);
 	}
@@ -164,18 +229,6 @@ void UI_LoadArenas( void ) {
 	if (UI_OutOfMemory()) {
 		trap_Print(S_COLOR_YELLOW"WARNING: not enough memory in pool to load all arenas\n");
 	}
-}
-
-/*
-===============
-UI_LoadArenasIntoMapList
-===============
-*/
-void UI_LoadArenasIntoMapList( void ) {
-	int			n;
-	char		*type;
-
-	uiInfo.mapCount = 0;
 
 	for( n = 0; n < ui_numArenas; n++ ) {
 		// determine type
@@ -187,6 +240,7 @@ void UI_LoadArenasIntoMapList( void ) {
 		uiInfo.mapList[uiInfo.mapCount].imageName = String_Alloc(va("levelshots/%s", uiInfo.mapList[uiInfo.mapCount].mapLoadName));
 		uiInfo.mapList[uiInfo.mapCount].typeBits = 0;
 
+#ifndef SMOKINGUNS
 		type = Info_ValueForKey( ui_arenaInfos[n], "type" );
 		// if no type specified, it will be treated as "ffa"
 		if( *type ) {
@@ -211,12 +265,37 @@ void UI_LoadArenasIntoMapList( void ) {
 		} else {
 			uiInfo.mapList[uiInfo.mapCount].typeBits |= (1 << GT_FFA);
 		}
+#else
+		uiInfo.mapList[uiInfo.mapCount].author = String_Alloc(Info_ValueForKey(ui_arenaInfos[n], "author"));
+
+		for (i = 0; i < 6; i++)
+			uiInfo.mapList[uiInfo.mapCount].description[i] = String_Alloc(Info_ValueForKey(ui_arenaInfos[n], va("desc_line%i", i+1)));
+
+		// Tequila comment: Set typeBits toward map name prefix convention
+		type = Info_ValueForKey( ui_arenaInfos[n], "map" );
+
+		// if no type specified in map name, it will be treated as "ffa"
+		if( *type && Q_stricmpn( type, "dm_", 3 ) == 0 ) {
+			uiInfo.mapList[uiInfo.mapCount].typeBits |= (1 << GT_FFA) | (1 << GT_TEAM) | (1 << GT_RTP);
+		} else if( *type && Q_stricmpn( type, "du_", 3 ) == 0 ) {
+				uiInfo.mapList[uiInfo.mapCount].typeBits |= (1 << GT_DUEL);
+		} else if( *type && Q_stricmpn( type, "br_", 3 ) == 0 ) {
+			uiInfo.mapList[uiInfo.mapCount].typeBits |= (1 << GT_BR);
+		} else {
+			uiInfo.mapList[uiInfo.mapCount].typeBits |= (1 << GT_FFA) | (1 << GT_TEAM) | (1 << GT_RTP);
+		}
+#endif
 
 		uiInfo.mapCount++;
 		if (uiInfo.mapCount >= MAX_MAPS) {
 			break;
 		}
 	}
+
+#ifdef SMOKINGUNS
+	// now sort the mapinfos by the maploadnames
+	UI_SortMapInfos();
+#endif
 }
 
 

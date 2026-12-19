@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2012 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -42,6 +44,25 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define BFL_AVOIDRIGHT				16	//avoid obstacles by going to the right
 #define BFL_IDEALVIEWSET			32	//bot has ideal view angles set
 #define BFL_FIGHTSUICIDAL			64	//bot is in a suicidal fight
+
+#ifdef SMOKINGUNS
+#define	BFL_RELOAD					0x0000080
+#define	BFL_RELOAD2					0x0000100
+#define BFL_ATTACK					0x0000200
+#define	BFL_ATTACK2					0x0000400
+#define BFL_BOUGHT					0x0000800 // already bot something this round?
+#define BFL_MONEY					0x0001000 // bot is going for the moneybag
+#define BFL_AVOID					0x0002000 // bot is avoiding an explosive
+#define BFL_ESCAPE					0x0004000 // bot is goind to the escape point
+#define BFL_ACTIVATE				0x0008000 // bot is activating something(eg. a func_breakable)
+#define BFL_RETREAT					0x0010000 // bot wants to retreat
+#define	BFL_SEEK					0x0020000 // bot seeks around
+#define BFL_NOGOAL					0x0040000 // get no goal
+#define	BFL_ACT_BUTTON				0x0080000
+#define	BFL_CLIMB_UP				0x0160000
+#endif
+
+
 //long term goal types
 #define LTG_TEAMHELP				1	//help a team mate
 #define LTG_TEAMACCOMPANY			2	//accompany a team mate
@@ -87,7 +108,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define PRESENCE_NORMAL				2
 #define PRESENCE_CROUCH				4
 //
+#ifndef SMOKINGUNS
 #define MAX_PROXMINES				64
+#else
+#define MAX_EXPLOSIVES				64
+#endif
 
 //check points
 typedef struct bot_waypoint_s
@@ -117,6 +142,27 @@ typedef struct bot_activategoal_s
 	int areasdisabled;						//true if the areas are disabled for the routing
 	struct bot_activategoal_s *next;		//next activate goal on stack
 } bot_activategoal_t;
+
+#ifdef SMOKINGUNS
+typedef struct bot_orient_s {
+	/*
+	 * BR-Routenstatus. endpos ist Bank/Escape-Endpunkt, lastpos der zuletzt
+	 * ausgewaehlte Teilwegpunkt. nodes[] verhindert Rueckspruenge. route_role
+	 * bleibt durch route_role_round fuer eine komplette Runde stabil.
+	 */
+	vec3_t endpos; // current point, the bot is going to
+	vec3_t startpos; // current point where the bot came from
+	vec3_t lastpos;
+	vec3_t midpoint[2]; // the last two routes' midpoint
+	int		count;	// count of the points on the route till now
+	qboolean	bit; // just to check which midpoint has to be used
+	int money1, money2; // set the moneybags if we're going for it
+	int route_role; // stable BR route role for the current round
+	int route_role_round;
+
+	qboolean nodes[MAX_AINODES]; // which nodes have been already used?
+} bot_orient_t;
+#endif
 
 //bot state
 typedef struct bot_state_s
@@ -181,6 +227,7 @@ typedef struct bot_state_s
 	float enemysight_time;							//time before reacting to enemy
 	float enemydeath_time;							//time the enemy died
 	float enemyposition_time;						//time the position and velocity of the enemy were stored
+	float enemy_lock_time;							//keep a valid enemy long enough to finish the fight
 	float defendaway_time;							//time away while defending
 	float defendaway_range;							//max travel time away from defend area
 	float rushbaseaway_time;						//time away from rushing to the base
@@ -195,7 +242,8 @@ typedef struct bot_state_s
 	float weaponchange_time;						//time the bot started changing weapons
 	float firethrottlewait_time;					//amount of time to wait
 	float firethrottleshoot_time;					//amount of time to shoot
-	float notblocked_time;							//last time the bot was not blocked
+	float last_blocked_time;						//last time the bot was blocked
+	float non_blocked_time;							//last time the bot was not blocked
 	float blockedbyavoidspot_time;					//time blocked by an avoid spot
 	float predictobstacles_time;					//last time the bot predicted obstacles
 	int predictobstacles_goalareanum;				//last goal areanum the bot predicted obstacles for
@@ -204,8 +252,31 @@ typedef struct bot_state_s
 	vec3_t enemyorigin;								//enemy origin 0.5 secs ago during battle
 	//
 	int kamikazebody;								//kamikaze body
+#ifndef SMOKINGUNS
 	int proxmines[MAX_PROXMINES];
 	int numproxmines;
+#else
+	vec3_t escape_point;
+	vec3_t avoid_point;
+	vec3_t force_point;
+
+	int	waypointtime;
+	int crouchtime;
+	int buytime;
+
+	int cmdweapon;
+	int gatling_role;
+	int gatling_role_round;
+	int sniper_role;
+	int sniper_role_round;
+	int gatling_flank_side;
+	float gatling_goal_time;
+	float gatling_hold_until;
+	bot_goal_t gatling_goal;
+	int heard_target;
+	float heard_until;
+	vec3_t heard_position;
+#endif
 	//
 	int character;									//the bot character
 	int ms;											//move state of the bot
@@ -248,7 +319,7 @@ typedef struct bot_state_s
 	float leadmessage_time;							//last time a messaged was sent to the team mate
 	float leadbackup_time;							//time backing up towards team mate
 	//
-	char teamleader[MAX_NETNAME];					//netname of the team leader
+	char teamleader[32];							//netname of the team leader
 	float askteamleader_time;						//time asked for team leader
 	float becometeamleader_time;					//time the bot will become the team leader
 	float teamgiveorders_time;						//time to give team orders
@@ -271,6 +342,12 @@ typedef struct bot_state_s
 	bot_waypoint_t *patrolpoints;					//patrol points
 	bot_waypoint_t *curpatrolpoint;					//current patrol point the bot is going for
 	int patrolflags;								//patrol flags
+
+#ifdef SMOKINGUNS
+	bot_orient_t orientation;
+	bot_goal_t	save_goal;
+	vec3_t myorigin;									//origin of the bot
+#endif
 } bot_state_t;
 
 //resets the whole bot state
@@ -283,8 +360,24 @@ void BotEntityInfo(int entnum, aas_entityinfo_t *info);
 extern float floattime;
 #define FloatTime() floattime
 
+#ifdef SMOKINGUNS
+bot_state_t *BotAI_GetBotState(int client);
+extern vmCvar_t bot_gatling_tactics;
+extern vmCvar_t bot_gatling_flank_distance;
+extern vmCvar_t bot_gatling_hold_time;
+extern vmCvar_t bot_gatling_max_team;
+extern vmCvar_t bot_gatling_debug;
+extern vmCvar_t bot_sniper_tactics;
+extern vmCvar_t bot_hearing;
+extern vmCvar_t bot_hearing_wallfire;
+extern vmCvar_t bot_br_buy_dynamite;
+extern vmCvar_t bot_br_teamplan;
+extern vmCvar_t bot_br_freeze_defenders;
+extern vmCvar_t bot_enemy_lock_time;
+#endif
+
 // from the game source
-void	QDECL BotAI_Print(int type, char *fmt, ...) Q_PRINTF_FUNC(2, 3);
+void	QDECL BotAI_Print(int type, char *fmt, ...) __attribute__ ((format (printf, 2, 3)));
 void	QDECL QDECL BotAI_BotInitialChat( bot_state_t *bs, char *type, ... );
 void	BotAI_Trace(bsp_trace_t *bsptrace, vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, int passent, int contentmask);
 int		BotAI_GetClientState( int clientNum, playerState_t *state );

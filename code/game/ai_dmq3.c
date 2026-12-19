@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2012 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -41,6 +43,27 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../botlib/be_ai_goal.h"
 #include "../botlib/be_ai_move.h"
 #include "../botlib/be_ai_weap.h"
+
+/*
+=============================================================================
+DEUTSCHE ORIENTIERUNG ZU KAMPF, KAUF UND GATLING (v20)
+
+Diese Datei enthaelt die eigentlichen Entscheidungshelfer der Deathmatch-KI.
+Unsere Erweiterungen betreffen vor allem:
+
+- BR-Einkauf: Outlaws koennen gezielt Dynamit kaufen, damit mindestens ein
+  lebender Bot die geschlossene Bank sprengen kann.
+- Gegnerbindung: enemy_lock_time verhindert, dass ein Bot bei mehreren
+  sichtbaren Gegnern in jedem Think-Frame das Ziel wechselt.
+- Gatling-Rollen: Anzahl pro Team begrenzen, Flankenpunkt bestimmen,
+  Aufstellzeit halten und danach mit der Gatling als Hauptwaffe wirken.
+- Freund-/Teampruefungen: Ein Ziel darf nicht nur wegen kurzer Sichtwechsel
+  oder einer ungueltigen Momentaufnahme zum falschen Gegner werden.
+
+Die Wegfindung selbst liegt in ai_dmnet.c; diese Datei entscheidet dagegen,
+was gekauft, welcher Gegner verfolgt und welche Waffe benutzt wird.
+=============================================================================
+*/
 //
 #include "ai_main.h"
 #include "ai_dmq3.h"
@@ -72,6 +95,7 @@ bot_waypoint_t *botai_freewaypoints;
 
 //NOTE: not using a cvars which can be updated because the game should be reloaded anyway
 int gametype;		//game type
+int maxclients;		//maximum number of clients
 
 vmCvar_t bot_grapple;
 vmCvar_t bot_rocketjump;
@@ -89,6 +113,7 @@ float lastteleport_time;		//last teleport event time
 int max_bspmodelindex;			//maximum BSP model index
 
 //CTF flag goals
+#ifndef SMOKINGUNS
 bot_goal_t ctf_redflag;
 bot_goal_t ctf_blueflag;
 #ifdef MISSIONPACK
@@ -96,6 +121,13 @@ bot_goal_t ctf_neutralflag;
 bot_goal_t redobelisk;
 bot_goal_t blueobelisk;
 bot_goal_t neutralobelisk;
+#endif
+#endif
+
+// ai nodes
+#ifdef SMOKINGUNS
+vec3_t	ai_nodes[MAX_AINODES];
+int		ai_nodecount;
 #endif
 
 #define MAX_ALTROUTEGOALS		32
@@ -126,6 +158,7 @@ void BotSetUserInfo(bot_state_t *bs, char *key, char *value) {
 BotCTFCarryingFlag
 ==================
 */
+#ifndef SMOKINGUNS
 int BotCTFCarryingFlag(bot_state_t *bs) {
 	if (gametype != GT_CTF) return CTF_FLAG_NONE;
 
@@ -133,6 +166,7 @@ int BotCTFCarryingFlag(bot_state_t *bs) {
 	else if (bs->inventory[INVENTORY_BLUEFLAG] > 0) return CTF_FLAG_BLUE;
 	return CTF_FLAG_NONE;
 }
+#endif
 
 /*
 ==================
@@ -145,14 +179,98 @@ int BotTeam(bot_state_t *bs) {
 		return qfalse;
 	}
 
-    if (level.clients[bs->client].sess.sessionTeam == TEAM_RED) {
+#ifdef SMOKINGUNS
+	if(level.clients[bs->client].sess.sessionTeam == TEAM_RED ||
+		level.clients[bs->client].sess.sessionTeam == TEAM_RED_SPECTATOR)
+		return TEAM_RED;
+	if(level.clients[bs->client].sess.sessionTeam == TEAM_BLUE ||
+		level.clients[bs->client].sess.sessionTeam == TEAM_BLUE_SPECTATOR)
+		return TEAM_BLUE;
+#else
+	if (level.clients[bs->client].sess.sessionTeam == TEAM_RED) {
 		return TEAM_RED;
 	} else if (level.clients[bs->client].sess.sessionTeam == TEAM_BLUE) {
 		return TEAM_BLUE;
 	}
+#endif
 
 	return TEAM_FREE;
 }
+
+#ifdef SMOKINGUNS
+/* Assign at most bot_gatling_max_team bots per team for the current round. */
+static qboolean BotGatlingRole(bot_state_t *bs) {
+	int i, rank, team, maxteam;
+
+	if (!bot_gatling_tactics.integer) return qfalse;
+	maxteam = bot_gatling_max_team.integer;
+	if (maxteam < 1) return qfalse;
+	if (maxteam > MAX_CLIENTS) maxteam = MAX_CLIENTS;
+
+	if (bs->gatling_role_round == g_round + 1 && bs->gatling_role)
+		return bs->gatling_role > 0;
+
+	team = BotTeam(bs);
+	rank = 0;
+	for (i = 0; i < bs->client; i++) {
+		if (!(g_entities[i].r.svFlags & SVF_BOT)) continue;
+		if (level.clients[i].pers.connected != CON_CONNECTED) continue;
+		if (level.clients[i].sess.sessionTeam == team ||
+			(team == TEAM_RED && level.clients[i].sess.sessionTeam == TEAM_RED_SPECTATOR) ||
+			(team == TEAM_BLUE && level.clients[i].sess.sessionTeam == TEAM_BLUE_SPECTATOR))
+			rank++;
+	}
+
+	bs->gatling_role = rank < maxteam ? 1 : -1;
+	bs->gatling_role_round = g_round + 1;
+	if (bot_gatling_debug.integer && bs->gatling_role > 0)
+		G_Printf("GATDBG c=%d assigned team=%d rank=%d round=%d\n",
+			bs->client, team, rank, g_round);
+	return bs->gatling_role > 0;
+}
+
+static qboolean BotHasUsableGatling(bot_state_t *bs) {
+	return (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_GATLING)) &&
+		(bs->cur_ps.ammo[WP_GATLING] > 0 || bs->cur_ps.ammo[WP_GATLING_CLIP] > 0);
+}
+
+/* Assign one long-range specialist per team after the Gatling role. */
+static qboolean BotSniperRole(bot_state_t *bs) {
+	int i, rank, team;
+
+	if (!bot_sniper_tactics.integer) return qfalse;
+	if (bs->sniper_role_round == g_round + 1)
+		return bs->sniper_role > 0;
+
+	team = BotTeam(bs);
+	rank = 0;
+	for (i = 0; i < bs->client; i++) {
+		if (!(g_entities[i].r.svFlags & SVF_BOT)) continue;
+		if (level.clients[i].pers.connected != CON_CONNECTED) continue;
+		if (level.clients[i].sess.sessionTeam == team) rank++;
+	}
+	bs->sniper_role = rank == bot_gatling_max_team.integer ? 1 : -1;
+	bs->sniper_role_round = g_round + 1;
+	return bs->sniper_role > 0;
+}
+
+static qboolean BotHasUsableSniperWeapon(bot_state_t *bs) {
+	return (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_SHARPS)) &&
+		(bs->cur_ps.ammo[WP_SHARPS] ||
+		 bs->cur_ps.ammo[bg_weaponlist[WP_SHARPS].clip]);
+}
+
+static int BotChooseBestNonGatlingWeapon(playerState_t *ps, int oldweapon) {
+	int i;
+	for (i = WP_MOLOTOV; i > 0; i--) {
+		if (i == WP_GATLING) continue;
+		if ((ps->stats[STAT_WEAPONS] & (1 << i)) &&
+			(ps->ammo[i] || ps->ammo[bg_weaponlist[i].clip]))
+			return i;
+	}
+	return oldweapon;
+}
+#endif
 
 /*
 ==================
@@ -172,6 +290,7 @@ int BotOppositeTeam(bot_state_t *bs) {
 BotEnemyFlag
 ==================
 */
+#ifndef SMOKINGUNS
 bot_goal_t *BotEnemyFlag(bot_state_t *bs) {
 	if (BotTeam(bs) == TEAM_RED) {
 		return &ctf_blueflag;
@@ -180,12 +299,14 @@ bot_goal_t *BotEnemyFlag(bot_state_t *bs) {
 		return &ctf_redflag;
 	}
 }
+#endif
 
 /*
 ==================
 BotTeamFlag
 ==================
 */
+#ifndef SMOKINGUNS
 bot_goal_t *BotTeamFlag(bot_state_t *bs) {
 	if (BotTeam(bs) == TEAM_RED) {
 		return &ctf_redflag;
@@ -194,6 +315,7 @@ bot_goal_t *BotTeamFlag(bot_state_t *bs) {
 		return &ctf_blueflag;
 	}
 }
+#endif
 
 
 /*
@@ -206,10 +328,7 @@ qboolean EntityIsDead(aas_entityinfo_t *entinfo) {
 
 	if (entinfo->number >= 0 && entinfo->number < MAX_CLIENTS) {
 		//retrieve the current client state
-		if (!BotAI_GetClientState(entinfo->number, &ps)) {
-			return qfalse;
-		}
-
+		BotAI_GetClientState( entinfo->number, &ps );
 		if (ps.pm_type != PM_NORMAL) return qtrue;
 	}
 	return qfalse;
@@ -220,6 +339,7 @@ qboolean EntityIsDead(aas_entityinfo_t *entinfo) {
 EntityCarriesFlag
 ==================
 */
+#ifndef SMOKINGUNS
 qboolean EntityCarriesFlag(aas_entityinfo_t *entinfo) {
 	if ( entinfo->powerups & ( 1 << PW_REDFLAG ) )
 		return qtrue;
@@ -229,8 +349,10 @@ qboolean EntityCarriesFlag(aas_entityinfo_t *entinfo) {
 	if ( entinfo->powerups & ( 1 << PW_NEUTRALFLAG ) )
 		return qtrue;
 #endif
+
 	return qfalse;
 }
+#endif
 
 /*
 ==================
@@ -239,12 +361,14 @@ EntityIsInvisible
 */
 qboolean EntityIsInvisible(aas_entityinfo_t *entinfo) {
 	// the flag is always visible
+#ifndef SMOKINGUNS
 	if (EntityCarriesFlag(entinfo)) {
 		return qfalse;
 	}
 	if (entinfo->powerups & (1 << PW_INVIS)) {
 		return qtrue;
 	}
+#endif
 	return qfalse;
 }
 
@@ -277,6 +401,7 @@ qboolean EntityIsChatting(aas_entityinfo_t *entinfo) {
 EntityHasQuad
 ==================
 */
+#ifndef SMOKINGUNS
 qboolean EntityHasQuad(aas_entityinfo_t *entinfo) {
 	if (entinfo->powerups & (1 << PW_QUAD)) {
 		return qtrue;
@@ -339,6 +464,19 @@ int BotHarvesterCarryingCubes(bot_state_t *bs) {
 	return qfalse;
 }
 #endif
+#else
+/*
+==================
+BotBRCarryingMoneyBag
+==================
+*/
+int BotBRCarryingMoneyBag(bot_state_t *bs) {
+	if (gametype != GT_BR) return qfalse;
+
+	if (bs->inventory[INVENTORY_MONEY] > 0) return qtrue;
+	return qfalse;
+}
+#endif
 
 /*
 ==================
@@ -361,7 +499,7 @@ BotSetTeamStatus
 ==================
 */
 void BotSetTeamStatus(bot_state_t *bs) {
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	int teamtask;
 	aas_entityinfo_t entinfo;
 
@@ -426,6 +564,7 @@ BotSetLastOrderedTask
 */
 int BotSetLastOrderedTask(bot_state_t *bs) {
 
+#ifndef SMOKINGUNS
 	if (gametype == GT_CTF) {
 		// don't go back to returning the flag if it's at the base
 		if ( bs->lastgoal_ltgtype == LTG_RETURNFLAG ) {
@@ -441,6 +580,7 @@ int BotSetLastOrderedTask(bot_state_t *bs) {
 			}
 		}
 	}
+#endif
 
 	if ( bs->lastgoal_ltgtype ) {
 		bs->decisionmaker = bs->lastgoal_decisionmaker;
@@ -451,6 +591,7 @@ int BotSetLastOrderedTask(bot_state_t *bs) {
 		bs->teamgoal_time = FloatTime() + 300;
 		BotSetTeamStatus(bs);
 		//
+#ifndef SMOKINGUNS
 		if ( gametype == GT_CTF ) {
 			if ( bs->ltgtype == LTG_GETFLAG ) {
 				bot_goal_t *tb, *eb;
@@ -467,6 +608,7 @@ int BotSetLastOrderedTask(bot_state_t *bs) {
 				}
 			}
 		}
+#endif
 		return qtrue;
 	}
 	return qfalse;
@@ -493,6 +635,7 @@ void BotRefuseOrder(bot_state_t *bs) {
 BotCTFSeekGoals
 ==================
 */
+#ifndef SMOKINGUNS
 void BotCTFSeekGoals(bot_state_t *bs) {
 	float rnd, l1, l2;
 	int flagstatus, c;
@@ -770,12 +913,14 @@ void BotCTFSeekGoals(bot_state_t *bs) {
 	BotPrintTeamGoal(bs);
 #endif //DEBUG
 }
+#endif
 
 /*
 ==================
 BotCTFRetreatGoals
 ==================
 */
+#ifndef SMOKINGUNS
 void BotCTFRetreatGoals(bot_state_t *bs) {
 	//when carrying a flag in ctf the bot should rush to the base
 	if (BotCTFCarryingFlag(bs)) {
@@ -1320,6 +1465,7 @@ void BotHarvesterRetreatGoals(bot_state_t *bs) {
 	}
 }
 #endif
+#endif
 
 /*
 ==================
@@ -1328,6 +1474,7 @@ BotTeamGoals
 */
 void BotTeamGoals(bot_state_t *bs, int retreat) {
 
+#ifndef SMOKINGUNS
 	if ( retreat ) {
 		if (gametype == GT_CTF) {
 			BotCTFRetreatGoals(bs);
@@ -1361,6 +1508,7 @@ void BotTeamGoals(bot_state_t *bs, int retreat) {
 		}
 #endif
 	}
+#endif
 	// reset the order time which is used to see if
 	// we decided to refuse an order
 	bs->order_time = 0;
@@ -1372,15 +1520,44 @@ BotPointAreaNum
 ==================
 */
 int BotPointAreaNum(vec3_t origin) {
-	int areanum, numareas, areas[10];
-	vec3_t end;
+	int areanum, numareas, areas[32], i;
+	vec3_t end, mins, maxs;
 
-	areanum = trap_AAS_PointAreaNum(origin);
+	/*
+	 * PointAreaNum returns zero at a surprising number of otherwise valid
+	 * player positions (area seams, spawn brushes and very shallow floors).
+	 * Botlib already has the fuzzy/reachability-aware lookup used by its move
+	 * state, so use that before falling back to a short vertical trace.
+	 */
+	areanum = trap_AAS_PointReachabilityAreaIndex(origin);
 	if (areanum) return areanum;
 	VectorCopy(origin, end);
-	end[2] += 10;
+	end[2] += 48;
 	numareas = trap_AAS_TraceAreas(origin, end, areas, NULL, 10);
-	if (numareas > 0) return areas[0];
+	while (numareas > 0) {
+		areanum = areas[--numareas];
+		if (trap_AAS_AreaReachability(areanum)) return areanum;
+	}
+	VectorCopy(origin, end);
+	end[2] -= 48;
+	numareas = trap_AAS_TraceAreas(origin, end, areas, NULL, 10);
+	while (numareas > 0) {
+		areanum = areas[--numareas];
+		if (trap_AAS_AreaReachability(areanum)) return areanum;
+	}
+	/*
+	 * A standing player can straddle an AAS seam while its exact origin is in
+	 * no leaf.  Search the occupied player volume and use the first routable
+	 * area instead of leaving the bot permanently at area zero.
+	 */
+	VectorSet(mins, origin[0] - 32.0f, origin[1] - 32.0f,
+		origin[2] - 24.0f);
+	VectorSet(maxs, origin[0] + 32.0f, origin[1] + 32.0f,
+		origin[2] + 48.0f);
+	numareas = trap_AAS_BBoxAreas(mins, maxs, areas, 32);
+	for (i = 0; i < numareas; i++) {
+		if (trap_AAS_AreaReachability(areas[i])) return areas[i];
+	}
 	return 0;
 }
 
@@ -1397,7 +1574,8 @@ char *ClientName(int client, char *name, int size) {
 		return "[client out of range]";
 	}
 	trap_GetConfigstring(CS_PLAYERS+client, buf, sizeof(buf));
-	Q_strncpyz(name, Info_ValueForKey(buf, "n"), size);
+	strncpy(name, Info_ValueForKey(buf, "n"), size-1);
+	name[size-1] = '\0';
 	Q_CleanStr( name );
 	return name;
 }
@@ -1415,7 +1593,8 @@ char *ClientSkin(int client, char *skin, int size) {
 		return "[client out of range]";
 	}
 	trap_GetConfigstring(CS_PLAYERS+client, buf, sizeof(buf));
-	Q_strncpyz(skin, Info_ValueForKey(buf, "model"), size);
+	strncpy(skin, Info_ValueForKey(buf, "model"), size-1);
+	skin[size-1] = '\0';
 	return skin;
 }
 
@@ -1427,8 +1606,11 @@ ClientFromName
 int ClientFromName(char *name) {
 	int i;
 	char buf[MAX_INFO_STRING];
+	static int maxclients;
 
-	for (i = 0; i < level.maxclients; i++) {
+	if (!maxclients)
+		maxclients = trap_Cvar_VariableIntegerValue("sv_maxclients");
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
 		Q_CleanStr( buf );
 		if (!Q_stricmp(Info_ValueForKey(buf, "n"), name)) return i;
@@ -1444,8 +1626,11 @@ ClientOnSameTeamFromName
 int ClientOnSameTeamFromName(bot_state_t *bs, char *name) {
 	int i;
 	char buf[MAX_INFO_STRING];
+	static int maxclients;
 
-	for (i = 0; i < level.maxclients; i++) {
+	if (!maxclients)
+		maxclients = trap_Cvar_VariableIntegerValue("sv_maxclients");
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		if (!BotSameTeam(bs, i))
 			continue;
 		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
@@ -1481,7 +1666,7 @@ EasyClientName
 char *EasyClientName(int client, char *buf, int size) {
 	int i;
 	char *str1, *str2, *ptr, c;
-	char name[128] = {0};
+	char name[128];
 
 	ClientName(client, name, sizeof(name));
 	
@@ -1518,7 +1703,8 @@ char *EasyClientName(int client, char *buf, int size) {
 			memmove(ptr, ptr+1, strlen(ptr + 1)+1);
 		}
 	}
-	Q_strncpyz(buf, name, size);
+	strncpy(buf, name, size-1);
+	buf[size-1] = '\0';
 	return buf;
 }
 
@@ -1532,6 +1718,7 @@ int BotSynonymContext(bot_state_t *bs) {
 
 	context = CONTEXT_NORMAL|CONTEXT_NEARBYITEM|CONTEXT_NAMES;
 	//
+#ifndef SMOKINGUNS
 	if (gametype == GT_CTF
 #ifdef MISSIONPACK
 		|| gametype == GT_1FCTF
@@ -1550,8 +1737,33 @@ int BotSynonymContext(bot_state_t *bs) {
 		else context |= CONTEXT_HARVESTERBLUETEAM;
 	}
 #endif
+#endif
 	return context;
 }
+
+#ifdef SMOKINGUNS
+// TheDoctor: adding molotov, dynamite and gatling
+int BotChooseBestWeapon(playerState_t *ps, int oldweapon){
+	int i;
+
+	// first look for weapons which already have ammo in it
+	// TheDoctor: allow bots to use all weapons
+	for(i=WP_MOLOTOV; i>0; i--){
+
+		if(ps->stats[STAT_WEAPONS] & (1 << i) &&
+			(ps->ammo[i] || ps->ammo[bg_weaponlist[i].clip])){
+
+			if(bg_weaponlist[i].wp_sort == WPS_PISTOL &&
+				(ps->stats[STAT_FLAGS] & SF_SEC_PISTOL ||
+				BG_CountTypeWeapons(WPS_PISTOL, ps->stats[STAT_WEAPONS]) >= 2)){
+				return WP_AKIMBO;
+			}
+			return i;
+		}
+	}
+	return oldweapon;
+}
+#endif
 
 /*
 ==================
@@ -1560,17 +1772,45 @@ BotChooseWeapon
 */
 void BotChooseWeapon(bot_state_t *bs) {
 	int newweaponnum;
+#ifdef SMOKINGUNS
+	playerState_t weaponps;
+#endif
 
 	if (bs->cur_ps.weaponstate == WEAPON_RAISING ||
 			bs->cur_ps.weaponstate == WEAPON_DROPPING) {
-		trap_EA_SelectWeapon(bs->client, bs->weaponnum);
-	}
-	else {
-		newweaponnum = trap_BotChooseBestFightWeapon(bs->ws, bs->inventory);
+		bs->cmdweapon = bs->weaponnum;
+	} else {
+#ifdef SMOKINGUNS
+		if (BotGatlingRole(bs) && BotHasUsableGatling(bs) &&
+			(bs->cur_ps.stats[STAT_GATLING_MODE] ||
+			 (bs->gatling_hold_until > FloatTime() && bs->enemy >= 0)))
+			newweaponnum = WP_GATLING;
+		else if (BotSniperRole(bs) && BotHasUsableSniperWeapon(bs))
+			newweaponnum = WP_SHARPS;
+		else
+#endif
+		{
+#ifdef SMOKINGUNS
+			weaponps = bs->cur_ps;
+			/*
+			 * Dynamite is a BR objective tool, not a normal combat primary.
+			 * Keep it selectable only while the activation stack explicitly
+			 * requests dynamite for a breakable objective.
+			 */
+			if(g_gametype.integer == GT_BR &&
+				(!bs->activatestack || bs->activatestack->weapon != WP_DYNAMITE)){
+				weaponps.stats[STAT_WEAPONS] &= ~(1 << WP_DYNAMITE);
+				weaponps.ammo[WP_DYNAMITE] = 0;
+			}
+			newweaponnum = BotChooseBestWeapon(&weaponps, bs->weaponnum);
+#else
+			newweaponnum = BotChooseBestWeapon(&bs->cur_ps, bs->weaponnum);
+#endif
+		}
 		if (bs->weaponnum != newweaponnum) bs->weaponchange_time = FloatTime();
 		bs->weaponnum = newweaponnum;
 		//BotAI_Print(PRT_MESSAGE, "bs->weaponnum = %d\n", bs->weaponnum);
-		trap_EA_SelectWeapon(bs->client, bs->weaponnum);
+		bs->cmdweapon = bs->weaponnum;
 	}
 }
 
@@ -1579,8 +1819,102 @@ void BotChooseWeapon(bot_state_t *bs) {
 BotSetupForMovement
 ==================
 */
+#ifdef SMOKINGUNS
+qboolean BotAI_FindNearestNode(qboolean valid, bot_state_t *bs, vec3_t org, vec3_t node, float mindist, vec3_t avoid);
+#endif
 void BotSetupForMovement(bot_state_t *bs) {
 	bot_initmove_t initmove;
+
+#ifdef SMOKINGUNS
+	bot_activategoal_t activategoal;
+	vec3_t forward;
+	int entitynum,i,dist,lastdist;
+	entitynum=0;
+	lastdist=1000000;
+
+#ifdef DEBUG
+	// DEBUG by TheDoctor: treat gatling as activatable entity => no bsp entity
+	for(i=0; i<MAX_GENTITIES; i++){
+		if(!Q_stricmp("gatling", g_entities[i].classname)){
+			VectorSubtract(g_entities[i].r.currentOrigin, bs->origin, forward);
+			//the distance towards the gatling
+			dist = VectorNormalize(forward);
+			if (dist<1000 && (entitynum==0 || lastdist>dist)) {
+				entitynum = i;
+				lastdist = dist;
+				BotAI_Print(PRT_MESSAGE, "picked a gatling %d", i);
+			}
+		}
+	}
+	if (entitynum>0) {
+		if (BotGetActivateGoal(bs, entitynum, &activategoal)) {
+			//memset(activategoal, 0, sizeof(bot_activategoal_t));
+			//activategoal. = g_entities[i].
+
+			if (bs->activatestack && !bs->activatestack->inuse)
+				bs->activatestack = NULL;
+			// if not already trying to activate this entity
+			if (!BotIsGoingToActivateEntity(bs, activategoal.goal.entitynum)) {
+				BotAI_Print(PRT_MESSAGE, "go for gatling %d",entitynum);
+				BotGoForActivateGoal(bs, &activategoal);
+			}
+		}
+	}
+#endif
+	/* A gold carrier always owns one complete, self-repairing escape goal. */
+	if(g_gametype.integer == GT_BR &&
+		bs->cur_ps.powerups[PW_GOLD]){
+		int i;
+		qboolean found = qfalse;
+
+		for(i=0; i<MAX_GENTITIES; i++){
+			if(!Q_stricmp("trigger_escape", g_entities[i].classname)){
+				vec3_t origin;
+				int escapeArea;
+
+				VectorAdd(g_entities[i].r.absmax, g_entities[i].r.absmin, origin);
+				VectorScale(origin, 0.5f, origin);
+				/* Player origins stand about 24 units above the floor. */
+				origin[2] = g_entities[i].r.absmin[2] + 24.0f;
+				escapeArea = BotPointAreaNum(origin);
+				VectorCopy(origin, bs->escape_point);
+
+				/*
+				 * Picking up gold used to set ESCAPE without replacing the old
+				 * bank goal.  Battle nodes could also remove SEEK afterwards.
+				 * Repair every incomplete/stale transition atomically.
+				 */
+				if(escapeArea &&
+					(!(bs->flags & BFL_ESCAPE) || !(bs->flags & BFL_SEEK) ||
+					 !bs->teamgoal.areanum ||
+					 Distance(bs->teamgoal.origin, origin) > 64.0f)){
+					memset(&bs->teamgoal, 0, sizeof(bs->teamgoal));
+					bs->teamgoal.entitynum = -1;
+					bs->teamgoal.areanum = escapeArea;
+					VectorCopy(origin, bs->teamgoal.origin);
+					VectorSet(bs->teamgoal.mins, -30, -30, -30);
+					VectorSet(bs->teamgoal.maxs, 30, 30, 30);
+					bs->flags |= BFL_ESCAPE | BFL_SEEK;
+					bs->flags &= ~(BFL_MONEY | BFL_AVOID | BFL_ACTIVATE);
+					bs->enemy = -1;
+					bs->ltg_time = FloatTime() + 120.0f;
+					bs->nbg_time = FloatTime() + 120.0f;
+					trap_BotResetLastAvoidReach(bs->ms);
+					trap_BotEmptyGoalStack(bs->gs);
+					BotClearActivateGoalStack(bs);
+					AIEnter_Seek_NBG(bs, "gold picked up: force escape goal");
+				}
+				found = qtrue;
+				break;
+			}
+		}
+
+		if(!found)
+			bs->flags &= ~(BFL_ESCAPE | BFL_SEEK);
+	} else if(!bs->cur_ps.powerups[PW_GOLD]){
+		bs->flags &= ~BFL_ESCAPE;
+	}
+#endif
 
 	memset(&initmove, 0, sizeof(bot_initmove_t));
 	VectorCopy(bs->cur_ps.origin, initmove.origin);
@@ -1600,6 +1934,10 @@ void BotSetupForMovement(bot_state_t *bs) {
 	if ((bs->cur_ps.pm_flags & PMF_TIME_WATERJUMP) && (bs->cur_ps.pm_time > 0)) {
 		initmove.or_moveflags |= MFL_WATERJUMP;
 	}
+	// Blame TheDoctor ;)
+	if ((bs->cur_ps.torsoAnim==BOTH_LADDER || bs->cur_ps.torsoAnim==BOTH_LADDER_STAND) && (bs->cur_ps.pm_time > 0)) {
+		initmove.or_moveflags |= MFL_AGAINSTLADDER;
+	}
 	//set presence type
 	if (bs->cur_ps.pm_flags & PMF_DUCKED) initmove.presencetype = PRESENCE_CROUCH;
 	else initmove.presencetype = PRESENCE_NORMAL;
@@ -1617,7 +1955,7 @@ BotCheckItemPickup
 ==================
 */
 void BotCheckItemPickup(bot_state_t *bs, int *oldinventory) {
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	int offence, leader;
 
 	if (gametype <= GT_TEAM)
@@ -1717,6 +2055,7 @@ void BotUpdateInventory(bot_state_t *bs) {
 	//armor
 	bs->inventory[INVENTORY_ARMOR] = bs->cur_ps.stats[STAT_ARMOR];
 	//weapons
+#ifndef SMOKINGUNS
 	bs->inventory[INVENTORY_GAUNTLET] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_GAUNTLET)) != 0;
 	bs->inventory[INVENTORY_SHOTGUN] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_SHOTGUN)) != 0;
 	bs->inventory[INVENTORY_MACHINEGUN] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_MACHINEGUN)) != 0;
@@ -1732,7 +2071,24 @@ void BotUpdateInventory(bot_state_t *bs) {
 	bs->inventory[INVENTORY_PROXLAUNCHER] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_PROX_LAUNCHER)) != 0;;
 	bs->inventory[INVENTORY_CHAINGUN] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_CHAINGUN)) != 0;;
 #endif
+#else
+	bs->inventory[INVENTORY_KNIFE] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_KNIFE))*bs->cur_ps.ammo[WP_KNIFE];
+	bs->inventory[INVENTORY_PEACEMAKER] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_PEACEMAKER))*bs->cur_ps.ammo[WP_PEACEMAKER];
+	bs->inventory[INVENTORY_REM58] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_REM58))*bs->cur_ps.ammo[WP_REM58];
+	bs->inventory[INVENTORY_SCHOFIELD] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_SCHOFIELD))*bs->cur_ps.ammo[WP_SCHOFIELD];
+	bs->inventory[INVENTORY_WINCHESTER66] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_WINCHESTER66))*bs->cur_ps.ammo[WP_WINCHESTER66];
+	bs->inventory[INVENTORY_LIGHTNING] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_LIGHTNING))*bs->cur_ps.ammo[WP_LIGHTNING];
+	bs->inventory[INVENTORY_WINCH97] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_WINCH97))*bs->cur_ps.ammo[WP_LIGHTNING];
+	bs->inventory[INVENTORY_SHARPS] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_SHARPS))*bs->cur_ps.ammo[WP_SHARPS];
+	bs->inventory[INVENTORY_REMGAUGE] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_REMINGTON_GAUGE))*bs->cur_ps.ammo[WP_REMINGTON_GAUGE];
+	bs->inventory[INVENTORY_SAWEDOFF] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_KNIFE))*bs->cur_ps.ammo[WP_SAWEDOFF];
+	bs->inventory[INVENTORY_GATLING] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_GATLING))*bs->cur_ps.ammo[WP_GATLING];
+	bs->inventory[INVENTORY_DYNAMITE] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_DYNAMITE))*bs->cur_ps.ammo[WP_DYNAMITE];
+	bs->inventory[INVENTORY_MOLOTOV] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_MOLOTOV))*bs->cur_ps.ammo[WP_MOLOTOV];
+#endif
+
 	//ammo
+#ifndef SMOKINGUNS
 	bs->inventory[INVENTORY_SHELLS] = bs->cur_ps.ammo[WP_SHOTGUN];
 	bs->inventory[INVENTORY_BULLETS] = bs->cur_ps.ammo[WP_MACHINEGUN];
 	bs->inventory[INVENTORY_GRENADES] = bs->cur_ps.ammo[WP_GRENADE_LAUNCHER];
@@ -1746,8 +2102,17 @@ void BotUpdateInventory(bot_state_t *bs) {
 	bs->inventory[INVENTORY_MINES] = bs->cur_ps.ammo[WP_PROX_LAUNCHER];
 	bs->inventory[INVENTORY_BELT] = bs->cur_ps.ammo[WP_CHAINGUN];
 #endif
+#else
+	bs->inventory[INVENTORY_BULLETS] = bs->cur_ps.ammo[WP_BULLETS_CLIP];
+	bs->inventory[INVENTORY_SHELLS] = bs->cur_ps.ammo[WP_SHELLS_CLIP];
+	bs->inventory[INVENTORY_SHARPS_AMMO] = bs->cur_ps.ammo[WP_SHARPS_CLIP];
+	bs->inventory[INVENTORY_GATLING_AMMO] = bs->cur_ps.ammo[WP_GATLING_CLIP];
+	bs->inventory[INVENTORY_CART] = bs->cur_ps.ammo[WP_CART_CLIP];
+#endif
+
 	//powerups
 	bs->inventory[INVENTORY_HEALTH] = bs->cur_ps.stats[STAT_HEALTH];
+#ifndef SMOKINGUNS
 	bs->inventory[INVENTORY_TELEPORTER] = bs->cur_ps.stats[STAT_HOLDABLE_ITEM] == MODELINDEX_TELEPORTER;
 	bs->inventory[INVENTORY_MEDKIT] = bs->cur_ps.stats[STAT_HOLDABLE_ITEM] == MODELINDEX_MEDKIT;
 #ifdef MISSIONPACK
@@ -1780,6 +2145,11 @@ void BotUpdateInventory(bot_state_t *bs) {
 		bs->inventory[INVENTORY_BLUECUBE] = bs->cur_ps.generic1;
 	}
 #endif
+#else
+	bs->inventory[INVENTORY_BELT] = bs->cur_ps.powerups[PW_BELT];
+	bs->inventory[INVENTORY_MONEY] = bs->cur_ps.stats[PW_GOLD];
+	bs->inventory[INVENTORY_SCOPE] = bs->cur_ps.stats[PW_SCOPE];
+#endif
 	BotCheckItemPickup(bs, oldinventory);
 }
 
@@ -1800,7 +2170,7 @@ void BotUpdateBattleInventory(bot_state_t *bs, int enemy) {
 	//FIXME: add num visible enemies and num visible team mates to the inventory
 }
 
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 /*
 ==================
 BotUseKamikaze
@@ -2026,6 +2396,7 @@ BotBattleUseItems
 ==================
 */
 void BotBattleUseItems(bot_state_t *bs) {
+#ifndef SMOKINGUNS
 	if (bs->inventory[INVENTORY_HEALTH] < 40) {
 		if (bs->inventory[INVENTORY_TELEPORTER] > 0) {
 			if (!BotCTFCarryingFlag(bs)
@@ -2046,6 +2417,7 @@ void BotBattleUseItems(bot_state_t *bs) {
 #ifdef MISSIONPACK
 	BotUseKamikaze(bs);
 	BotUseInvulnerability(bs);
+#endif
 #endif
 }
 
@@ -2193,9 +2565,17 @@ BotAggression
 */
 float BotAggression(bot_state_t *bs) {
 	//if the bot has quad
+#ifndef SMOKINGUNS
 	if (bs->inventory[INVENTORY_QUAD]) {
+#else
+	if (bs->inventory[INVENTORY_ARMOR]) {
+#endif
 		//if the bot is not holding the gauntlet or the enemy is really nearby
+#ifndef SMOKINGUNS
 		if (bs->weaponnum != WP_GAUNTLET ||
+#else
+		if (bs->weaponnum != WP_KNIFE ||
+#endif
 			bs->inventory[ENEMY_HORIZONTAL_DIST] < 80) {
 			return 70;
 		}
@@ -2209,6 +2589,7 @@ float BotAggression(bot_state_t *bs) {
 		//if the bot has insufficient armor
 		if (bs->inventory[INVENTORY_ARMOR] < 40) return 0;
 	}
+#ifndef SMOKINGUNS
 	//if the bot can use the bfg
 	if (bs->inventory[INVENTORY_BFG10K] > 0 &&
 			bs->inventory[INVENTORY_BFGAMMO] > 7) return 100;
@@ -2230,6 +2611,43 @@ float BotAggression(bot_state_t *bs) {
 	//if the bot can use the shotgun
 	if (bs->inventory[INVENTORY_SHOTGUN] > 0 &&
 			bs->inventory[INVENTORY_SHELLS] > 10) return 50;
+#else
+	//if the bot can use the sharps
+	if (bs->inventory[INVENTORY_SHARPS] > 0) return 100;
+
+	//if the bot can use the lightning
+	if (bs->inventory[INVENTORY_LIGHTNING] > 0) return 95;
+
+	//if the bot can use the peacemaker
+	if (bs->inventory[INVENTORY_PEACEMAKER] > 0) return 90;
+
+	//if the bot can use the shotgun
+	if (bs->inventory[INVENTORY_REMGAUGE] > 0) return 90;
+
+	//if the bot can use the sawedoff
+	if (bs->inventory[INVENTORY_SAWEDOFF] > 0) return 85;
+
+	//if the bot can use the gatling
+	if (bs->inventory[INVENTORY_GATLING] > 0) return 80;
+
+	//if the bot can use the winchester 66
+	if (bs->inventory[INVENTORY_WINCHESTER66] > 0) return 60;
+
+	//if the bot can use the schofield
+	if (bs->inventory[INVENTORY_SCHOFIELD] > 0) return 45;
+
+	//if the bot can use the rem58
+	if (bs->inventory[INVENTORY_REM58] > 0) return 40;
+
+	//if the bot can use the dynamite
+	if (bs->inventory[INVENTORY_DYNAMITE] > 0) return 45;
+
+	if (bs->inventory[INVENTORY_MOLOTOV] > 0) return 40;
+
+	//if the bot can use the dynamite
+	if (bs->inventory[INVENTORY_KNIFE] > 1) return 45;
+#endif
+
 	//otherwise the bot is not feeling too good
 	return 0;
 }
@@ -2240,15 +2658,21 @@ BotFeelingBad
 ==================
 */
 float BotFeelingBad(bot_state_t *bs) {
+#ifndef SMOKINGUNS
 	if (bs->weaponnum == WP_GAUNTLET) {
+#else
+	if (bs->weaponnum == WP_KNIFE) {
+#endif
 		return 100;
 	}
 	if (bs->inventory[INVENTORY_HEALTH] < 40) {
 		return 100;
 	}
+#ifndef SMOKINGUNS
 	if (bs->weaponnum == WP_MACHINEGUN) {
 		return 90;
 	}
+#endif
 	if (bs->inventory[INVENTORY_HEALTH] < 60) {
 		return 80;
 	}
@@ -2262,7 +2686,7 @@ BotWantsToRetreat
 */
 int BotWantsToRetreat(bot_state_t *bs) {
 	aas_entityinfo_t entinfo;
-
+#ifndef SMOKINGUNS
 	if (gametype == GT_CTF) {
 		//always retreat when carrying a CTF flag
 		if (BotCTFCarryingFlag(bs))
@@ -2305,7 +2729,12 @@ int BotWantsToRetreat(bot_state_t *bs) {
 	//if the bot is getting the flag
 	if (bs->ltgtype == LTG_GETFLAG)
 		return qtrue;
-	//
+#else
+	// Tequila: Bot should retreat when it has the money bag in BR mode
+	if (gametype == GT_BR) {
+		if (BotBRCarryingMoneyBag(bs)) return qtrue;
+	}
+#endif
 	if (BotAggression(bs) < 50)
 		return qtrue;
 	return qfalse;
@@ -2317,6 +2746,7 @@ BotWantsToChase
 ==================
 */
 int BotWantsToChase(bot_state_t *bs) {
+#ifndef SMOKINGUNS
 	aas_entityinfo_t entinfo;
 
 	if (gametype == GT_CTF) {
@@ -2359,7 +2789,12 @@ int BotWantsToChase(bot_state_t *bs) {
 	//if the bot is getting the flag
 	if (bs->ltgtype == LTG_GETFLAG)
 		return qfalse;
-	//
+#else
+	// Tequila: Bot should not chase when it has the money bag in BR mode
+	if (gametype == GT_BR) {
+		if (BotBRCarryingMoneyBag(bs)) return qfalse;
+	}
+#endif
 	if (BotAggression(bs) > 50)
 		return qtrue;
 	return qfalse;
@@ -2379,6 +2814,7 @@ int BotWantsToHelp(bot_state_t *bs) {
 BotCanAndWantsToRocketJump
 ==================
 */
+#ifndef SMOKINGUNS
 int BotCanAndWantsToRocketJump(bot_state_t *bs) {
 	float rocketjumper;
 
@@ -2401,12 +2837,14 @@ int BotCanAndWantsToRocketJump(bot_state_t *bs) {
 	if (rocketjumper < 0.5) return qfalse;
 	return qtrue;
 }
+#endif
 
 /*
 ==================
 BotHasPersistantPowerupAndWeapon
 ==================
 */
+#ifndef SMOKINGUNS
 int BotHasPersistantPowerupAndWeapon(bot_state_t *bs) {
 #ifdef MISSIONPACK
 	// if the bot does not have a persistant powerup
@@ -2450,6 +2888,7 @@ int BotHasPersistantPowerupAndWeapon(bot_state_t *bs) {
 			bs->inventory[INVENTORY_CELLS] > 20) return qtrue;
 	return qfalse;
 }
+#endif
 
 /*
 ==================
@@ -2510,10 +2949,17 @@ int BotWantsToCamp(bot_state_t *bs) {
 	}
 	//if the bot isn't healthy enough
 	if (BotAggression(bs) < 50) return qfalse;
+#ifndef SMOKINGUNS
 	//the bot should have at least have the rocket launcher, the railgun or the bfg10k with some ammo
 	if ((bs->inventory[INVENTORY_ROCKETLAUNCHER] <= 0 || bs->inventory[INVENTORY_ROCKETS] < 10) &&
 		(bs->inventory[INVENTORY_RAILGUN] <= 0 || bs->inventory[INVENTORY_SLUGS] < 10) &&
 		(bs->inventory[INVENTORY_BFG10K] <= 0 || bs->inventory[INVENTORY_BFGAMMO] < 10)) {
+#else
+	if ((!bs->inventory[INVENTORY_SHARPS] || bs->inventory[INVENTORY_SHARPS_AMMO] < 5) &&
+		(bs->inventory[INVENTORY_LIGHTNING] < 8) &&
+		(bs->inventory[INVENTORY_WINCHESTER66] < 8) &&
+		(bs->inventory[INVENTORY_GATLING] <= 0 || !bs->inventory[INVENTORY_GATLING_AMMO])){
+#endif
 		return qfalse;
 	}
 	//find the closest camp spot
@@ -2554,6 +3000,7 @@ void BotDontAvoid(bot_state_t *bs, char *itemname) {
 BotGoForPowerups
 ==================
 */
+#ifndef SMOKINGUNS
 void BotGoForPowerups(bot_state_t *bs) {
 
 	//don't avoid any of the powerups anymore
@@ -2567,6 +3014,7 @@ void BotGoForPowerups(bot_state_t *bs) {
 	//NOTE: the long term goal type doesn't change
 	bs->ltg_time = 0;
 }
+#endif
 
 /*
 ==================
@@ -2624,6 +3072,143 @@ void BotRoamGoal(bot_state_t *bs, vec3_t goal) {
 	VectorCopy(bestorg, goal);
 }
 
+int BotMoveInDir(bot_moveresult_t *moveresult, bot_state_t *bs, vec3_t direction, int distance, int movetype, int tfl) {
+	vec3_t newpoint;
+	aas_entityinfo_t entinfo;
+	bot_goal_t goal;
+
+
+	//get the enemy entity info
+	BotEntityInfo(bs->enemy, &entinfo);
+
+	VectorNormalize(direction);
+	VectorMA(bs->origin,distance,direction,newpoint);
+
+	goal.entitynum = bs->enemy;
+	goal.areanum = bs->lastenemyareanum;
+	VectorCopy(newpoint, goal.origin);
+	VectorSet(goal.mins, -8, -8, -8);
+	VectorSet(goal.maxs, 8, 8, 8);
+	//initialize the movement state
+	BotSetupForMovement(bs);
+	//move towards the goal
+	trap_BotMoveToGoal(moveresult, bs->ms, &goal, tfl);
+	return !moveresult->blocked;
+}
+
+#ifdef SMOKINGUNS
+static qboolean BotGatlingFlankPoint(bot_state_t *bs, aas_entityinfo_t *enemy,
+	int side, bot_goal_t *goal, int *travel) {
+	vec3_t forward, right, candidate, start, end;
+	bsp_trace_t ground, sight;
+	float distance;
+	int area;
+
+	distance = bot_gatling_flank_distance.value;
+	if (distance < 200) distance = 200;
+	if (distance > 800) distance = 800;
+
+	VectorSubtract(enemy->origin, bs->origin, forward);
+	forward[2] = 0;
+	if (VectorNormalize(forward) < 1) return qfalse;
+	VectorSet(right, -forward[1], forward[0], 0);
+	VectorMA(enemy->origin, side * distance, right, candidate);
+	candidate[2] += 96;
+	VectorCopy(candidate, end);
+	end[2] -= 640;
+	BotAI_Trace(&ground, candidate, NULL, NULL, end, bs->entitynum, MASK_SOLID);
+	if (ground.startsolid || ground.fraction >= 1.0f) return qfalse;
+	VectorCopy(ground.endpos, candidate);
+	candidate[2] += 1;
+	area = trap_AAS_PointAreaNum(candidate);
+	if (!area) return qfalse;
+
+	*travel = trap_AAS_AreaTravelTimeToGoalArea(bs->areanum, bs->origin,
+		area, TFL_DEFAULT);
+	if (!*travel) return qfalse;
+
+	VectorCopy(candidate, start);
+	start[2] += bs->cur_ps.viewheight;
+	VectorCopy(enemy->origin, end);
+	end[2] += 24;
+	BotAI_Trace(&sight, start, NULL, NULL, end, bs->entitynum, MASK_SHOT);
+	if (sight.fraction < 0.95f && sight.ent != bs->enemy) return qfalse;
+
+	memset(goal, 0, sizeof(*goal));
+	goal->entitynum = bs->enemy;
+	goal->areanum = area;
+	VectorCopy(candidate, goal->origin);
+	VectorSet(goal->mins, -8, -8, -8);
+	VectorSet(goal->maxs, 8, 8, 8);
+	return qtrue;
+}
+
+static qboolean BotGatlingAttackMove(bot_state_t *bs, aas_entityinfo_t *enemy,
+	float enemyDistance, int tfl, bot_moveresult_t *result) {
+	bot_goal_t left, right;
+	int leftTravel, rightTravel, holdms, fallback;
+	float goalDistance;
+	qboolean haveLeft, haveRight;
+
+	if (!BotGatlingRole(bs) || !BotHasUsableGatling(bs)) return qfalse;
+	if (bs->cur_ps.powerups[PW_GOLD]) return qfalse;
+	if (enemyDistance < 250 || enemyDistance > 1500) return qfalse;
+
+	memset(result, 0, sizeof(*result));
+	if (bs->cur_ps.stats[STAT_GATLING_MODE]) {
+		if (bs->gatling_hold_until > FloatTime()) return qtrue;
+		fallback = BotChooseBestNonGatlingWeapon(&bs->cur_ps, WP_PEACEMAKER);
+		bs->weaponnum = bs->cmdweapon = fallback;
+		bs->gatling_goal_time = 0;
+		if (bot_gatling_debug.integer)
+			G_Printf("GATDBG c=%d relocate oldSide=%d\n",
+				bs->client, bs->gatling_flank_side);
+		return qfalse;
+	}
+
+	if (bs->gatling_goal_time <= FloatTime()) {
+		haveLeft = BotGatlingFlankPoint(bs, enemy, -1, &left, &leftTravel);
+		haveRight = BotGatlingFlankPoint(bs, enemy, 1, &right, &rightTravel);
+		if (!haveLeft && !haveRight) return qfalse;
+
+		if (haveLeft && haveRight) {
+			/* Prefer alternating sides unless one route is much shorter. */
+			if (leftTravel * 2 < rightTravel) bs->gatling_flank_side = -1;
+			else if (rightTravel * 2 < leftTravel) bs->gatling_flank_side = 1;
+			else bs->gatling_flank_side = bs->gatling_flank_side == -1 ? 1 : -1;
+		} else bs->gatling_flank_side = haveLeft ? -1 : 1;
+
+		memcpy(&bs->gatling_goal,
+			bs->gatling_flank_side < 0 ? &left : &right,
+			sizeof(bs->gatling_goal));
+		bs->gatling_goal_time = FloatTime() + 12.0f;
+		if (bot_gatling_debug.integer)
+			G_Printf("GATDBG c=%d flank side=%d area=%d pos=(%.0f %.0f %.0f)\n",
+				bs->client, bs->gatling_flank_side, bs->gatling_goal.areanum,
+				bs->gatling_goal.origin[0], bs->gatling_goal.origin[1],
+				bs->gatling_goal.origin[2]);
+	}
+
+	goalDistance = Distance(bs->origin, bs->gatling_goal.origin);
+	if (goalDistance > 80) {
+		BotSetupForMovement(bs);
+		trap_BotMoveToGoal(result, bs->ms, &bs->gatling_goal, tfl);
+		return qtrue;
+	}
+
+	holdms = bot_gatling_hold_time.integer;
+	if (holdms < 1000) holdms = 1000;
+	if (holdms > 30000) holdms = 30000;
+	if (bs->gatling_hold_until <= FloatTime())
+		bs->gatling_hold_until = FloatTime() + holdms / 1000.0f;
+	bs->weaponnum = bs->cmdweapon = WP_GATLING;
+	if (bot_gatling_debug.integer)
+		G_Printf("GATDBG c=%d deploy holdUntil=%.1f\n",
+			bs->client, bs->gatling_hold_until);
+	return qtrue;
+}
+#endif
+
 /*
 ==================
 BotAttackMove
@@ -2637,8 +3222,26 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 	aas_entityinfo_t entinfo;
 	bot_moveresult_t moveresult;
 	bot_goal_t goal;
+    qboolean goback = qtrue;
 
 	attackentity = bs->enemy;
+	//get the enemy entity info
+	BotEntityInfo(attackentity, &entinfo);
+	//direction towards the enemy
+	VectorSubtract(entinfo.origin, bs->origin, forward);
+	//the distance towards the enemy
+	dist = VectorNormalize(forward);
+
+#ifdef SMOKINGUNS
+	if (BotGatlingAttackMove(bs, &entinfo, dist, tfl, &moveresult))
+		return moveresult;
+#endif
+
+	//if the bot uses a gatling
+	if(dist>60 && bs->weaponnum == WP_GATLING && g_entities[bs->client].client->ps.stats[STAT_GATLING_MODE]) {
+		return moveresult;
+	}
+
 	//
 	if (bs->attackchase_time > FloatTime()) {
 		//create the chase goal
@@ -2658,17 +3261,37 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 	//
 	attack_skill = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_ATTACK_SKILL, 0, 1);
 	jumper = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_JUMPER, 0, 1);
+	jumper = 0.1f;
 	croucher = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CROUCHER, 0, 1);
-	//if the bot is really stupid
-	if (attack_skill < 0.2) return moveresult;
+	// TheDoctor: run!!!
+	if (bs->enemy && entinfo.weapon==WP_KNIFE) {
+	    croucher = 0.0f;
+	    jumper = 0.0f;
+	} else {
+		// TheDoctor: knife = run
+		if (bs->cur_ps.weapon == WP_KNIFE) {
+			croucher = 0.04f;
+			jumper = 0.01f;
+		}
+		// TheDoctor: reload = jump'n'run
+		else if ((bs->flags & BFL_RELOAD) || (bs->flags & BFL_RELOAD2)) {
+			croucher = 0.05f;
+			jumper = 0.95f;
+		}
+		// TheDoctor: fall = crouch
+		if (bs->cur_ps.groundEntityNum == ENTITYNUM_NONE) {
+			croucher = 1.0f;
+			moveresult.type = MOVE_CROUCH;
+			return moveresult;
+		}
+	}
+
+
+//	//if the bot is really stupid
+//	if (attack_skill < 0.2) return moveresult;
 	//initialize the movement state
 	BotSetupForMovement(bs);
-	//get the enemy entity info
-	BotEntityInfo(attackentity, &entinfo);
-	//direction towards the enemy
-	VectorSubtract(entinfo.origin, bs->origin, forward);
-	//the distance towards the enemy
-	dist = VectorNormalize(forward);
+
 	VectorNegate(forward, backward);
 	//walk, crouch or jump
 	movetype = MOVE_WALK;
@@ -2693,30 +3316,51 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 			bs->attackjump_time = FloatTime() + 1;
 		}
 	}
-	if (bs->cur_ps.weapon == WP_GAUNTLET) {
-		attack_dist = 0;
-		attack_range = 0;
+
+	if (bs->weaponnum == WP_KNIFE || (entinfo.weapon==WP_KNIFE && dist<200)
+		|| ((entinfo.flags & BFL_RELOAD || bs->flags & BFL_RELOAD2) && dist<140) || dist<70) {
+		// TheDoctor: attack!
+		movetype = MOVE_WALK;
+		bs->weaponnum=WP_KNIFE;
+		if (dist<60 || (g_entities[bs->client].client->ps.ammo[WP_KNIFE]>1 && dist<1500)) {
+			if (dist<20) {
+				g_entities[bs->client].client->ps.stats[STAT_WP_MODE]=0;
+			}
+			trap_EA_Attack(bs->client);
+		}
+		if (dist>40 || random() > 0.66) {
+			goback = qfalse;
+			if (BotMoveInDir(&moveresult, bs, forward, 400, movetype, tfl)) {
+				return moveresult;
+			}
+//			if (trap_BotMoveInDirection(bs->ms, forward, 400, movetype)) {
+//				return moveresult;
+//			}
+		} else {
+			if (BotMoveInDir(&moveresult, bs, backward, 400, movetype, tfl)) {
+		return moveresult;
 	}
-	else {
+//			if (trap_BotMoveInDirection(bs->ms, backward, 400, movetype)) {
+//				return moveresult;
+//			}
+		}
+	}
+
+
+
+	if (bs->cur_ps.weapon == WP_KNIFE) {
+		attack_dist = 30;
+		attack_range = 0;
+	} else {
 		attack_dist = IDEAL_ATTACKDIST;
 		attack_range = 40;
-	}
-	//if the bot is stupid
-	if (attack_skill <= 0.4) {
-		//just walk to or away from the enemy
-		if (dist > attack_dist + attack_range) {
-			if (trap_BotMoveInDirection(bs->ms, forward, 400, movetype)) return moveresult;
-		}
-		if (dist < attack_dist - attack_range) {
-			if (trap_BotMoveInDirection(bs->ms, backward, 400, movetype)) return moveresult;
-		}
-		return moveresult;
 	}
 	//increase the strafe time
 	bs->attackstrafe_time += bs->thinktime;
 	//get the strafe change time
-	strafechange_time = 0.4 + (1 - attack_skill) * 0.2;
-	if (attack_skill > 0.7) strafechange_time += crandom() * 0.2;
+	// TheDoctor: Factor lowered
+	strafechange_time = 0.4 + (1 - attack_skill) * 0.3;
+	if (attack_skill > 0.7) strafechange_time += crandom() * 0.3;
 	//if the strafe direction should be changed
 	if (bs->attackstrafe_time > strafechange_time) {
 		//some magic number :)
@@ -2726,38 +3370,72 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 			bs->attackstrafe_time = 0;
 		}
 	}
-	//
-	for (i = 0; i < 2; i++) {
-		hordir[0] = forward[0];
-		hordir[1] = forward[1];
-		hordir[2] = 0;
-		VectorNormalize(hordir);
-		//get the sideward vector
+
+	hordir[0] = forward[0];
+	hordir[1] = forward[1];
+	hordir[2] = 0;
+	VectorNormalize(hordir);
+	//get the sideward vector
+	CrossProduct(hordir, up, sideward);
+	//reverse the vector depending on the strafe direction
+	if (bs->flags & BFL_STRAFERIGHT) VectorNegate(sideward, sideward);
+	//walk forward or backward to get at the ideal attack distance
+	if (bs->cur_ps.torsoAnim==BOTH_LADDER || bs->cur_ps.torsoAnim==BOTH_LADDER_STAND) {
+		// TheDoctor: does not work?
+		VectorMA(sideward, 1, backward, sideward);
+		VectorNormalize(sideward);
+	} else {
+		if (dist > attack_dist + attack_range || !goback) {
+			VectorAdd(sideward, forward, sideward);
+		} else if (dist < attack_dist - attack_range) {
+			VectorAdd(sideward, backward, sideward);
+		}
+	}
+	//perform the movement
+	if (BotMoveInDir(&moveresult, bs, sideward, 400, movetype, tfl)) {
+		return moveresult;
+	} else {
+		//movement failed, flip the strafe direction
+		bs->flags ^= BFL_STRAFERIGHT;
+		bs->attackstrafe_time = - bs->thinktime*10;
 		CrossProduct(hordir, up, sideward);
 		//reverse the vector depending on the strafe direction
 		if (bs->flags & BFL_STRAFERIGHT) VectorNegate(sideward, sideward);
-		//randomly go back a little
-		if (random() > 0.9) {
+		if (dist > attack_dist + attack_range || !goback) {
+			VectorAdd(sideward, forward, sideward);
+		} else if (dist < attack_dist - attack_range) {
 			VectorAdd(sideward, backward, sideward);
 		}
-		else {
-			//walk forward or backward to get at the ideal attack distance
-			if (dist > attack_dist + attack_range) {
-				VectorAdd(sideward, forward, sideward);
-			}
-			else if (dist < attack_dist - attack_range) {
-				VectorAdd(sideward, backward, sideward);
-			}
-		}
-		//perform the movement
-		if (trap_BotMoveInDirection(bs->ms, sideward, 400, movetype))
+		if (BotMoveInDir(&moveresult, bs, sideward, 400, movetype, tfl)) {
 			return moveresult;
-		//movement failed, flip the strafe direction
-		bs->flags ^= BFL_STRAFERIGHT;
-		bs->attackstrafe_time = 0;
+		} else if (BotMoveInDir(&moveresult, bs, forward, 400, movetype, tfl)) {
+			return moveresult;
+		}
 	}
-	//bot couldn't do any useful movement
-//	bs->attackchase_time = AAS_Time() + 6;
+//	if (trap_BotMoveInDirection(bs->ms, sideward, 400, movetype)) {
+//		return moveresult;
+//	} else {
+//		//movement failed, flip the strafe direction
+//		bs->flags ^= BFL_STRAFERIGHT;
+//		bs->attackstrafe_time = - bs->thinktime*10;
+//		CrossProduct(hordir, up, sideward);
+//		//reverse the vector depending on the strafe direction
+//		if (bs->flags & BFL_STRAFERIGHT) VectorNegate(sideward, sideward);
+//		if (dist > attack_dist + attack_range || !goback) {
+//			VectorAdd(sideward, forward, sideward);
+//		}
+//		else if (dist < attack_dist - attack_range) {
+//			VectorAdd(sideward, backward, sideward);
+//		}
+//		if (trap_BotMoveInDirection(bs->ms, sideward, 400, movetype)) {
+//			return moveresult;
+//		} else if (trap_BotMoveInDirection(bs->ms, forward, 400, movetype)) {
+//			return moveresult;
+//		}
+//	}
+
+	//bot couldn't do any usefull movement
+	bs->attackchase_time = FloatTime() + 6;
 	return moveresult;
 }
 
@@ -2788,10 +3466,55 @@ int BotSameTeam(bot_state_t *bs, int entnum) {
 InFieldOfVision
 ==================
 */
+#ifndef SMOKINGUNS
 qboolean InFieldOfVision(vec3_t viewangles, float fov, vec3_t angles)
+#else
+qboolean InFieldOfVision(vec3_t viewangles, float fov, vec3_t angles, int client)
+#endif
 {
 	int i;
 	float diff, angle;
+#ifdef SMOKINGUNS
+	int event = g_entities[client].s.event & ~EV_EVENT_BITS;
+
+	switch(event){
+	case EV_FOOTSTEP:
+	case EV_FOOTSTEP_METAL:
+	case EV_FOOTSTEP_CLOTH:
+	case EV_FOOTSTEP_GRASS:
+	case EV_FOOTSTEP_SNOW:
+	case EV_FOOTSTEP_SAND:
+	case EV_FOOTSPLASH:
+	case EV_FOOTWADE:
+	case EV_SWIM:
+	case EV_FALL_SHORT:
+	case EV_FALL_MEDIUM:
+	case EV_FALL_FAR:
+	case EV_STEP_4:
+	case EV_STEP_8:
+	case EV_STEP_12:
+	case EV_STEP_16:
+	case EV_JUMP_PAD:
+	case EV_JUMP:
+	case EV_TAUNT:
+	case EV_WATER_TOUCH:
+	case EV_WATER_LEAVE:
+	case EV_WATER_UNDER:
+	case EV_WATER_CLEAR:
+	case EV_ITEM_PICKUP:
+//	case EV_GLOBAL_ITEM_PICKUP:
+	case EV_NOAMMO:
+	case EV_NOAMMO_CLIP:
+	case EV_CHANGE_WEAPON:
+	case EV_FIRE_WEAPON:
+	case EV_FIRE_WEAPON_DELAY:
+	case EV_FIRE_WEAPON2:
+	case EV_ALT_FIRE_WEAPON:
+	case EV_BUILD_TURRET:
+		return qtrue;
+		break;
+	}
+#endif
 
 	for (i = 0; i < 2; i++) {
 		angle = AngleMod(viewangles[i]);
@@ -2804,14 +3527,41 @@ qboolean InFieldOfVision(vec3_t viewangles, float fov, vec3_t angles)
 			if (diff < -180.0) diff += 360.0;
 		}
 		if (diff > 0) {
+#ifndef SMOKINGUNS
 			if (diff > fov * 0.5) return qfalse;
+#else
+			if (diff > fov * 1.1f) return qfalse;
+#endif
 		}
 		else {
+#ifndef SMOKINGUNS
 			if (diff < -fov * 0.5) return qfalse;
+#else
+			if (diff < -fov * 1.1f) return qfalse;
+#endif
 		}
 	}
 	return qtrue;
 }
+
+#ifdef SMOKINGUNS
+qboolean BotIsARealEnemy(int client, int other){
+	int c_team = level.clients[client].sess.sessionTeam;
+	int	o_team = level.clients[other].sess.sessionTeam;
+
+	if(g_gametype.integer >= GT_TEAM){
+
+		if((c_team == TEAM_RED || c_team == TEAM_BLUE) &&
+			c_team == o_team){
+			return qfalse;
+		}
+	} else {
+		if(o_team >= TEAM_SPECTATOR)
+			return qfalse;
+	}
+	return qtrue;
+}
+#endif
 
 /*
 ==================
@@ -2821,25 +3571,34 @@ returns visibility in the range [0, 1] taking fog and water surfaces into accoun
 ==================
 */
 float BotEntityVisible(int viewer, vec3_t eye, vec3_t viewangles, float fov, int ent) {
+#ifndef SMOKINGUNS
 	int i, contents_mask, passent, hitent, infog, inwater, otherinfog, pc;
 	float squaredfogdist, waterfactor, vis, bestvis;
+#else
+	int i, j, contents_mask, passent, hitent, infog, inwater, otherinfog, pc;
+	float squaredfogdist, waterfactor, glassfactor, vis, bestvis;
+#endif
 	bsp_trace_t trace;
 	aas_entityinfo_t entinfo;
+#ifndef SMOKINGUNS
 	vec3_t dir, entangles, start, end, middle;
-
-	BotEntityInfo(ent, &entinfo);
-	if (!entinfo.valid) {
-		return 0;
-	}
+#else
+	vec3_t dir, entangles, start, end, middle, tmpstart;
+#endif
 
 	//calculate middle of bounding box
+	BotEntityInfo(ent, &entinfo);
 	VectorAdd(entinfo.mins, entinfo.maxs, middle);
 	VectorScale(middle, 0.5, middle);
 	VectorAdd(entinfo.origin, middle, middle);
 	//check if entity is within field of vision
 	VectorSubtract(middle, eye, dir);
 	vectoangles(dir, entangles);
+#ifndef SMOKINGUNS
 	if (!InFieldOfVision(viewangles, fov, entangles)) return 0;
+#else
+	if (!InFieldOfVision(viewangles, fov, entangles, ent)) return 0;
+#endif
 	//
 	pc = trap_AAS_PointContents(eye);
 	infog = (pc & CONTENTS_FOG);
@@ -2873,7 +3632,6 @@ float BotEntityVisible(int viewer, vec3_t eye, vec3_t viewangles, float fov, int
 		BotAI_Trace(&trace, start, NULL, NULL, end, passent, contents_mask);
 		//if water was hit
 		waterfactor = 1.0;
-		//note: trace.contents is always 0, see BotAI_Trace
 		if (trace.contents & (CONTENTS_LAVA|CONTENTS_SLIME|CONTENTS_WATER)) {
 			//if the water surface is translucent
 			if (1) {
@@ -2885,21 +3643,71 @@ float BotEntityVisible(int viewer, vec3_t eye, vec3_t viewangles, float fov, int
 		}
 		//if a full trace or the hitent was hit
 		if (trace.fraction >= 1 || trace.ent == hitent) {
+#ifdef SMOKINGUNS
+			// Check if we would have hit a door or window (BODY)
+			BotAI_Trace(&trace, start, NULL, NULL, end, passent, (contents_mask|CONTENTS_BODY));
+			glassfactor=1.0;
+			// Propagate from each BODY to the next until we hit
+			// the target (at most 10 levels to catch infinite loops)
+			for (j=0; j<10 && trace.fraction < 1 && trace.ent != hitent; j++) {
+				// Only keep going if we hit glass (water is here only for completeness, looking
+				// into lakes is something completely different !)
+				if (trace.surface.value & (SURF_GLASS|SURF_WATER)) {
+					glassfactor *= 0.9f;
+					// The following math forwards the trace vector through
+					// the glass surface, assuming the glass has a
+					// perpendicular thickness of 1.0, otherwise the
+					// thickness needs to be multiplied to the fabs() exprssion
+					// OTOH, eventually, the glass is passed anyways.
+					VectorSubtract(trace.endpos, start, tmpstart);
+					VectorNormalize(tmpstart);
+					VectorMA(trace.endpos, fabs(1.0/DotProduct(tmpstart,trace.plane.normal)), tmpstart, tmpstart);
+					// After we propageted through the glass, we try again
+					BotAI_Trace(&trace, tmpstart, NULL, NULL, end, passent, (contents_mask|CONTENTS_BODY));
+				} else {
+					// all other surfaces are assumed to be opaque
+					//Com_Printf("Blocked from the bot after %d layers. ",j+1);
+					return 0;
+				}
+			}
+			//Com_Printf("Bot can see you through %d layers. ",j);
 			//check for fog, assuming there's only one fog brush where
 			//either the viewer or the entity is in or both are in
+			//TODO: Test the fog treatment.
+			// Compare to ID's Q3A: there, all the "middle"
+			// vectors are replaced with "trace.endpos" which is buggy IMO:
+			// It does not take into account the reversal of start and end
+			// some lines above where the water test is perfromed.
+			// For Smokin' Guns this could not be tested since there are no maps
+			// with fog (and water)
+			// Note also, that the current glass detection logic
+			// also overwrites trace.
+#endif
 			otherinfog = (trap_AAS_PointContents(middle) & CONTENTS_FOG);
 			if (infog && otherinfog) {
+#ifndef SMOKINGUNS
 				VectorSubtract(trace.endpos, eye, dir);
+#else
+				VectorSubtract(middle, eye, dir);
+#endif
 				squaredfogdist = VectorLengthSquared(dir);
 			}
 			else if (infog) {
+#ifndef SMOKINGUNS
 				VectorCopy(trace.endpos, start);
+#else
+				VectorCopy(middle, start);
+#endif
 				BotAI_Trace(&trace, start, NULL, NULL, eye, viewer, CONTENTS_FOG);
 				VectorSubtract(eye, trace.endpos, dir);
 				squaredfogdist = VectorLengthSquared(dir);
 			}
 			else if (otherinfog) {
+#ifndef SMOKINGUNS
 				VectorCopy(trace.endpos, end);
+#else
+				VectorCopy(middle, end);
+#endif
 				BotAI_Trace(&trace, eye, NULL, NULL, end, viewer, CONTENTS_FOG);
 				VectorSubtract(end, trace.endpos, dir);
 				squaredfogdist = VectorLengthSquared(dir);
@@ -2910,8 +3718,11 @@ float BotEntityVisible(int viewer, vec3_t eye, vec3_t viewangles, float fov, int
 			}
 			//decrease visibility with the view distance through fog
 			vis = 1 / ((squaredfogdist * 0.001) < 1 ? 1 : (squaredfogdist * 0.001));
-			//if entering water visibility is reduced
+			//if entering water or looking through glass, visibility is reduced
 			vis *= waterfactor;
+#ifdef SMOKINGUNS
+			vis *= glassfactor;
+#endif
 			//
 			if (vis > bestvis) bestvis = vis;
 			//if pretty much no fog
@@ -2935,6 +3746,18 @@ int BotFindEnemy(bot_state_t *bs, int curenemy) {
 	float squaredist, cursquaredist;
 	aas_entityinfo_t entinfo, curenemyinfo;
 	vec3_t dir, angles;
+	vec3_t forward;
+	int entitynum,dist,lastdist;
+	entitynum=0;
+	lastdist=1000000;
+
+#ifdef SMOKINGUNS
+	/* Returning the gold is the carrier's only objective. */
+	if(g_gametype.integer == GT_BR && bs->cur_ps.powerups[PW_GOLD]){
+		bs->enemy = -1;
+		return qfalse;
+	}
+#endif
 
 	alertness = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_ALERTNESS, 0, 1);
 	easyfragger = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_EASY_FRAGGER, 0, 1);
@@ -2945,14 +3768,22 @@ int BotFindEnemy(bot_state_t *bs, int curenemy) {
 	//
 	if (curenemy >= 0) {
 		BotEntityInfo(curenemy, &curenemyinfo);
+#ifdef SMOKINGUNS
+		/* Do not oscillate between several visible opponents every think. */
+		if (curenemyinfo.valid && !EntityIsDead(&curenemyinfo) &&
+			!BotSameTeam(bs, curenemy) && bs->enemy_lock_time > FloatTime())
+			return qfalse;
+#endif
+#ifndef SMOKINGUNS
 		if (EntityCarriesFlag(&curenemyinfo)) return qfalse;
+#endif
 		VectorSubtract(curenemyinfo.origin, bs->origin, dir);
 		cursquaredist = VectorLengthSquared(dir);
 	}
 	else {
 		cursquaredist = 0;
 	}
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	if (gametype == GT_OBELISK) {
 		vec3_t target;
 		bot_goal_t *goal;
@@ -2980,15 +3811,11 @@ int BotFindEnemy(bot_state_t *bs, int curenemy) {
 	}
 #endif
 	//
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 
 		if (i == bs->client) continue;
 		//if it's the current enemy
 		if (i == curenemy) continue;
-		//if the enemy has targeting disabled
-		if (g_entities[i].flags & FL_NOTARGET) {
-			continue;
-		}
 		//
 		BotEntityInfo(i, &entinfo);
 		//
@@ -2999,6 +3826,12 @@ int BotFindEnemy(bot_state_t *bs, int curenemy) {
 		if (EntityIsInvisible(&entinfo) && !EntityIsShooting(&entinfo)) {
 			continue;
 		}
+#ifdef SMOKINGUNS
+//unlagged - misc
+		// this has nothing to do with lag compensation, but it's great for testing
+		if ( g_entities[i].flags & FL_NOTARGET ) continue;
+//unlagged - misc
+#endif
 		//if not an easy fragger don't shoot at chatting players
 		if (easyfragger < 0.5 && EntityIsChatting(&entinfo)) continue;
 		//
@@ -3009,16 +3842,25 @@ int BotFindEnemy(bot_state_t *bs, int curenemy) {
 		//calculate the distance towards the enemy
 		VectorSubtract(entinfo.origin, bs->origin, dir);
 		squaredist = VectorLengthSquared(dir);
-		//if this entity is not carrying a flag
-		if (!EntityCarriesFlag(&entinfo))
-		{
-			//if this enemy is further away than the current one
-			if (curenemy >= 0 && squaredist > cursquaredist) continue;
-		} //end if
+		//if this enemy is further away than the current one
+		if (curenemy >= 0 && squaredist > cursquaredist) continue;
 		//if the bot has no
 		if (squaredist > Square(900.0 + alertness * 4000.0)) continue;
 		//if on the same team
 		if (BotSameTeam(bs, i)) continue;
+#ifdef SMOKINGUNS
+		/*
+		 * A robber on the money route keeps doing the mission unless directly
+		 * threatened.  Close opponents, incoming damage and actively shooting
+		 * opponents still trigger self-defence.
+		 */
+		if (curenemy < 0 && g_gametype.integer == GT_BR &&
+			bs->cur_ps.persistant[PERS_ROBBER] &&
+			!bs->cur_ps.powerups[PW_GOLD] && (bs->flags & BFL_MONEY) &&
+			!healthdecrease && !EntityIsShooting(&entinfo) &&
+			squaredist > Square(400.0f))
+			continue;
+#endif
 		//if the bot's health decreased or the enemy is shooting
 		if (curenemy < 0 && (healthdecrease || EntityIsShooting(&entinfo)))
 			f = 360;
@@ -3034,7 +3876,7 @@ int BotFindEnemy(bot_state_t *bs, int curenemy) {
 			VectorSubtract(bs->origin, entinfo.origin, dir);
 			vectoangles(dir, angles);
 			//if the bot isn't in the fov of the enemy
-			if (!InFieldOfVision(entinfo.angles, 90, angles)) {
+			if (!InFieldOfVision(entinfo.angles, 90, angles, bs->client)) {
 				//update some stuff for this enemy
 				BotUpdateBattleInventory(bs, i);
 				//if the bot doesn't really want to fight
@@ -3043,6 +3885,16 @@ int BotFindEnemy(bot_state_t *bs, int curenemy) {
 		}
 		//found an enemy
 		bs->enemy = entinfo.number;
+#ifdef SMOKINGUNS
+		{
+			float lock = bot_enemy_lock_time.value;
+			if (lock < 0.0f) lock = 0.0f;
+			if (lock > 10.0f) lock = 10.0f;
+			bs->enemy_lock_time = FloatTime() + lock;
+		}
+#endif
+		//bs->flags &= ~BFL_SEEK;
+		AIEnter_Battle_Chase(bs, "found enemy: enter chase");
 		if (curenemy >= 0) bs->enemysight_time = FloatTime() - 2;
 		else bs->enemysight_time = FloatTime();
 		bs->enemysuicide = qfalse;
@@ -3050,6 +3902,46 @@ int BotFindEnemy(bot_state_t *bs, int curenemy) {
 		bs->enemyvisible_time = FloatTime();
 		return qtrue;
 	}
+
+#ifdef DEBUG
+	// DEBUG by TheDoctor: treat gatling as enemy => SEGFAULT
+	for(i=0; i<MAX_GENTITIES; i++){
+		if(!Q_stricmp("gatling", g_entities[i].classname)){
+			VectorSubtract(g_entities[i].r.currentOrigin, bs->origin, forward);
+			//the distance towards the gatling
+			dist = VectorNormalize(forward);
+			if (dist<1000 && (entitynum==0 || lastdist>dist)) {
+				entitynum = i;
+				lastdist = dist;
+				BotAI_Print(PRT_MESSAGE, "picked a gatling %d", i);
+			}
+		}
+	}
+	if (entitynum>0) {
+		bs->enemy = entinfo.number;
+		//bs->flags &= ~BFL_SEEK;
+		AIEnter_Battle_Chase(bs, "found enemy: enter chase");
+		if (curenemy >= 0) bs->enemysight_time = FloatTime() - 2;
+		else bs->enemysight_time = FloatTime();
+		bs->enemysuicide = qfalse;
+		bs->enemydeath_time = 0;
+		bs->enemyvisible_time = FloatTime();
+		return qtrue;
+	}
+#endif
+
+#ifdef SMOKINGUNS
+	/* A recent sound is a lead to investigate, not direct visual knowledge. */
+	if (curenemy < 0 && bs->heard_until > FloatTime() &&
+		bs->heard_target >= 0 && bs->heard_target < MAX_CLIENTS &&
+		!BotSameTeam(bs, bs->heard_target)) {
+		bs->enemy = bs->heard_target;
+		bs->enemysight_time = FloatTime() - 2.0f;
+		bs->enemyvisible_time = FloatTime();
+		AIEnter_Battle_Chase(bs, "heard enemy: investigate sound");
+		return qtrue;
+	}
+#endif
 	return qfalse;
 }
 
@@ -3058,12 +3950,13 @@ int BotFindEnemy(bot_state_t *bs, int curenemy) {
 BotTeamFlagCarrierVisible
 ==================
 */
+#ifndef SMOKINGUNS
 int BotTeamFlagCarrierVisible(bot_state_t *bs) {
 	int i;
 	float vis;
 	aas_entityinfo_t entinfo;
 
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		if (i == bs->client)
 			continue;
 		//
@@ -3096,7 +3989,7 @@ int BotTeamFlagCarrier(bot_state_t *bs) {
 	int i;
 	aas_entityinfo_t entinfo;
 
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		if (i == bs->client)
 			continue;
 		//
@@ -3126,7 +4019,7 @@ int BotEnemyFlagCarrierVisible(bot_state_t *bs) {
 	float vis;
 	aas_entityinfo_t entinfo;
 
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		if (i == bs->client)
 			continue;
 		//
@@ -3165,7 +4058,7 @@ void BotVisibleTeamMatesAndEnemies(bot_state_t *bs, int *teammates, int *enemies
 		*teammates = 0;
 	if (enemies)
 		*enemies = 0;
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		if (i == bs->client)
 			continue;
 		//
@@ -3195,8 +4088,9 @@ void BotVisibleTeamMatesAndEnemies(bot_state_t *bs, int *teammates, int *enemies
 		}
 	}
 }
+#endif
 
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 /*
 ==================
 BotTeamCubeCarrierVisible
@@ -3207,7 +4101,7 @@ int BotTeamCubeCarrierVisible(bot_state_t *bs) {
 	float vis;
 	aas_entityinfo_t entinfo;
 
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		if (i == bs->client) continue;
 		//
 		BotEntityInfo(i, &entinfo);
@@ -3236,7 +4130,7 @@ int BotEnemyCubeCarrierVisible(bot_state_t *bs) {
 	float vis;
 	aas_entityinfo_t entinfo;
 
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		if (i == bs->client)
 			continue;
 		//
@@ -3266,15 +4160,21 @@ BotAimAtEnemy
 ==================
 */
 void BotAimAtEnemy(bot_state_t *bs) {
+#ifndef SMOKINGUNS
 	int i, enemyvisible;
-	float dist, f, aim_skill, aim_accuracy, speed, reactiontime;
-	vec3_t dir, bestorigin, end, start, groundtarget, cmdmove, enemyvelocity;
+#else
+	int i;
+	float enemyvisible;
+#endif
+	float dist, f, aim_skill, aim_accuracy, speed, reactiontime, angle;
+	vec3_t dir, bestorigin, end, start, groundtarget, cmdmove, enemyvelocity, forward;
 	vec3_t mins = {-4,-4,-4}, maxs = {4, 4, 4};
 	weaponinfo_t wi;
 	aas_entityinfo_t entinfo;
 	bot_goal_t goal;
 	bsp_trace_t trace;
 	vec3_t target;
+	int height;
 
 	//if the bot has no enemy
 	if (bs->enemy < 0) {
@@ -3286,7 +4186,7 @@ void BotAimAtEnemy(bot_state_t *bs) {
 	if (bs->enemy >= MAX_CLIENTS) {
 		//if the obelisk is visible
 		VectorCopy(entinfo.origin, target);
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 		// if attacking an obelisk
 		if ( bs->enemy == redobelisk.entitynum ||
 			bs->enemy == blueobelisk.entitynum ) {
@@ -3303,6 +4203,14 @@ void BotAimAtEnemy(bot_state_t *bs) {
 	//
 	//BotAI_Print(PRT_MESSAGE, "client %d: aiming at client %d\n", bs->entitynum, bs->enemy);
 	//
+#ifdef SMOKINGUNS
+	if (bs->heard_target == bs->enemy && bs->heard_until > FloatTime()) {
+		VectorSubtract(bs->heard_position, bs->eye, dir);
+		vectoangles(dir, bs->ideal_viewangles);
+		VectorCopy(bs->heard_position, bs->aimtarget);
+		return;
+	}
+#endif
 	aim_skill = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_AIM_SKILL, 0, 1);
 	aim_accuracy = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_AIM_ACCURACY, 0, 1);
 	//
@@ -3316,6 +4224,7 @@ void BotAimAtEnemy(bot_state_t *bs) {
 	//get the weapon information
 	trap_BotGetWeaponInfo(bs->ws, bs->weaponnum, &wi);
 	//get the weapon specific aim accuracy and or aim skill
+#ifndef SMOKINGUNS
 	if (wi.number == WP_MACHINEGUN) {
 		aim_accuracy = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_AIM_ACCURACY_MACHINEGUN, 0, 1);
 	}
@@ -3346,6 +4255,9 @@ void BotAimAtEnemy(bot_state_t *bs) {
 	}
 	//
 	if (aim_accuracy <= 0) aim_accuracy = 0.0001f;
+#else
+	if (aim_accuracy <= 0) aim_accuracy = 0.2f;
+#endif
 	//get the enemy entity information
 	BotEntityInfo(bs->enemy, &entinfo);
 	//if the enemy is invisible then shoot crappy most of the time
@@ -3377,7 +4289,12 @@ void BotAimAtEnemy(bot_state_t *bs) {
 	//check visibility of enemy
 	enemyvisible = BotEntityVisible(bs->entitynum, bs->eye, bs->viewangles, 360, bs->enemy);
 	//if the enemy is visible
+#ifndef SMOKINGUNS
 	if (enemyvisible) {
+#else
+	if (enemyvisible >  (1.0-aim_skill)) {
+		//Com_Printf("Bot is aiming at you. ");
+#endif
 		//
 		VectorCopy(entinfo.origin, bestorigin);
 		bestorigin[2] += 8;
@@ -3488,9 +4405,16 @@ void BotAimAtEnemy(bot_state_t *bs) {
 		//if the bot is skilled enough
 		if (aim_skill > 0.5) {
 			//do prediction shots around corners
+#ifndef SMOKINGUNS
 			if (wi.number == WP_BFG ||
 				wi.number == WP_ROCKET_LAUNCHER ||
 				wi.number == WP_GRENADE_LAUNCHER) {
+#else
+			if (wi.number == WP_SAWEDOFF||
+				wi.number == WP_WINCH97 ||
+				wi.number == WP_DYNAMITE ||
+				wi.number == WP_MOLOTOV) {
+#endif
 				//create the chase goal
 				goal.entitynum = bs->client;
 				goal.areanum = bs->areanum;
@@ -3510,7 +4434,11 @@ void BotAimAtEnemy(bot_state_t *bs) {
 		}
 	}
 	//
+#ifndef SMOKINGUNS
 	if (enemyvisible) {
+#else
+	if (enemyvisible > (1.0-aim_skill)) {
+#endif
 		BotAI_Trace(&trace, bs->eye, NULL, NULL, bestorigin, bs->entitynum, MASK_SHOT);
 		VectorCopy(trace.endpos, bs->aimtarget);
 	}
@@ -3520,10 +4448,17 @@ void BotAimAtEnemy(bot_state_t *bs) {
 	//get aim direction
 	VectorSubtract(bestorigin, bs->eye, dir);
 	//
+#ifndef SMOKINGUNS
 	if (wi.number == WP_MACHINEGUN ||
 		wi.number == WP_SHOTGUN ||
 		wi.number == WP_LIGHTNING ||
 		wi.number == WP_RAILGUN) {
+#else
+	if (wi.number == WP_SHARPS ||
+		wi.number == WP_WINCHESTER66 ||
+		wi.number == WP_LIGHTNING ||
+		wi.number == WP_PEACEMAKER) {
+#endif
 		//distance towards the enemy
 		dist = VectorLength(dir);
 		if (dist > 150) dist = 150;
@@ -3552,7 +4487,355 @@ void BotAimAtEnemy(bot_state_t *bs) {
 			trap_EA_View(bs->client, bs->viewangles);
 		}
 	}
+	VectorSubtract(entinfo.origin, bs->origin, forward);
+	// TheDoctor: the distance towards the enemy
+	// arctan arcsin
+	//
+	//
+	//       o
+	// 180  /|\   0=360
+	//  135 /_\  45
+	//      90
+	dist = VectorNormalize(forward);
+	if (bs->weaponnum == WP_KNIFE) {// throw knife
+		angle = 0.5*atan2( (dist*DEFAULT_GRAVITY),(1200*1200) );
+		angle = angle*50;
+		////height = 0;
+		////angle = 3.14159388/2-asin(((DEFAULT_GRAVITY*dist)/1200)*sqrt(2/((1200*1200-2*height*DEFAULT_GRAVITY)+sqrt((1200*1200-2*height*DEFAULT_GRAVITY)*(1200*1200-2*height*DEFAULT_GRAVITY) - (4*DEFAULT_GRAVITY*DEFAULT_GRAVITY)*(dist*dist+height*height)))));
+		//BotAI_Print(PRT_MESSAGE, "dist=%f, angle=%f, viewangle=%f\n",dist,angle,bs->viewangles[0]);
+		bs->viewangles[0]=360-angle;
+		bs->ideal_viewangles[PITCH]=bs->viewangles[0];
+		if (g_entities[bs->client].client->ps.ammo[WP_KNIFE]>1) {
+			g_entities[bs->client].client->ps.stats[STAT_WP_MODE]=1;
+		}
+		trap_EA_View(bs->client, bs->viewangles);
+	}
+	if (bs->weaponnum == WP_DYNAMITE) {// throw dynamite
+		angle = 0.5*atan2( (dist*DEFAULT_GRAVITY),140000 );
+		//BotAI_Print(PRT_MESSAGE, "dist=%f, angle=%f, viewangle=%f\n",dist,angle,bs->viewangles[0]);
+		angle = angle*25;
+		bs->viewangles[0]=360-angle;
+		bs->ideal_viewangles[PITCH]=bs->viewangles[0];
+		g_entities[bs->client].client->ps.stats[STAT_WP_MODE]=-5;
+		trap_EA_View(bs->client, bs->viewangles);
+	}
+	if (bs->weaponnum == WP_MOLOTOV) {// throw molotov
+		angle = 0.5*atan2( (dist*DEFAULT_GRAVITY),70000 );
+		//BotAI_Print(PRT_MESSAGE, "dist=%f, angle=%f, viewangle=%f\n",dist,angle,bs->viewangles[0]);
+		bs->viewangles[0]=360-angle;
+		bs->ideal_viewangles[PITCH]=bs->viewangles[0];
+		g_entities[bs->client].client->ps.stats[STAT_WP_MODE]=-1;
+		trap_EA_View(bs->client, bs->viewangles);
+	}
+//	if (bot_rocketjump.integer>0) {
+//		bs->viewangles[0]=ANGLE2SHORT(bot_rocketjump.integer);
+//		bs->ideal_viewangles[PITCH]=bs->viewangles[0];
+//	}
 }
+
+/*
+==================
+BotCheckBuy
+==================
+*/
+#ifdef SMOKINGUNS
+void BotCheckBuy(bot_state_t *bs){
+	int money, i, mark, mark2;
+	gitem_t *item;
+	qboolean bought = qfalse;
+	qboolean gatlingRole, gatlingBought = qfalse;
+	qboolean sniperRole, sniperBought = qfalse;
+	
+
+	if(g_gametype.integer >= GT_RTP){
+		if(!(bs->cur_ps.stats[STAT_FLAGS] & SF_CANBUY))
+			return;
+
+		if(level.time - g_roundstarttime > BUY_TIME)
+			return;
+
+		// if already bought something this round
+		// wenn flag gesetzt -> runde muss gerade sein
+		// wenn nich -> runde muss ungerade sein
+		if( ((bs->flags & BFL_BOUGHT) && g_round%2) ||
+			(!(bs->flags & BFL_BOUGHT) && !(g_round%2)) )
+			return;
+	}
+
+	// bots try to buy things at anytime in dm
+	//if(g_gametype.integer <= GT_TEAM)
+	//	return;
+
+	money = bs->cur_ps.stats[STAT_MONEY];
+	gatlingRole = BotGatlingRole(bs);
+	sniperRole = BotSniperRole(bs);
+	bs->flags &= ~BFL_ESCAPE;
+	bs->flags &= ~BFL_AVOID;
+
+	/*
+	 * A BR robber must be able to open a dynamite-only func_breakable.
+	 * Buy dynamite before normal shopping whenever possible.
+	 */
+	if(bot_br_buy_dynamite.integer && g_gametype.integer == GT_BR &&
+		bs->cur_ps.persistant[PERS_ROBBER] &&
+		!(bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_DYNAMITE))){
+		item = BG_FindItemForWeapon(WP_DYNAMITE);
+		if(item && item->classname && item->prize <= money){
+			trap_EA_Command(bs->client, va("cg_buy %s", item->classname));
+			money -= item->prize;
+			bought = qtrue;
+		}
+	}
+
+	/* The designated team gunner treats the Gatling as its primary purchase. */
+	if(gatlingRole &&
+		!(bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_GATLING))){
+		item = BG_FindItemForWeapon(WP_GATLING);
+		if(item && item->classname && item->prize <= money){
+			trap_EA_Command(bs->client, va("cg_buy %s", item->classname));
+			money -= item->prize;
+			bought = gatlingBought = qtrue;
+			if(bot_gatling_debug.integer)
+				G_Printf("GATDBG c=%d buy gatling moneyLeft=%d\n", bs->client, money);
+		}
+	}
+	if(gatlingRole && money > 0){
+		item = BG_FindItemForAmmo(WP_GATLING_CLIP);
+		if(item && item->classname && item->prize <= money){
+			trap_EA_Command(bs->client, va("cg_buy %s", item->classname));
+			money -= item->prize;
+			bought = qtrue;
+		}
+	}
+
+	/* The designated marksman buys a Sharps rifle before ordinary weapons. */
+	if(sniperRole &&
+		!(bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_SHARPS))){
+		item = BG_FindItemForWeapon(WP_SHARPS);
+		if(item && item->classname && item->prize <= money){
+			trap_EA_Command(bs->client, va("cg_buy %s", item->classname));
+			money -= item->prize;
+			bought = sniperBought = qtrue;
+		}
+	}
+
+	// first try to buy a weapon
+	for(i=1, mark = -1, mark2 = -1; ; i++){
+		gitem_t *temp;
+		int j;
+		qboolean qcontinue = qfalse;
+
+		item = bg_itemlist+i;
+
+		if(!item->classname)
+			break;
+
+		/* Do not buy incidental BR dynamite when its dedicated cvar is off. */
+		if(g_gametype.integer == GT_BR && item->giTag == WP_DYNAMITE &&
+			!bot_br_buy_dynamite.integer)
+			continue;
+
+		// if the item has no price
+		if(item->prize == 0 || item->weapon_sort == WS_MISC ||
+			item->giType != IT_WEAPON)
+			continue;
+		if(gatlingRole && (gatlingBought || item->giTag != WP_GATLING ||
+			item->prize > money)) continue;
+		if(sniperRole && (sniperBought || item->giTag != WP_SHARPS ||
+			item->prize > money)) continue;
+
+
+		// don't buy if he already has that weapon
+		if( ((bs->cur_ps.stats[STAT_WEAPONS] & (1 << item->giTag) )
+			&& bg_itemlist[item->giTag].weapon_sort != WPS_PISTOL)
+			||
+			(bg_itemlist[item->giTag].weapon_sort != WPS_PISTOL &&
+			(bs->cur_ps.stats[STAT_FLAGS] & SF_SEC_PISTOL)) )
+			continue;
+
+		// if the bot already has a better weapon
+		j = WP_KNIFE;
+		while(BG_FindPlayerWeapon(j, WP_MOLOTOV+1, &bs->cur_ps)){
+			j = BG_FindPlayerWeapon(j, WP_MOLOTOV+1, &bs->cur_ps);
+
+			temp = BG_FindItemForWeapon(j);
+
+			// if it's a WPS_GUN
+			if(bg_itemlist[j].weapon_sort == WPS_GUN &&
+				temp->prize > item->prize){
+				i++;
+				qcontinue = qtrue;
+			}
+			j++;
+		}
+
+		if(qcontinue) continue;
+
+		if(mark == -1){
+			mark = i;
+			continue;
+		}
+
+		if(item->prize <= money &&
+			(item->prize > (bg_itemlist+mark)->prize ||
+			item->prize > (bg_itemlist+mark2)->prize)){
+			mark2 = mark;
+			mark = i;
+		}
+	}
+
+	// now buy the weapon
+	if(mark != -1){
+		if(rand()%2 || mark2 == -1)
+			item = bg_itemlist+mark;
+		else
+			item = bg_itemlist+mark2;
+		trap_EA_Command(bs->client, va("cg_buy %s", item->classname));
+		money -= item->prize;
+		bought = qtrue ;
+	}
+
+	// now look if we have enough money to buy some ammo
+	if(money >= 5){
+		item = BG_FindItemForAmmo(WP_CART_CLIP);
+		trap_EA_Command(bs->client, va("cg_buy %s", item->classname));
+		money -= item->prize;
+		bought = qtrue ;
+	}
+
+	// if still some money, buy a misc item
+	for(i=1, mark = -1, mark2 = -1; ; i++){
+
+		item = bg_itemlist+i;
+
+		if(!item->classname)
+			break;
+
+		// if the item has no price
+		if(item->prize == 0 || item->weapon_sort != WS_MISC)
+			continue;
+
+		// don't buy WP_MOLOTOV, WP_DYNAMITE, WP_KNIFE
+		//if(random()>0.90 && item->giTag == WP_MOLOTOV)
+		//	continue;
+
+		if (random()>0.50 && item->giTag == WP_DYNAMITE) continue;
+
+		//if(item->giTag == WP_KNIFE) continue;
+
+		if(item->giType == IT_ARMOR && bs->cur_ps.stats[STAT_ARMOR])
+			continue;
+
+		if(item->giType == IT_POWERUP && bs->cur_ps.powerups[item->giTag])
+			continue;
+
+		if (item->giTag==PW_SCOPE) continue;
+
+		if(mark == -1){
+			mark = i;
+			continue;
+		}
+
+		if(item->prize <= money){
+			mark2 = mark;
+			mark = i;
+		}
+	}
+
+	// now buy the item
+	if(rand()%2 || mark2 == -1)
+		item = bg_itemlist+mark;
+	else
+		item = bg_itemlist+mark2;
+
+	if(mark != -1 || mark2 != -1){
+		trap_EA_Command(bs->client, va("cg_buy %s", item->classname));
+		money -= item->prize;
+		bought = qtrue ;
+	}
+
+	// if we have got some more money now, buy pistol ammo
+	if(money >= 5){
+		item = BG_FindItemForAmmo(WP_BULLETS_CLIP);
+		trap_EA_Command(bs->client, va("cg_buy %s", item->classname));
+		money -= item->prize;
+		bought = qtrue ;
+	}
+	bs->flags ^= BFL_BOUGHT;
+	BotChooseWeapon(bs);
+	
+	// Bugfix hinted by The Doctor
+	// http://www.smokin-guns.org/viewtopic.php?t=2382&start=15
+	if ( bought ) {
+		// TheDoctor: update the buytime only in case we buy something
+		bs->buytime = level.time + 3000 + rand() % 4000 ;
+	} else {
+		// Tequila: But why not delay next check a little to avoid chance to
+		// come back here during the next frame
+		bs->buytime = level.time + 1000 + rand() % 1000 ;
+	}
+}
+
+/*
+==================
+BotCheckReload
+==================
+*/
+void BotCheckReload(bot_state_t *bs, int weapon, int reloadbit) {
+
+	bs->flags &= ~reloadbit;
+
+	if(bg_weaponlist[weapon].clip == -1)
+		return;
+
+	//if out of ammo, do reload
+	if(!bs->cur_ps.ammo[weapon] && bs->cur_ps.ammo[bg_weaponlist[weapon].clip]){
+
+		// if we have akimbos and one is loaded
+		if(bs->cur_ps.weapon2 && (bs->cur_ps.ammo[bs->cur_ps.weapon] ||
+			bs->cur_ps.ammo[bs->cur_ps.weapon2]))
+			return;
+
+		bs->flags |= reloadbit;
+		/*bs->flags &= ~BFL_RETREAT;
+
+		if(!(bs->flags & BFL_SEEK)){
+			bs->flags |= BFL_RETREAT;
+			AIEnter_Battle_Retreat(bs, "reload: wants to retreat");
+		}*/
+		return;
+	}
+
+	// if not default ammo and no enemy do reload
+	if(bs->cur_ps.ammo[bg_weaponlist[weapon].clip] &&
+		bs->cur_ps.ammo[weapon] != bg_weaponlist[weapon].clipAmmo &&
+		bs->enemy < 0){
+		int i;
+
+		// go through all clients and look if there's noone in the near environment
+		for(i = 0; i < MAX_CLIENTS; i++){
+			aas_entityinfo_t entinfo;
+
+			if (i == bs->client) continue;
+
+			BotEntityInfo(i, &entinfo);
+			if (!entinfo.valid) continue;
+
+			if( Distance(entinfo.origin, bs->eye) < 500 && BotIsARealEnemy(bs->client, i))
+				return;
+		}
+
+		bs->flags |= reloadbit;
+		/*bs->flags &= ~BFL_RETREAT;
+
+		if(!(bs->flags & BFL_SEEK)){
+			bs->flags |= BFL_RETREAT;
+			AIEnter_Battle_Retreat(bs, "reload: wants to retreat");
+		}*/
+		return;
+	}
+}
+#endif
 
 /*
 ==================
@@ -3570,9 +4853,27 @@ void BotCheckAttack(bot_state_t *bs) {
 	aas_entityinfo_t entinfo;
 	vec3_t mins = {-8, -8, -8}, maxs = {8, 8, 8};
 
+#ifdef SMOKINGUNS
+	qboolean heardTarget;
+	if((bs->flags & BFL_RELOAD) || (bs->flags & BFL_RELOAD2))
+		return;
+#endif
+
 	attackentity = bs->enemy;
+#ifdef SMOKINGUNS
+	heardTarget = bot_hearing_wallfire.integer &&
+		bs->heard_target == attackentity && bs->heard_until > FloatTime();
+#endif
+	/* Team assignments can change before stale enemy state is cleared. */
+	if (attackentity < 0 || attackentity >= MAX_GENTITIES)
+		return;
+	if (attackentity < MAX_CLIENTS && BotSameTeam(bs, attackentity)) {
+		bs->enemy = -1;
+		return;
+	}
 	//
 	BotEntityInfo(attackentity, &entinfo);
+#ifndef SMOKINGUNS
 	// if not attacking a player
 	if (attackentity >= MAX_CLIENTS) {
 #ifdef MISSIONPACK
@@ -3587,6 +4888,7 @@ void BotCheckAttack(bot_state_t *bs) {
 		}
 #endif
 	}
+#endif
 	//
 	reactiontime = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_REACTIONTIME, 0, 1);
 	if (bs->enemysight_time > FloatTime() - reactiontime) return;
@@ -3610,7 +4912,11 @@ void BotCheckAttack(bot_state_t *bs) {
 	//
 	VectorSubtract(bs->aimtarget, bs->eye, dir);
 	//
+#ifndef SMOKINGUNS
 	if (bs->weaponnum == WP_GAUNTLET) {
+#else
+	if (bs->weaponnum == WP_KNIFE) {
+#endif
 		if (VectorLengthSquared(dir) > Square(60)) {
 			return;
 		}
@@ -3621,14 +4927,36 @@ void BotCheckAttack(bot_state_t *bs) {
 		fov = 50;
 	//
 	vectoangles(dir, angles);
+#ifndef SMOKINGUNS
 	if (!InFieldOfVision(bs->viewangles, fov, angles))
+#else
+	if (!heardTarget && !InFieldOfVision(bs->viewangles, fov, angles, attackentity))
+#endif
 		return;
 	BotAI_Trace(&bsptrace, bs->eye, NULL, NULL, bs->aimtarget, bs->client, CONTENTS_SOLID|CONTENTS_PLAYERCLIP);
-	if (bsptrace.fraction < 1 && bsptrace.ent != attackentity)
+	if (!heardTarget && bsptrace.fraction < 1 && bsptrace.ent != attackentity)
 		return;
 
 	//get the weapon info
 	trap_BotGetWeaponInfo(bs->ws, bs->weaponnum, &wi);
+#ifdef SMOKINGUNS
+	/* Sound-based suppression is intentionally limited to direct-fire weapons. */
+	if (heardTarget && (wi.proj.damagetype & DAMAGETYPE_RADIAL))
+		return;
+#endif
+	/* Do not launch radial weapons into a group containing team-mates. */
+	if (wi.proj.damagetype & DAMAGETYPE_RADIAL) {
+		int teammate;
+		float safeRadius = wi.proj.radius + 64.0f;
+		for (teammate = 0; teammate < level.maxclients; teammate++) {
+			if (teammate == bs->client || !BotSameTeam(bs, teammate) ||
+				level.clients[teammate].pers.connected != CON_CONNECTED ||
+				level.clients[teammate].ps.stats[STAT_HEALTH] <= 0)
+				continue;
+			if (Distance(level.clients[teammate].ps.origin, bs->aimtarget) < safeRadius)
+				return;
+		}
+	}
 	//get the start point shooting from
 	VectorCopy(bs->origin, start);
 	start[2] += bs->cur_ps.viewheight;
@@ -3663,6 +4991,7 @@ void BotCheckAttack(bot_state_t *bs) {
 		}
 	}
 	//if fire has to be release to activate weapon
+#ifndef SMOKINGUNS
 	if (wi.flags & WFL_FIRERELEASED) {
 		if (bs->flags & BFL_ATTACKED) {
 			trap_EA_Attack(bs->client);
@@ -3672,6 +5001,24 @@ void BotCheckAttack(bot_state_t *bs) {
 		trap_EA_Attack(bs->client);
 	}
 	bs->flags ^= BFL_ATTACKED;
+#else
+	{
+		int bit = BFL_ATTACK;
+
+		if((bg_weaponlist[bs->cur_ps.weapon].wp_sort == WPS_PISTOL &&
+			!bs->cur_ps.weapon2 && Distance(bs->eye, bs->aimtarget) < 500)
+			|| (bs->cur_ps.weapon2 && bs->cur_ps.weaponTime > 0)
+			|| (bs->cur_ps.weapon2 && !bs->cur_ps.ammo[bs->cur_ps.weapon]))
+			bit = BFL_ATTACK2;
+
+		if (bs->flags & BFL_ATTACKED)
+			bs->flags &= ~bit;
+		else
+			bs->flags |= bit;
+
+		bs->flags ^= BFL_ATTACKED;
+	}
+#endif
 }
 
 /*
@@ -3680,6 +5027,9 @@ BotMapScripts
 ==================
 */
 void BotMapScripts(bot_state_t *bs) {
+	// Tequila comment: This function seems to fix some q3tourney cases
+	// and we don't care about in any STANDALONE game
+#ifndef STANDALONE
 	char info[1024];
 	char mapname[128];
 	int i, shootbutton;
@@ -3689,29 +5039,25 @@ void BotMapScripts(bot_state_t *bs) {
 
 	trap_GetServerinfo(info, sizeof(info));
 
-	Q_strncpyz(mapname, Info_ValueForKey( info, "mapname" ), sizeof(mapname));
+	strncpy(mapname, Info_ValueForKey( info, "mapname" ), sizeof(mapname)-1);
+	mapname[sizeof(mapname)-1] = '\0';
 
-	if (!Q_stricmp(mapname, "q3tourney6") || !Q_stricmp(mapname, "q3tourney6_ctf") || !Q_stricmp(mapname, "mpq3tourney6")) {
-		vec3_t mins = {694, 200, 480}, maxs = {968, 472, 680};
+	if (!Q_stricmp(mapname, "q3tourney6")) {
+		vec3_t mins = {700, 204, 672}, maxs = {964, 468, 680};
 		vec3_t buttonorg = {304, 352, 920};
 		//NOTE: NEVER use the func_bobbing in q3tourney6
 		bs->tfl &= ~TFL_FUNCBOB;
-		//crush area is higher in mpq3tourney6
-		if (!Q_stricmp(mapname, "mpq3tourney6")) {
-			mins[2] += 64;
-			maxs[2] += 64;
-		}
-		//if the bot is in the bounding box of the crush area
+		//if the bot is below the bounding box
 		if (bs->origin[0] > mins[0] && bs->origin[0] < maxs[0]) {
 			if (bs->origin[1] > mins[1] && bs->origin[1] < maxs[1]) {
-				if (bs->origin[2] > mins[2] && bs->origin[2] < maxs[2]) {
+				if (bs->origin[2] < mins[2]) {
 					return;
 				}
 			}
 		}
 		shootbutton = qfalse;
-		//if an enemy is in the bounding box then shoot the button
-		for (i = 0; i < level.maxclients; i++) {
+		//if an enemy is below this bounding box then shoot the button
+		for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 
 			if (i == bs->client) continue;
 			//
@@ -3723,13 +5069,13 @@ void BotMapScripts(bot_state_t *bs) {
 			//
 			if (entinfo.origin[0] > mins[0] && entinfo.origin[0] < maxs[0]) {
 				if (entinfo.origin[1] > mins[1] && entinfo.origin[1] < maxs[1]) {
-					if (entinfo.origin[2] > mins[2] && entinfo.origin[2] < maxs[2]) {
+					if (entinfo.origin[2] < mins[2]) {
 						//if there's a team mate below the crusher
 						if (BotSameTeam(bs, i)) {
 							shootbutton = qfalse;
 							break;
 						}
-						else if (gametype < GT_CTF || bs->enemy == i) {
+						else {
 							shootbutton = qtrue;
 						}
 					}
@@ -3751,6 +5097,11 @@ void BotMapScripts(bot_state_t *bs) {
 			}
 		}
 	}
+	else if (!Q_stricmp(mapname, "mpq3tourney6")) {
+		//NOTE: NEVER use the func_bobbing in mpq3tourney6
+		bs->tfl &= ~TFL_FUNCBOB;
+	}
+#endif
 }
 
 /*
@@ -3835,6 +5186,7 @@ int BotFuncButtonActivateGoal(bot_state_t *bs, int bspent, bot_activategoal_t *a
 	modelindex = atoi(model+1);
 	if (!modelindex)
 		return qfalse;
+	VectorClear(angles);
 	entitynum = BotModelMinsMaxs(modelindex, ET_MOVER, 0, mins, maxs);
 	//get the lip of the button
 	trap_AAS_FloatForBSPEpairKey(bspent, "lip", &lip);
@@ -3966,13 +5318,55 @@ int BotFuncButtonActivateGoal(bot_state_t *bs, int bspent, bot_activategoal_t *a
 
 /*
 ==================
+BotFuncBreakableGoal
+==================
+*/
+#ifdef SMOKINGUNS
+int BotFuncBreakableGoal(bot_state_t *bs, int entitynum, bot_activategoal_t *activategoal) {
+	int weapon;
+	vec3_t origin;
+	gentity_t *ent = &g_entities[entitynum];
+
+	//shoot at the breakable
+	VectorAdd(ent->r.absmin, ent->r.absmax, origin);
+	VectorScale(origin, 0.5, origin);
+	VectorCopy(origin, activategoal->target);
+	activategoal->shoot = qtrue;
+	//
+	activategoal->goal.entitynum = entitynum; //NOTE: this is the entity number of the breakable
+	activategoal->goal.number = 0;
+	activategoal->goal.flags = 0;
+	VectorCopy(bs->origin, activategoal->goal.origin);
+	activategoal->goal.areanum = bs->areanum;
+	VectorSet(activategoal->goal.mins, -8, -8, -8);
+	VectorSet(activategoal->goal.maxs, 8, 8, 8);
+
+	// if the breakable can only be destroyed with a certain weapon
+	if(g_entities[entitynum].s.weapon){
+		weapon = g_entities[entitynum].s.weapon;
+		activategoal->weapon = weapon;
+
+		if(!(bs->cur_ps.stats[STAT_WEAPONS] & (1 << weapon)) ||
+			(!bs->cur_ps.ammo[weapon] &&
+			(!bg_weaponlist[weapon].clip || !bs->cur_ps.ammo[bg_weaponlist[weapon].clip]))){
+			return qfalse;
+		}
+	} else {
+		activategoal->weapon = WP_KNIFE;
+	}
+	return qtrue;
+}
+#endif
+
+/*
+==================
 BotFuncDoorGoal
 ==================
 */
 int BotFuncDoorActivateGoal(bot_state_t *bs, int bspent, bot_activategoal_t *activategoal) {
 	int modelindex, entitynum;
 	char model[MAX_INFO_STRING];
-	vec3_t mins, maxs, origin;
+	vec3_t mins, maxs, origin, angles;
 
 	//shoot at the shootable door
 	trap_AAS_ValueForBSPEpairKey(bspent, "model", model, sizeof(model));
@@ -3981,6 +5375,7 @@ int BotFuncDoorActivateGoal(bot_state_t *bs, int bspent, bot_activategoal_t *act
 	modelindex = atoi(model+1);
 	if (!modelindex)
 		return qfalse;
+	VectorClear(angles);
 	entitynum = BotModelMinsMaxs(modelindex, ET_MOVER, 0, mins, maxs);
 	//door origin
 	VectorAdd(mins, maxs, origin);
@@ -3995,6 +5390,7 @@ int BotFuncDoorActivateGoal(bot_state_t *bs, int bspent, bot_activategoal_t *act
 	activategoal->goal.areanum = bs->areanum;
 	VectorSet(activategoal->goal.mins, -8, -8, -8);
 	VectorSet(activategoal->goal.maxs, 8, 8, 8);
+	activategoal->weapon = WP_KNIFE;
 	return qtrue;
 }
 
@@ -4006,7 +5402,7 @@ BotTriggerMultipleGoal
 int BotTriggerMultipleActivateGoal(bot_state_t *bs, int bspent, bot_activategoal_t *activategoal) {
 	int i, areas[10], numareas, modelindex, entitynum;
 	char model[128];
-	vec3_t start, end, mins, maxs;
+	vec3_t start, end, mins, maxs, angles;
 	vec3_t origin, goalorigin;
 
 	activategoal->shoot = qfalse;
@@ -4018,6 +5414,7 @@ int BotTriggerMultipleActivateGoal(bot_state_t *bs, int bspent, bot_activategoal
 	modelindex = atoi(model+1);
 	if (!modelindex)
 		return qfalse;
+	VectorClear(angles);
 	entitynum = BotModelMinsMaxs(modelindex, 0, CONTENTS_TRIGGER, mins, maxs);
 	//trigger origin
 	VectorAdd(mins, maxs, origin);
@@ -4147,6 +5544,100 @@ int BotIsGoingToActivateEntity(bot_state_t *bs, int entitynum) {
 	return qfalse;
 }
 
+#ifdef SMOKINGUNS
+static void GetAvoidDir(int num, vec3_t origin, vec3_t maxs, vec3_t mins, vec3_t result) {
+	vec3_t nvec1, nvec2; // nearest vector from the brush to the player
+	int i, mark;
+	vec3_t dir[4];
+	vec3_t pdir;
+	vec3_t maxs2, mins2;
+	qboolean sec = qfalse;
+
+	// look for other breakables in near environment
+	for(i=0;i<MAX_GENTITIES;i++){
+		gentity_t *ent = &g_entities[i];
+
+		if(i != num &&
+			!Q_stricmp(ent->classname, "func_breakable") &&
+			Distance(origin, ent->r.currentOrigin) < 300){
+			VectorAdd(ent->r.mins, ent->r.currentOrigin, maxs2);
+			VectorAdd(ent->r.maxs, ent->r.currentOrigin, mins2);
+			sec = qtrue;
+			//Com_Printf("second\n");
+			break;
+		}
+	}
+
+	// get nearest point
+	for(i = 0; i<2; i++){
+		if(fabs(origin[i]-maxs[i]) < fabs(origin[i]-mins[i]))
+			nvec1[i] = maxs[i];
+		else
+			nvec1[i] = mins[i];
+	}
+	nvec1[2] = (maxs[2]+mins[2])*0.5;
+
+	if(sec){
+		for(i = 0; i<2; i++){
+			if(fabs(origin[i]-maxs2[i]) < fabs(origin[i]-mins2[i]))
+				nvec2[i] = maxs2[i];
+			else
+				nvec2[i] = mins2[i];
+		}
+		nvec2[2] = (maxs2[2]+mins2[2])*0.5;
+	}
+
+	// see if we can see a clear direction to go to
+	for(i=0; i<2; i++){
+		if( (maxs[i]>origin[i] && mins[i]<origin[i]) ||
+			(mins[i]>origin[i] && maxs[i]<origin[i])){
+
+			VectorClear(result);
+			result[!i] = 1;
+
+			if(nvec1[!i] > origin[i])
+				result[!i] = -1;
+
+			return;
+		}
+		if(sec && (
+			(maxs2[i]>origin[i] && mins2[i]<origin[i]) ||
+			(mins2[i]>origin[i] && maxs2[i]<origin[i]) )
+					){
+
+			VectorClear(result);
+			result[!i] = 1;
+
+			if(nvec2[!i] > origin[i])
+				result[!i] = -1;
+
+			//Com_Printf("easy choice\n");
+			return;
+		}
+	}
+
+	// if that didn't show which direction is more likely to be safe
+	VectorSet(dir[0], 1, 0, 0);
+	VectorSet(dir[1], 0, 1, 0);
+	VectorSet(dir[2], -1, 0, 0);
+	VectorSet(dir[3], 0, -1, 0);
+	if(sec){
+		VectorAdd(nvec1, nvec2, nvec1);
+		VectorScale(nvec1, 0.5, nvec1);
+	}
+	VectorSubtract(origin, nvec1, pdir);
+	VectorNormalize(pdir);
+
+	for(i=0,mark=0 ; i<4; i++){
+		if(Distance(pdir, dir[i]) <
+			Distance(pdir, dir[mark]))
+			mark = i;
+	}
+
+	VectorCopy(dir[mark], result);
+}
+#endif
+
 /*
 ==================
 BotGetActivateGoal
@@ -4165,7 +5656,7 @@ int BotGetActivateGoal(bot_state_t *bs, int entitynum, bot_activategoal_t *activ
 	char targetname[10][128];
 	aas_entityinfo_t entinfo;
 	aas_areainfo_t areainfo;
-	vec3_t origin, absmins, absmaxs;
+	vec3_t origin, angles, absmins, absmaxs;
 
 	memset(activategoal, 0, sizeof(bot_activategoal_t));
 	BotEntityInfo(entitynum, &entinfo);
@@ -4184,7 +5675,11 @@ int BotGetActivateGoal(bot_state_t *bs, int entitynum, bot_activategoal_t *activ
 		return 0;
 	}
 	//if it is a door
+#ifndef SMOKINGUNS
 	if (!strcmp(classname, "func_door")) {
+#else
+	if (!Q_stricmp(classname, "func_door") || !Q_stricmp(classname, "func_door_rotating")) {
+#endif
 		if (trap_AAS_FloatForBSPEpairKey(ent, "health", &health)) {
 			//if the door has health then the door must be shot to open
 			if (health) {
@@ -4209,6 +5704,7 @@ int BotGetActivateGoal(bot_state_t *bs, int entitynum, bot_activategoal_t *activ
 		if (*model) {
 			modelindex = atoi(model+1);
 			if (modelindex) {
+				VectorClear(angles);
 				BotModelMinsMaxs(modelindex, ET_MOVER, 0, absmins, absmaxs);
 				//
 				numareas = trap_AAS_BBoxAreas(absmins, absmaxs, areas, MAX_ACTIVATEAREAS*2);
@@ -4239,6 +5735,20 @@ int BotGetActivateGoal(bot_state_t *bs, int entitynum, bot_activategoal_t *activ
 			}
 		}
 	}
+
+#ifdef SMOKINGUNS
+	// if its a breakable->shoot it
+	if(!Q_stricmp(classname, "func_breakable")){
+		if(!(bs->flags & BFL_AVOID) && BotFuncBreakableGoal(bs, entitynum, activategoal)){
+			GetAvoidDir(bs->client, bs->origin, g_entities[entitynum].r.absmax,
+				g_entities[entitynum].r.absmin, bs->avoid_point);
+			bs->flags |= BFL_ACTIVATE;
+			return ent;
+		}
+
+		return 0;
+	}
+#endif
 	// if the bot is blocked by or standing on top of a button
 	if (!strcmp(classname, "func_button")) {
 		return 0;
@@ -4368,6 +5878,93 @@ int BotGoForActivateGoal(bot_state_t *bs, bot_activategoal_t *activategoal) {
 	}
 }
 
+#ifdef SMOKINGUNS
+/*
+ * Some BR AAS files do not mark the vault brush as a mover on the predicted
+ * route.  In that case the generic obstacle predictor never calls
+ * BotGetActivateGoal and a robber waits forever just outside the vault.
+ */
+static qboolean BotBRActivateNearbyVault(bot_state_t *bs) {
+	bot_activategoal_t activategoal;
+	int i, j;
+
+	if(g_gametype.integer != GT_BR ||
+		!bs->cur_ps.persistant[PERS_ROBBER] ||
+		bs->cur_ps.powerups[PW_GOLD] ||
+		!(bs->flags & BFL_MONEY) || bs->activatestack)
+		return qfalse;
+
+	for(i = 0; i < MAX_GENTITIES; i++){
+		gentity_t *door = &g_entities[i];
+		qboolean protectsMoney = qfalse;
+		vec3_t doorCenter;
+		bsp_trace_t trace;
+		float botDistance;
+		vec3_t closestPoint;
+
+		if(!door->inuse || !door->classname ||
+			Q_stricmp(door->classname, "func_breakable") ||
+			door->health <= 0 || door->s.weapon != WP_DYNAMITE)
+			continue;
+		VectorAdd(door->r.absmin, door->r.absmax, doorCenter);
+		VectorScale(doorCenter, 0.5f, doorCenter);
+		/* Distance to the brush surface, not its potentially distant centre. */
+		for(j = 0; j < 3; j++)
+			closestPoint[j] = Com_Clamp(door->r.absmin[j], door->r.absmax[j],
+				bs->origin[j]);
+		botDistance = Distance(bs->origin, closestPoint);
+		/* Select/throw dynamite only from actual breaching distance. */
+		if(botDistance > 128.0f ||
+			!(bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_DYNAMITE)) ||
+			(bs->cur_ps.ammo[WP_DYNAMITE] <= 0 &&
+			 (!bg_weaponlist[WP_DYNAMITE].clip ||
+			  bs->cur_ps.ammo[bg_weaponlist[WP_DYNAMITE].clip] <= 0)))
+			continue;
+
+		for(j = 0; j < MAX_GENTITIES; j++){
+			gentity_t *money = &g_entities[j];
+			if(!money->inuse || !money->classname ||
+				Q_stricmp(money->classname, "item_money"))
+				continue;
+			if(Distance(doorCenter, money->r.currentOrigin) < 350.0f){
+				protectsMoney = qtrue;
+				break;
+			}
+		}
+		if(!protectsMoney)
+			continue;
+
+		/* The activation goal uses the current position as its firing position. */
+		BotAI_Trace(&trace, bs->eye, NULL, NULL, doorCenter,
+			bs->entitynum, MASK_SHOT);
+		if(trace.fraction < 0.95f && trace.ent != i)
+			continue;
+
+		/* Only the closest living robber works on this vault door. */
+		for(j = 0; j < level.maxclients; j++){
+			gentity_t *other = &g_entities[j];
+			if(j == bs->client || !other->client ||
+				other->client->pers.connected != CON_CONNECTED ||
+				other->client->ps.stats[STAT_HEALTH] <= 0 ||
+				!other->client->ps.persistant[PERS_ROBBER] ||
+				other->client->ps.powerups[PW_GOLD])
+				continue;
+			if(Distance(other->client->ps.origin, doorCenter) + 16.0f < botDistance)
+				break;
+		}
+		if(j < level.maxclients)
+			continue;
+
+		if(BotGetActivateGoal(bs, i, &activategoal) &&
+			!BotIsGoingToActivateEntity(bs, activategoal.goal.entitynum)){
+			return BotGoForActivateGoal(bs, &activategoal);
+		}
+	}
+
+	return qfalse;
+}
+#endif
+
 /*
 ==================
 BotPrintActivateGoalInfo
@@ -4429,106 +6026,140 @@ Before the bot ends in this part of the AI it should predict which doors to
 open, which buttons to activate etc.
 ==================
 */
+#ifdef SMOKINGUNS
+extern vec3_t	playerMins;
+extern vec3_t	playerMaxs;
+#endif
 void BotAIBlocked(bot_state_t *bs, bot_moveresult_t *moveresult, int activate) {
 #ifdef OBSTACLEDEBUG
 	char netname[MAX_NETNAME];
 #endif
 	int movetype, bspent;
-	vec3_t hordir, sideward, angles, up = {0, 0, 1};
+	// TheDoctor: Support for evasive maneuvers
+	vec3_t hordir, sideward, direction, left, right, angles, forward, backward, up = {0, 0, 1};
 	//vec3_t start, end, mins, maxs;
 	aas_entityinfo_t entinfo;
 	bot_activategoal_t activategoal;
+	char classname[128];
+	char model[MAX_INFO_STRING], tmpmodel[128];
+	vec3_t absmins, absmaxs;
+	int i,j;
+	gentity_t *ent;
 
-	// if the bot is not blocked by anything
-	if (!moveresult->blocked) {
-		bs->notblocked_time = FloatTime();
+	//BotAI_Print(PRT_MESSAGE, "time: %f\n", (FloatTime()-bs->last_blocked_time));
+	// if the bot is not blocked by anything or uses a gatling
+	if ((bs->weaponnum == WP_GATLING && g_entities[bs->client].client->ps.stats[STAT_GATLING_MODE]) || !moveresult->blocked && (bs->origin[0]!=bs->myorigin[0] && bs->origin[1]!=bs->myorigin[1])) {
+		if(FloatTime()-bs->last_blocked_time>1) {
+			bs->non_blocked_time = FloatTime();
+			VectorCopy(bs->origin,bs->myorigin);
 		return;
 	}
+	} else {
+		bs->last_blocked_time = FloatTime();
+	}
+
+	// climbing ladders (and possibly walls)
+//	if bot is climbing
+//     if there's a reachable ledge
+//		  //jump (go up) and move forward
+//     otherwise
+//        // random and crouch
+
+	// if we are blocked, but didn't get an entity, look for entities nearby
+	// this happens if he trace hits a wall before an entity, even though, the blocking reason is the entity
+	if (moveresult->blockentity==0) {
+		for (i=0; i<level.num_entities && moveresult->blockentity==0; i++) {
+			ent = &g_entities[i];
+			if (!ent) {break;}
+			if ((ent->r.contents & CONTENTS_MOVER) && !!Q_stricmp(ent->classname,"func_door_rotate")) {
+				VectorSubtract(ent->r.mins, g_entities[bs->entitynum].r.maxs, absmins);
+				VectorSubtract(ent->r.maxs, g_entities[bs->entitynum].r.mins, absmaxs);
+				VectorAdd(absmins, ent->r.currentOrigin, absmins);
+				VectorAdd(absmaxs, ent->r.currentOrigin, absmaxs);
+
+				for (j=0; j<3; j++)	{
+					if (bs->origin[j] < absmins[j] || bs->origin[j] > absmaxs[j]) {
+						break;
+					}
+					if (j==3) {
+						BotAI_Print(PRT_MESSAGE, "checking for doors nearby - found one\n");
+						moveresult->blockentity = i;
+						moveresult->blocked = qtrue;
+					}
+				}
+			}
+		}
+	}
+
 	// if stuck in a solid area
-	if ( moveresult->type == RESULTTYPE_INSOLIDAREA ) {
-		// move in a random direction in the hope to get out
-		BotRandomMove(bs, moveresult);
-		//
-		return;
-	}
+//	if ( moveresult->type == RESULTTYPE_INSOLIDAREA ) {
+//		// move in a random direction in the hope to get out
+//		BotRandomMove(bs, moveresult);
+//		//
+//		return;
+//	}
+
 	// get info for the entity that is blocking the bot
 	BotEntityInfo(moveresult->blockentity, &entinfo);
-#ifdef OBSTACLEDEBUG
-	ClientName(bs->client, netname, sizeof(netname));
-	BotAI_Print(PRT_MESSAGE, "%s: I'm blocked by model %d\n", netname, entinfo.modelindex);
-#endif // OBSTACLEDEBUG
-	// if blocked by a bsp model and the bot wants to activate it
-	if (activate && entinfo.modelindex > 0 && entinfo.modelindex <= max_bspmodelindex) {
-		// find the bsp entity which should be activated in order to get the blocking entity out of the way
-		bspent = BotGetActivateGoal(bs, entinfo.number, &activategoal);
-		if (bspent) {
-			//
-			if (bs->activatestack && !bs->activatestack->inuse)
-				bs->activatestack = NULL;
-			// if not already trying to activate this entity
-			if (!BotIsGoingToActivateEntity(bs, activategoal.goal.entitynum)) {
-				//
-				BotGoForActivateGoal(bs, &activategoal);
-			}
-			// if ontop of an obstacle or
-			// if the bot is not in a reachability area it'll still
-			// need some dynamic obstacle avoidance, otherwise return
-			if (!(moveresult->flags & MOVERESULT_ONTOPOFOBSTACLE) &&
-				trap_AAS_AreaReachability(bs->areanum))
-				return;
-		}
-		else {
-			// enable any routing areas that were disabled
-			BotEnableActivateGoalAreas(&activategoal, qtrue);
-		}
+
+//	BotAI_Print(PRT_MESSAGE, g_entities[moveresult->blockentity].classname);
+	if (!Q_stricmp(g_entities[moveresult->blockentity].classname, "func_breakable")) {
+#ifdef DEBUG
+		BotAI_Print(PRT_MESSAGE, "BREAKABLE\n");
+#endif
+		bs->weaponnum = WP_KNIFE;
+
+		// generally, look into the direction of the breakable
+		VectorCopy(moveresult->movedir,direction);
+		direction[2]=0;
+		VectorNormalize(direction);
+		vectoangles(direction, bs->viewangles);
+		trap_EA_View(bs->client, bs->viewangles);
+		trap_EA_Attack(bs->client);
+
+	} else if (bs->origin[0]!=bs->myorigin[0] && bs->origin[1]!=bs->myorigin[1]) {// DEBUG DOCTOR
+		// generally, look into the direction of the breakable
+		VectorCopy(moveresult->movedir,direction);
+		direction[2]=0;
+		VectorNormalize(direction);
+		vectoangles(direction, bs->ideal_viewangles);
+		//trap_EA_View(bs->client, bs->ideal_viewangles);
+		BotRandomMove(bs, moveresult);
 	}
-	// just some basic dynamic obstacle avoidance code
-	hordir[0] = moveresult->movedir[0];
-	hordir[1] = moveresult->movedir[1];
-	hordir[2] = 0;
-	// if no direction just take a random direction
-	if (VectorNormalize(hordir) < 0.1) {
-		VectorSet(angles, 0, 360 * random(), 0);
-		AngleVectors(angles, hordir, NULL, NULL);
-	}
-	//
-	//if (moveresult->flags & MOVERESULT_ONTOPOFOBSTACLE) movetype = MOVE_JUMP;
-	//else
-	movetype = MOVE_WALK;
-	// if there's an obstacle at the bot's feet and head then
-	// the bot might be able to crouch through
-	//VectorCopy(bs->origin, start);
-	//start[2] += 18;
-	//VectorMA(start, 5, hordir, end);
-	//VectorSet(mins, -16, -16, -24);
-	//VectorSet(maxs, 16, 16, 4);
-	//
-	//bsptrace = AAS_Trace(start, mins, maxs, end, bs->entitynum, MASK_PLAYERSOLID);
-	//if (bsptrace.fraction >= 1) movetype = MOVE_CROUCH;
-	// get the sideward vector
-	CrossProduct(hordir, up, sideward);
-	//
-	if (bs->flags & BFL_AVOIDRIGHT) VectorNegate(sideward, sideward);
-	// try to crouch straight forward?
-	if (movetype != MOVE_CROUCH || !trap_BotMoveInDirection(bs->ms, hordir, 400, movetype)) {
-		// perform the movement
-		if (!trap_BotMoveInDirection(bs->ms, sideward, 400, movetype)) {
-			// flip the avoid direction flag
-			bs->flags ^= BFL_AVOIDRIGHT;
-			// flip the direction
-			// VectorNegate(sideward, sideward);
-			VectorMA(sideward, -1, hordir, sideward);
-			// move in the other direction
-			trap_BotMoveInDirection(bs->ms, sideward, 400, movetype);
-		}
-	}
-	//
-	if (bs->notblocked_time < FloatTime() - 0.4) {
+
+//	if (activate && entinfo.modelindex > 0 && entinfo.modelindex <= max_bspmodelindex && (FloatTime() - bs->last_blocked_time > 2) ) {
+//		// find the bsp entity which should be activated in order to get the blocking entity out of the way
+//		bspent = BotGetActivateGoal(bs, entinfo.number, &activategoal);
+//		if (bspent) {
+//			if (bs->activatestack && !bs->activatestack->inuse)
+//				bs->activatestack = NULL;
+//			// if not already trying to activate this entity
+//			if (!BotIsGoingToActivateEntity(bs, activategoal.goal.entitynum)) {
+//				BotAI_Print(PRT_MESSAGE, " and will\n");
+//				BotGoForActivateGoal(bs, &activategoal);
+//			} else {
+//				BotAI_Print(PRT_MESSAGE, " and already going to\n");
+//			}
+//			// if ontop of an obstacle or
+//			// if the bot is not in a reachability area it'll still
+//			// need some dynamic obstacle avoidance, otherwise return
+//			if (!(moveresult->flags & MOVERESULT_ONTOPOFOBSTACLE) &&
+//				trap_AAS_AreaReachability(bs->areanum))
+//				return;
+//		} else {
+//			// enable any routing areas that were disabled
+//			BotEnableActivateGoalAreas(&activategoal, qtrue);
+//			BotAI_Print(PRT_MESSAGE, " but can't\n");
+//		}
+//	}
+
+	if (bs->non_blocked_time < FloatTime() - 4) {
 		// just reset goals and hope the bot will go into another direction?
 		// is this still needed??
 		if (bs->ainode == AINode_Seek_NBG) bs->nbg_time = 0;
 		else if (bs->ainode == AINode_Seek_LTG) bs->ltg_time = 0;
 	}
+	VectorCopy(bs->origin,bs->myorigin);
 }
 
 /*
@@ -4550,14 +6181,16 @@ int BotAIPredictObstacles(bot_state_t *bs, bot_goal_t *goal) {
 		return qfalse;
 
 	// always predict when the goal change or at regular intervals
+#ifndef SMOKINGUNS
 	if (bs->predictobstacles_goalareanum == goal->areanum &&
 		bs->predictobstacles_time > FloatTime() - 6) {
 		return qfalse;
 	}
+#endif
 	bs->predictobstacles_goalareanum = goal->areanum;
 	bs->predictobstacles_time = FloatTime();
 
-	// predict at most 100 areas or 1 second ahead
+	// predict at most 100 areas or 10 seconds ahead
 	trap_AAS_PredictRoute(&route, bs->areanum, bs->origin,
 							goal->areanum, bs->tfl, 100, 1000,
 							RSE_USETRAVELTYPE|RSE_ENTERCONTENTS,
@@ -4712,14 +6345,33 @@ BotCheckEvents
 ==================
 */
 void BotCheckForGrenades(bot_state_t *bs, entityState_t *state) {
+#ifndef SMOKINGUNS
 	// if this is not a grenade
 	if (state->eType != ET_MISSILE || state->weapon != WP_GRENADE_LAUNCHER)
 		return;
 	// try to avoid the grenade
 	trap_BotAddAvoidSpot(bs->ms, state->pos.trBase, 160, AVOID_ALWAYS);
+#else
+	if((bs->flags & BFL_AVOID) || (bs->flags & BFL_ESCAPE))
+		return;
+
+	// if this is not a grenade
+	if (state->eType == ET_MISSILE && state->weapon == WP_DYNAMITE && state->apos.trDelta[0]){
+		trap_BotAddAvoidSpot(bs->ms, state->pos.trBase, 600, AVOID_ALWAYS);
+	} else if ((!Q_stricmp(g_entities[state->number].classname, "whiskey_pool")) && state->apos.trDelta[0] == 1) {
+		trap_BotAddAvoidSpot(bs->ms, state->pos.trBase, 100, AVOID_ALWAYS);
+	} else return;
+
+	// add to list
+	/*if (bs->numexplosives >= MAX_EXPLOSIVES)
+		return;
+
+	bs->explosives[bs->numexplosives] = state->number;
+	bs->numexplosives++;*/
+#endif
 }
 
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 /*
 ==================
 BotCheckForProxMines
@@ -4772,8 +6424,13 @@ BotCheckEvents
 void BotCheckEvents(bot_state_t *bs, entityState_t *state) {
 	int event;
 	char buf[128];
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	aas_entityinfo_t entinfo;
+#else
+	float hearRange, hearDistance;
+	qboolean soundEvent;
+	vec3_t soundOrigin, soundDir;
+	bsp_trace_t soundTrace;
 #endif
 
 	//NOTE: this sucks, we're accessing the gentity_t directly
@@ -4789,6 +6446,63 @@ void BotCheckEvents(bot_state_t *bs, entityState_t *state) {
 	else {
 		event = state->event & ~EV_EVENT_BITS;
 	}
+
+#ifdef SMOKINGUNS
+	/*
+	 * Convert player events into short-lived spatial sound memories.  Sound
+	 * may pass through one wall at a strongly reduced range, but the bot only
+	 * receives the event origin, never a live position update through walls.
+	 */
+	if (bot_hearing.integer && state->number >= 0 && state->number < MAX_CLIENTS &&
+		state->number != bs->client && !BotSameTeam(bs, state->number) &&
+		level.clients[state->number].pers.connected == CON_CONNECTED) {
+		soundEvent = qtrue;
+		hearRange = 700.0f;
+		switch (event) {
+			case EV_FIRE_WEAPON:
+			case EV_FIRE_WEAPON_DELAY:
+			case EV_FIRE_WEAPON2:
+			case EV_ALT_FIRE_WEAPON:
+				hearRange = 1800.0f;
+				break;
+			case EV_FALL_MEDIUM:
+			case EV_FALL_FAR:
+			case EV_BUILD_TURRET:
+				hearRange = 1200.0f;
+				break;
+			case EV_FOOTSTEP:
+			case EV_FOOTSTEP_METAL:
+			case EV_FOOTSTEP_CLOTH:
+			case EV_FOOTSTEP_GRASS:
+			case EV_FOOTSTEP_SNOW:
+			case EV_FOOTSTEP_SAND:
+			case EV_FOOTSPLASH:
+			case EV_FOOTWADE:
+			case EV_SWIM:
+			case EV_JUMP:
+				break;
+			default:
+				soundEvent = qfalse;
+				break;
+		}
+		if (soundEvent) {
+			VectorCopy(g_entities[state->number].r.currentOrigin, soundOrigin);
+			soundOrigin[2] += 16;
+			VectorSubtract(soundOrigin, bs->eye, soundDir);
+			hearDistance = VectorLength(soundDir);
+			BotAI_Trace(&soundTrace, bs->eye, NULL, NULL, soundOrigin,
+				bs->client, CONTENTS_SOLID | CONTENTS_PLAYERCLIP);
+			if (soundTrace.fraction < 1.0f && soundTrace.ent != state->number)
+				hearRange *= 0.40f;
+			if (hearDistance <= hearRange) {
+				bs->heard_target = state->number;
+				VectorCopy(soundOrigin, bs->heard_position);
+				bs->heard_until = FloatTime() +
+					(event == EV_FIRE_WEAPON ? 1.8f : 0.9f);
+			}
+		}
+	}
+#endif
 	//
 	switch(event) {
 		//client obituary event
@@ -4823,7 +6537,7 @@ void BotCheckEvents(bot_state_t *bs, entityState_t *state) {
 				bs->enemysuicide = qtrue;
 			}
 			//
-#ifdef MISSIONPACK			
+#ifndef SMOKINGUNS
 			if (gametype == GT_1FCTF) {
 				//
 				BotEntityInfo(target, &entinfo);
@@ -4856,9 +6570,10 @@ void BotCheckEvents(bot_state_t *bs, entityState_t *state) {
 				bs->flagstatuschanged = qtrue;
 			}
 			else*/
+#ifndef SMOKINGUNS
 #ifdef MISSIONPACK
 			if (!strcmp(buf, "sound/items/kamikazerespawn.wav" )) {
-				//the kamikaze respawned so don't avoid it
+				//the kamikaze respawned so dont avoid it
 				BotDontAvoid(bs, "Kamikaze");
 			}
 			else
@@ -4867,10 +6582,12 @@ void BotCheckEvents(bot_state_t *bs, entityState_t *state) {
 				//powerup respawned... go get it
 				BotGoForPowerups(bs);
 			}
+#endif
 			break;
 		}
 		case EV_GLOBAL_TEAM_SOUND:
 		{
+#ifndef SMOKINGUNS
 			if (gametype == GT_CTF) {
 				switch(state->eventParm) {
 					case GTS_RED_CAPTURE:
@@ -4937,6 +6654,7 @@ void BotCheckEvents(bot_state_t *bs, entityState_t *state) {
 				}
 			}
 #endif
+#endif
 			break;
 		}
 		case EV_PLAYER_TELEPORT_IN:
@@ -4955,6 +6673,7 @@ void BotCheckEvents(bot_state_t *bs, entityState_t *state) {
 				}
 				//check out the sound
 				trap_GetConfigstring(CS_SOUNDS + state->eventParm, buf, sizeof(buf));
+#ifndef SMOKINGUNS
 				//if falling into a death pit
 				if (!strcmp(buf, "*falling1.wav")) {
 					//if the bot has a personal teleporter
@@ -4963,6 +6682,7 @@ void BotCheckEvents(bot_state_t *bs, entityState_t *state) {
 						trap_EA_Use(bs->client);
 					}
 				}
+#endif
 			}
 			break;
 		}
@@ -4986,7 +6706,9 @@ void BotCheckEvents(bot_state_t *bs, entityState_t *state) {
 		case EV_WATER_UNDER:
 		case EV_WATER_CLEAR:
 		case EV_ITEM_PICKUP:
+#ifndef SMOKINGUNS
 		case EV_GLOBAL_ITEM_PICKUP:
+#endif
 		case EV_NOAMMO:
 		case EV_CHANGE_WEAPON:
 		case EV_FIRE_WEAPON:
@@ -5007,7 +6729,6 @@ void BotCheckEvents(bot_state_t *bs, entityState_t *state) {
 		case EV_USE_ITEM12:
 		case EV_USE_ITEM13:
 		case EV_USE_ITEM14:
-		case EV_USE_ITEM15:
 			break;
 	}
 }
@@ -5025,9 +6746,14 @@ void BotCheckSnapshot(bot_state_t *bs) {
 	trap_BotAddAvoidSpot(bs->ms, vec3_origin, 0, AVOID_CLEAR);
 	//reset kamikaze body
 	bs->kamikazebody = 0;
+#ifndef SMOKINGUNS
 	//reset number of proxmines
 	bs->numproxmines = 0;
 	//
+#else
+	bs->flags &= ~BFL_ATTACK;
+	bs->flags &= ~BFL_ATTACK2;
+#endif
 	ent = 0;
 	while( ( ent = BotAI_GetSnapshotEntity( bs->client, ent, &state ) ) != -1 ) {
 		//check the entity state for events
@@ -5035,7 +6761,7 @@ void BotCheckSnapshot(bot_state_t *bs) {
 		//check for grenades the bot should avoid
 		BotCheckForGrenades(bs, &state);
 		//
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 		//check for proximity mines which the bot should deactivate
 		BotCheckForProxMines(bs, &state);
 		//check for dead bodies with the kamikaze effect which should be gibbed
@@ -5057,11 +6783,17 @@ BotCheckAir
 ==================
 */
 void BotCheckAir(bot_state_t *bs) {
+#ifndef SMOKINGUNS
 	if (bs->inventory[INVENTORY_ENVIRONMENTSUIT] <= 0) {
 		if (trap_AAS_PointContents(bs->eye) & (CONTENTS_WATER|CONTENTS_SLIME|CONTENTS_LAVA)) {
 			return;
 		}
 	}
+#else
+	if (trap_AAS_PointContents(bs->eye) & (CONTENTS_WATER|CONTENTS_SLIME|CONTENTS_LAVA)) {
+		return;
+	}
+#endif
 	bs->lastair_time = FloatTime();
 }
 
@@ -5136,7 +6868,7 @@ void BotSetupAlternativeRouteGoals(void) {
 
 	if (altroutegoals_setup)
 		return;
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	if (gametype == GT_CTF) {
 		if (trap_BotGetLevelItemGoal(-1, "Neutral Flag", &ctf_neutralflag) < 0)
 			BotAI_Print(PRT_WARNING, "No alt routes without Neutral Flag\n");
@@ -5215,7 +6947,7 @@ BotDeathmatchAI
 ==================
 */
 void BotDeathmatchAI(bot_state_t *bs, float thinktime) {
-	char gender[144], name[144];
+	char gender[144], name[144], buf[144];
 	char userinfo[MAX_INFO_STRING];
 	int i;
 
@@ -5229,6 +6961,15 @@ void BotDeathmatchAI(bot_state_t *bs, float thinktime) {
 		trap_GetUserinfo(bs->client, userinfo, sizeof(userinfo));
 		Info_SetValueForKey(userinfo, "sex", gender);
 		trap_SetUserinfo(bs->client, userinfo);
+		//set the team
+#ifndef SMOKINGUNS
+		if ( !bs->map_restart && g_gametype.integer != GT_TOURNAMENT ) {
+#else
+		if ( !bs->map_restart && g_gametype.integer != GT_DUEL ) {
+#endif
+			Com_sprintf(buf, sizeof(buf), "team %s", bs->settings.team);
+			trap_EA_Command(bs->client, buf);
+		}
 		//set the chat gender
 		if (gender[0] == 'm') trap_BotSetChatGender(bs->cs, CHAT_GENDERMALE);
 		else if (gender[0] == 'f')  trap_BotSetChatGender(bs->cs, CHAT_GENDERFEMALE);
@@ -5256,14 +6997,23 @@ void BotDeathmatchAI(bot_state_t *bs, float thinktime) {
 		BotCheckSnapshot(bs);
 		//check for air
 		BotCheckAir(bs);
+		// check if bot should reload
+#ifdef SMOKINGUNS
+		BotCheckReload(bs, bs->cur_ps.weapon, BFL_RELOAD);
+		BotCheckReload(bs, bs->cur_ps.weapon2, BFL_RELOAD2);
+
+		BotCheckBuy(bs);
+#endif
 	}
 	//check the console messages
 	BotCheckConsoleMessages(bs);
 	//if not in the intermission and not in observer mode
+#ifndef SMOKINGUNS
 	if (!BotIntermission(bs) && !BotIsObserver(bs)) {
 		//do team AI
 		BotTeamAI(bs);
 	}
+#endif
 	//if the bot has no ai node
 	if (!bs->ainode) {
 		AIEnter_Seek_LTG(bs, "BotDeathmatchAI: no ai node");
@@ -5278,6 +7028,20 @@ void BotDeathmatchAI(bot_state_t *bs, float thinktime) {
 	}
 	//reset the node switches from the previous frame
 	BotResetNodeSwitches();
+#ifdef SMOKINGUNS
+	/* Recover stale forced goals regardless of the AI node currently active. */
+	if((bs->flags & BFL_SEEK) && !bs->teamgoal.areanum){
+		bs->flags &= ~(BFL_SEEK|BFL_MONEY|BFL_AVOID|BFL_ESCAPE);
+		bs->ltg_time = 0;
+		bs->nbg_time = 0;
+		bs->orientation.count = 0;
+		bs->orientation.money1 = 0;
+		bs->orientation.money2 = 0;
+		trap_BotEmptyGoalStack(bs->gs);
+		AIEnter_Seek_LTG(bs, "BotDeathmatchAI: invalid forced goal");
+	}
+	BotBRActivateNearbyVault(bs);
+#endif
 	//execute AI nodes
 	for (i = 0; i < MAX_NODESWITCHES; i++) {
 		if (bs->ainode(bs)) break;
@@ -5342,33 +7106,7 @@ void BotSetEntityNumForGoal(bot_goal_t *goal, char *classname) {
 		if ( !ent->inuse ) {
 			continue;
 		}
-		if ( Q_stricmp(ent->classname, classname) != 0 ) {
-			continue;
-		}
-		VectorSubtract(goal->origin, ent->s.origin, dir);
-		if (VectorLengthSquared(dir) < Square(10)) {
-			goal->entitynum = i;
-			return;
-		}
-	}
-}
-
-/*
-==================
-BotSetEntityNumForGoalWithActivator
-==================
-*/
-void BotSetEntityNumForGoalWithActivator(bot_goal_t *goal, char *classname) {
-	gentity_t *ent;
-	int i;
-	vec3_t dir;
-
-	ent = &g_entities[0];
-	for (i = 0; i < level.num_entities; i++, ent++) {
-		if ( !ent->inuse || !ent->activator ) {
-			continue;
-		}
-		if ( Q_stricmp(ent->activator->classname, classname) != 0 ) {
+		if ( !Q_stricmp(ent->classname, classname) ) {
 			continue;
 		}
 		VectorSubtract(goal->origin, ent->s.origin, dir);
@@ -5421,6 +7159,7 @@ void BotSetupDeathmatchAI(void) {
 	char model[128];
 
 	gametype = trap_Cvar_VariableIntegerValue("g_gametype");
+	maxclients = trap_Cvar_VariableIntegerValue("sv_maxclients");
 
 	trap_Cvar_Register(&bot_rocketjump, "bot_rocketjump", "1", 0);
 	trap_Cvar_Register(&bot_grapple, "bot_grapple", "0", 0);
@@ -5431,6 +7170,7 @@ void BotSetupDeathmatchAI(void) {
 	trap_Cvar_Register(&bot_predictobstacles, "bot_predictobstacles", "1", 0);
 	trap_Cvar_Register(&g_spSkill, "g_spSkill", "2", 0);
 	//
+#ifndef SMOKINGUNS
 	if (gametype == GT_CTF) {
 		if (trap_BotGetLevelItemGoal(-1, "Red Flag", &ctf_redflag) < 0)
 			BotAI_Print(PRT_WARNING, "CTF without Red Flag\n");
@@ -5449,22 +7189,23 @@ void BotSetupDeathmatchAI(void) {
 	else if (gametype == GT_OBELISK) {
 		if (trap_BotGetLevelItemGoal(-1, "Red Obelisk", &redobelisk) < 0)
 			BotAI_Print(PRT_WARNING, "Overload without Red Obelisk\n");
-		BotSetEntityNumForGoalWithActivator(&redobelisk, "team_redobelisk");
+		BotSetEntityNumForGoal(&redobelisk, "team_redobelisk");
 		if (trap_BotGetLevelItemGoal(-1, "Blue Obelisk", &blueobelisk) < 0)
 			BotAI_Print(PRT_WARNING, "Overload without Blue Obelisk\n");
-		BotSetEntityNumForGoalWithActivator(&blueobelisk, "team_blueobelisk");
+		BotSetEntityNumForGoal(&blueobelisk, "team_blueobelisk");
 	}
 	else if (gametype == GT_HARVESTER) {
 		if (trap_BotGetLevelItemGoal(-1, "Red Obelisk", &redobelisk) < 0)
 			BotAI_Print(PRT_WARNING, "Harvester without Red Obelisk\n");
-		BotSetEntityNumForGoalWithActivator(&redobelisk, "team_redobelisk");
+		BotSetEntityNumForGoal(&redobelisk, "team_redobelisk");
 		if (trap_BotGetLevelItemGoal(-1, "Blue Obelisk", &blueobelisk) < 0)
 			BotAI_Print(PRT_WARNING, "Harvester without Blue Obelisk\n");
-		BotSetEntityNumForGoalWithActivator(&blueobelisk, "team_blueobelisk");
+		BotSetEntityNumForGoal(&blueobelisk, "team_blueobelisk");
 		if (trap_BotGetLevelItemGoal(-1, "Neutral Obelisk", &neutralobelisk) < 0)
 			BotAI_Print(PRT_WARNING, "Harvester without Neutral Obelisk\n");
-		BotSetEntityNumForGoalWithActivator(&neutralobelisk, "team_neutralobelisk");
+		BotSetEntityNumForGoal(&neutralobelisk, "team_neutralobelisk");
 	}
+#endif
 #endif
 
 	max_bspmodelindex = 0;

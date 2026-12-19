@@ -1,24 +1,3 @@
-/*
-===========================================================================
-Copyright (C) 1999-2005 Id Software, Inc.
-
-This file is part of Quake III Arena source code.
-
-Quake III Arena source code is free software; you can redistribute it
-and/or modify it under the terms of the GNU General Public License as
-published by the Free Software Foundation; either version 2 of the License,
-or (at your option) any later version.
-
-Quake III Arena source code is distributed in the hope that it will be
-useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
-Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
-===========================================================================
-*/
 
 #define ITEM_TYPE_TEXT 0                  // simple text
 #define ITEM_TYPE_BUTTON 1                // button, basically text with a border 
@@ -87,6 +66,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define FEEDER_SERVERSTATUS					0x0d			// server status
 #define FEEDER_FINDPLAYER					0x0e			// find player
 #define FEEDER_CINEMATICS					0x0f			// cinematics
+// Smokin' Guns
+#define FEEDER_MAPCYCLES					0x10			// map cycles for voting on
 
 // display flags
 #define CG_SHOW_BLUE_TEAM_HAS_REDFLAG     0x00000001
@@ -100,31 +81,34 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define CG_SHOW_SINGLEPLAYER              0x00000100
 #define CG_SHOW_TOURNAMENT                0x00000200
 #define CG_SHOW_DURINGINCOMINGVOICE       0x00000400
-#define CG_SHOW_IF_PLAYER_HAS_FLAG				0x00000800
-#define CG_SHOW_LANPLAYONLY								0x00001000
-#define CG_SHOW_MINED											0x00002000
-#define CG_SHOW_HEALTHOK			            0x00004000
-#define CG_SHOW_TEAMINFO			            0x00008000
+#define CG_SHOW_IF_PLAYER_HAS_FLAG			0x00000800
+#define CG_SHOW_LANPLAYONLY					0x00001000
+#define CG_SHOW_MINED						0x00002000
+#define CG_SHOW_HEALTHOK			        0x00004000
+#define CG_SHOW_TEAMINFO			        0x00008000
 #define CG_SHOW_NOTEAMINFO		            0x00010000
 #define CG_SHOW_OTHERTEAMHASFLAG          0x00020000
 #define CG_SHOW_YOURTEAMHASENEMYFLAG      0x00040000
 #define CG_SHOW_ANYNONTEAMGAME            0x00080000
-#define CG_SHOW_2DONLY										0x10000000
+#define CG_SHOW_2DONLY						0x10000000
+// Smokin' Guns
+#define CG_SHOW_WEAPON2						0x20000000
 
 
 #define UI_SHOW_LEADER				            0x00000001
 #define UI_SHOW_NOTLEADER			            0x00000002
-#define UI_SHOW_FAVORITESERVERS						0x00000004
-#define UI_SHOW_ANYNONTEAMGAME						0x00000008
-#define UI_SHOW_ANYTEAMGAME								0x00000010
-#define UI_SHOW_NEWHIGHSCORE							0x00000020
-#define UI_SHOW_DEMOAVAILABLE							0x00000040
-#define UI_SHOW_NEWBESTTIME								0x00000080
-#define UI_SHOW_FFA												0x00000100
-#define UI_SHOW_NOTFFA										0x00000200
-#define UI_SHOW_NETANYNONTEAMGAME	 				0x00000400
-#define UI_SHOW_NETANYTEAMGAME		 				0x00000800
+#define UI_SHOW_FAVORITESERVERS					0x00000004
+#define UI_SHOW_ANYNONTEAMGAME					0x00000008
+#define UI_SHOW_ANYTEAMGAME						0x00000010
+#define UI_SHOW_NEWHIGHSCORE					0x00000020
+#define UI_SHOW_DEMOAVAILABLE					0x00000040
+#define UI_SHOW_NEWBESTTIME						0x00000080
+#define UI_SHOW_FFA								0x00000100
+#define UI_SHOW_NOTFFA							0x00000200
+#define UI_SHOW_NETANYNONTEAMGAME	 			0x00000400
+#define UI_SHOW_NETANYTEAMGAME		 			0x00000800
 #define UI_SHOW_NOTFAVORITESERVERS				0x00001000
+#define UI_SHOW_NETANYDUELGAME					0x00002000
 
 
 
@@ -210,8 +194,39 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define CG_2NDPLACE 68
 #define CG_CAPTURES 69
 
+// Smokin' Guns hud
+#define CG_FIELD_HEALTH	100
+#define CG_FIELD_MONEY	101
+#define CG_FIELD_AMMO	102
+#define CG_HOLDABLES	103
+#define CG_AMMO_WEAPON1	104
+#define CG_AMMO_WEAPON2	105
+#define CG_FIELD_SCORE1	106
+#define CG_FIELD_SCORE2	107
 
+// Smokin' Guns Buy menu
+// buttons
+#define CG_BUTTON_PISTOLS	150
+#define CG_BUTTON_RIFLES	151
+#define CG_BUTTON_SHOTGUNS	152
+#define CG_BUTTON_MACHINEGUNS 153
+#define CG_BUTTON_MISC		154
+#define CG_BUTTON_PRIM_AMMO	155
+#define CG_BUTTON_SEC_AMMO	156
 
+// buttons in the next menu
+#define CG_BUTTON1	157
+#define CG_BUTTON2	158
+#define CG_BUTTON3	159
+#define CG_BUTTON4	160
+#define CG_BUTTON5	161
+#define CG_BUTTON6	162
+
+// menus
+#define CG_ITEMBOX		163
+#define CG_BUY_END		164	
+
+#define CG_ROUNDTIME	165	
 
 #define UI_OWNERDRAW_BASE 200
 #define UI_HANDICAP 200
@@ -271,6 +286,19 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define UI_PREVIEWCINEMATIC 254
 #define UI_STARTMAPCINEMATIC 255
 #define UI_MAPS_SELECTION 256
+//MAPDESCRIPTIONS
+#define UI_MAPDESC_AUTHOR 257
+#define UI_MAPDESC_LINE1 258
+#define UI_MAPDESC_LINE2 259
+#define UI_MAPDESC_LINE3 260
+#define UI_MAPDESC_LINE4 261
+#define UI_MAPDESC_LINE5 262
+#define UI_MAPDESC_LINE6 263
+#define UI_MAPDESC_LONGNAME 264
+
+#define UI_INGAME_RECT 265
+#define	UI_JOIN_RED	266
+#define UI_JOIN_BLUE 267
 
 #define VOICECHAT_GETFLAG			"getflag"				// command someone to get the flag
 #define VOICECHAT_OFFENSE			"offense"				// command someone to go on offense

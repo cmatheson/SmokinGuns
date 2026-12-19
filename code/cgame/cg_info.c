@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2012 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -32,12 +34,98 @@ static int			loadingItemIconCount;
 static qhandle_t	loadingPlayerIcons[MAX_LOADING_PLAYER_ICONS];
 static qhandle_t	loadingItemIcons[MAX_LOADING_ITEM_ICONS];
 
+#ifdef SMOKINGUNS
+#define LOADING_ALL 50
+
+//Spoon new loading-draw
+static int			loadingstage;
+//there is no division thru zero :)
+static float			loading_all=LOADING_ALL;
+
+/*
+===================
+CG_LoadingStage
+by Spoon
+===================
+*/
+void CG_LoadingStage( int amount){
+	if(amount == 0){
+		int i;
+		char items[MAX_ITEMS +1];
+
+		loadingstage = 0;
+
+		loading_all = LOADING_ALL;
+		// set loading_all
+		// +items
+		strcpy( items, CG_ConfigString( CS_ITEMS) );
+		for ( i = 1 ; i < bg_numItems ; i++ ) {
+			if ( items[ i ] == '1' || cg_buildScript.integer )
+				loading_all += 1.5;
+		}
+
+		// +clients
+		for (i=0 ; i<MAX_CLIENTS ; i++) {
+			const char		*clientInfo;
+
+			if (cg.clientNum == i) {
+				continue;
+			}
+
+			clientInfo = CG_ConfigString( CS_PLAYERS+i );
+			if ( !clientInfo[0]) {
+				continue;
+			}
+			loading_all += 1.5;
+		}
+	}else
+		loadingstage += amount;
+
+	trap_UpdateScreen();
+}
+/*
+===================
+CG_DrawLoadingStage
+by Spoon
+my Artwork :)
+===================
+*/
+#define LOADING_HEIGHT	10
+#define	LINE			3
+#define	DISTANCE		10
+void CG_DrawLoadingStage(void){
+	float	loaded;
+	vec4_t	color = {0.6f, 0.4f, 0.0f, 0.6f};
+	float	progress;
+
+	loaded = loadingstage + loadingPlayerIconCount*1.5 + loadingItemIconCount*1.5;
+
+	progress = ((640-2*DISTANCE-4*LINE)/loading_all)*loaded;
+
+	if(progress > (640-2*DISTANCE-4*LINE))
+		progress = 640-2*DISTANCE-4*LINE;
+
+	CG_FillRect(DISTANCE+2*LINE, 480-DISTANCE-2*LINE-LOADING_HEIGHT, progress , LOADING_HEIGHT ,color);
+
+	//lines
+
+	//bottom
+	CG_FillRect(DISTANCE, 480-DISTANCE-LINE, 640-2*DISTANCE , LINE ,color);
+	//top
+	CG_FillRect(DISTANCE, 480-DISTANCE-4*LINE-LOADING_HEIGHT, 640-2*DISTANCE , LINE ,color);
+	//left
+	CG_FillRect(DISTANCE, 480-DISTANCE-3*LINE-LOADING_HEIGHT, LINE , LOADING_HEIGHT+2*LINE ,color);
+	//right
+	CG_FillRect(640-DISTANCE-LINE, 480-DISTANCE-3*LINE-LOADING_HEIGHT, LINE , LOADING_HEIGHT+2*LINE ,color);
+}
+#endif
 
 /*
 ===================
 CG_DrawLoadingIcons
 ===================
 */
+#ifndef SMOKINGUNS
 static void CG_DrawLoadingIcons( void ) {
 	int		n;
 	int		x, y;
@@ -57,6 +145,7 @@ static void CG_DrawLoadingIcons( void ) {
 		CG_DrawPic( x, y, 32, 32, loadingItemIcons[n] );
 	}
 }
+#endif
 
 
 /*
@@ -80,7 +169,7 @@ void CG_LoadingItem( int itemNum ) {
 	gitem_t		*item;
 
 	item = &bg_itemlist[itemNum];
-	
+
 	if ( item->icon && loadingItemIconCount < MAX_LOADING_ITEM_ICONS ) {
 		loadingItemIcons[loadingItemIconCount++] = trap_R_RegisterShaderNoMip( item->icon );
 	}
@@ -108,18 +197,29 @@ void CG_LoadingClient( int clientNum ) {
 		if ( skin ) {
 			*skin++ = '\0';
 		} else {
+#ifndef SMOKINGUNS
 			skin = "default";
 		}
 
 		Com_sprintf( iconName, MAX_QPATH, "models/players/%s/icon_%s.tga", model, skin );
-		
+#else
+			skin = "red";
+		}
+
+		Com_sprintf( iconName, MAX_QPATH, "models/wq3_players/%s/icon_%s.tga", model, skin );
+#endif
+
 		loadingPlayerIcons[loadingPlayerIconCount] = trap_R_RegisterShaderNoMip( iconName );
 		if ( !loadingPlayerIcons[loadingPlayerIconCount] ) {
+#ifndef SMOKINGUNS
 			Com_sprintf( iconName, MAX_QPATH, "models/players/characters/%s/icon_%s.tga", model, skin );
 			loadingPlayerIcons[loadingPlayerIconCount] = trap_R_RegisterShaderNoMip( iconName );
 		}
 		if ( !loadingPlayerIcons[loadingPlayerIconCount] ) {
 			Com_sprintf( iconName, MAX_QPATH, "models/players/%s/icon_%s.tga", DEFAULT_MODEL, "default" );
+#else
+			Com_sprintf( iconName, MAX_QPATH, "models/wq3_players/%s/icon_%s.tga", DEFAULT_MODEL, "red" );
+#endif
 			loadingPlayerIcons[loadingPlayerIconCount] = trap_R_RegisterShaderNoMip( iconName );
 		}
 		if ( loadingPlayerIcons[loadingPlayerIconCount] ) {
@@ -128,13 +228,14 @@ void CG_LoadingClient( int clientNum ) {
 	}
 
 	Q_strncpyz( personality, Info_ValueForKey( info, "n" ), sizeof(personality) );
+	CG_LoadingString( personality );// patch colored loading screen: draw names before cleaning name
 	Q_CleanStr( personality );
 
 	if( cgs.gametype == GT_SINGLE_PLAYER ) {
 		trap_S_RegisterSound( va( "sound/player/announce/%s.wav", personality ), qtrue );
 	}
 
-	CG_LoadingString( personality );
+
 }
 
 
@@ -152,14 +253,29 @@ void CG_DrawInformation( void ) {
 	int			y;
 	int			value;
 	qhandle_t	levelshot;
+#ifndef SMOKINGUNS
 	qhandle_t	detail;
+#else
+	qhandle_t	background, photo;
+	float		*color;
+#endif
 	char		buf[1024];
 
 	info = CG_ConfigString( CS_SERVERINFO );
 	sysInfo = CG_ConfigString( CS_SYSTEMINFO );
 
 	s = Info_ValueForKey( info, "mapname" );
+
+#ifdef SMOKINGUNS
+	// draw the background
+	background = trap_R_RegisterShaderNoMip( "ui/bg/main.tga");
+
+	trap_R_SetColor( NULL );
+	CG_DrawPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, background );
+#endif
+
 	levelshot = trap_R_RegisterShaderNoMip( va( "levelshots/%s.tga", s ) );
+#ifndef SMOKINGUNS
 	if ( !levelshot ) {
 		levelshot = trap_R_RegisterShaderNoMip( "menu/art/unknownmap" );
 	}
@@ -172,30 +288,55 @@ void CG_DrawInformation( void ) {
 
 	// draw the icons of things as they are loaded
 	CG_DrawLoadingIcons();
+#else
+	if ( levelshot ) {
+		photo = trap_R_RegisterShaderNoMip( "ui/bg/photo.tga");
+
+		CG_DrawPic( 80, 75, 480, 360, photo );
+		CG_DrawPic( 100, 90, 440, 330, levelshot );
+
+		color = colorBlack;
+	} else
+		color = colorWhite;
+
+	CG_DrawLoadingStage();
+#endif
 
 	// the first 150 rows are reserved for the client connection
 	// screen to write into
 	if ( cg.infoScreenText[0] ) {
+#ifndef SMOKINGUNS
 		UI_DrawProportionalString( 320, 128-32, va("Loading... %s", cg.infoScreenText),
-			UI_CENTER|UI_SMALLFONT|UI_DROPSHADOW, colorWhite );
+#else
+		UI_DrawProportionalString( 320, 454, va("Loading... %s", cg.infoScreenText),
+#endif
+			UI_CENTER|UI_SMALLFONT, colorWhite );
 	} else {
+#ifndef SMOKINGUNS
 		UI_DrawProportionalString( 320, 128-32, "Awaiting snapshot...",
-			UI_CENTER|UI_SMALLFONT|UI_DROPSHADOW, colorWhite );
+#else
+		UI_DrawProportionalString( 320, 452, "Awaiting snapshot...",
+#endif
+			UI_CENTER|UI_SMALLFONT, colorWhite );
 	}
 
 	// draw info string information
 
+#ifndef SMOKINGUNS
 	y = 180-32;
+#else
+	y = 18;// patch colored loading screen
+#endif
 
 	// don't print server lines if playing a local game
 	trap_Cvar_VariableStringBuffer( "sv_running", buf, sizeof( buf ) );
 	if ( !atoi( buf ) ) {
 		// server hostname
 		Q_strncpyz(buf, Info_ValueForKey( info, "sv_hostname" ), 1024);
-		Q_CleanStr(buf);
+		//Q_CleanStr(buf);
 		UI_DrawProportionalString( 320, y, buf,
-			UI_CENTER|UI_SMALLFONT|UI_DROPSHADOW, colorWhite );
-		y += PROP_HEIGHT;
+			UI_CENTER|UI_DROPSHADOW, colorWhite );
+		y += PROP_HEIGHT+10;
 
 		// pure server
 		s = Info_ValueForKey( sysInfo, "sv_pure" );
@@ -217,6 +358,13 @@ void CG_DrawInformation( void ) {
 		y += 10;
 	}
 
+#ifdef SMOKINGUNS
+	if(levelshot)
+		y = 120;
+	else
+		y = 200;
+#endif
+
 	// map-specific message (long map name)
 	s = CG_ConfigString( CS_MESSAGE );
 	if ( s[0] ) {
@@ -228,25 +376,50 @@ void CG_DrawInformation( void ) {
 	// cheats warning
 	s = Info_ValueForKey( sysInfo, "sv_cheats" );
 	if ( s[0] == '1' ) {
-		UI_DrawProportionalString( 320, y, "CHEATS ARE ENABLED",
+		y += PROP_HEIGHT;
+		UI_DrawProportionalString( 320, y, S_COLOR_RED "CHEATS ARE ENABLED!",// patch colored loading screen
 			UI_CENTER|UI_SMALLFONT|UI_DROPSHADOW, colorWhite );
 		y += PROP_HEIGHT;
+#ifndef SMOKINGUNS
 	}
+#else
+		cg_cheats = qtrue;
+	} else
+		cg_cheats = qfalse;
+#endif
 
 	// game type
 	switch ( cgs.gametype ) {
 	case GT_FFA:
+#ifndef SMOKINGUNS
 		s = "Free For All";
+#else
+		s = "Deathmatch";
+#endif
 		break;
 	case GT_SINGLE_PLAYER:
 		s = "Single Player";
 		break;
+#ifndef SMOKINGUNS
 	case GT_TOURNAMENT:
 		s = "Tournament";
+#else
+	case GT_DUEL:
+		s = "Duel";
+#endif
 		break;
 	case GT_TEAM:
 		s = "Team Deathmatch";
 		break;
+#ifdef SMOKINGUNS
+	case GT_RTP:
+		s = "Round Teamplay";
+		break;
+	case GT_BR:
+		s = "Bank Robbery";
+		break;
+#endif
+#ifndef SMOKINGUNS
 	case GT_CTF:
 		s = "Capture The Flag";
 		break;
@@ -261,14 +434,16 @@ void CG_DrawInformation( void ) {
 		s = "Harvester";
 		break;
 #endif
+#endif
 	default:
 		s = "Unknown Gametype";
 		break;
 	}
+	y += PROP_HEIGHT;
 	UI_DrawProportionalString( 320, y, s,
 		UI_CENTER|UI_SMALLFONT|UI_DROPSHADOW, colorWhite );
 	y += PROP_HEIGHT;
-		
+
 	value = atoi( Info_ValueForKey( info, "timelimit" ) );
 	if ( value ) {
 		UI_DrawProportionalString( 320, y, va( "timelimit %i", value ),
@@ -276,7 +451,11 @@ void CG_DrawInformation( void ) {
 		y += PROP_HEIGHT;
 	}
 
+#ifndef SMOKINGUNS
 	if (cgs.gametype < GT_CTF ) {
+#else
+	if (cgs.gametype < GT_RTP && cgs.gametype != GT_DUEL) {
+#endif
 		value = atoi( Info_ValueForKey( info, "fraglimit" ) );
 		if ( value ) {
 			UI_DrawProportionalString( 320, y, va( "fraglimit %i", value ),
@@ -285,12 +464,34 @@ void CG_DrawInformation( void ) {
 		}
 	}
 
+#ifndef SMOKINGUNS
 	if (cgs.gametype >= GT_CTF) {
 		value = atoi( Info_ValueForKey( info, "capturelimit" ) );
 		if ( value ) {
 			UI_DrawProportionalString( 320, y, va( "capturelimit %i", value ),
 				UI_CENTER|UI_SMALLFONT|UI_DROPSHADOW, colorWhite );
+			y += PROP_HEIGHT;
 		}
 	}
+#else
+	if (cgs.gametype == GT_DUEL) {
+		value = atoi( Info_ValueForKey( info, "duellimit" ) );
+		if ( value ) {
+			UI_DrawProportionalString( 320, y, va( "Duellimit %i", value ),
+				UI_CENTER|UI_SMALLFONT|UI_DROPSHADOW, colorWhite );
+			y += PROP_HEIGHT;
+		}
+	}
+
+	if (cgs.gametype >= GT_RTP) {
+		value = atoi( Info_ValueForKey( info, "scorelimit" ) );
+		if ( value ) {
+			UI_DrawProportionalString( 320, y, va( "Scorelimit %i", value ),
+				UI_CENTER|UI_SMALLFONT|UI_DROPSHADOW, colorWhite );
+			y += PROP_HEIGHT;
+		}
+	}
+#endif
 }
+
 

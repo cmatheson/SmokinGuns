@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -69,6 +71,7 @@ typedef struct voiceCommand_s
 BotVoiceChat_GetFlag
 ==================
 */
+#ifndef SMOKINGUNS
 void BotVoiceChat_GetFlag(bot_state_t *bs, int client, int mode) {
 	//
 	if (gametype == GT_CTF) {
@@ -107,6 +110,7 @@ void BotVoiceChat_GetFlag(bot_state_t *bs, int client, int mode) {
 	BotPrintTeamGoal(bs);
 #endif //DEBUG
 }
+#endif
 
 /*
 ==================
@@ -114,6 +118,7 @@ BotVoiceChat_Offense
 ==================
 */
 void BotVoiceChat_Offense(bot_state_t *bs, int client, int mode) {
+#ifndef SMOKINGUNS
 	if ( gametype == GT_CTF
 #ifdef MISSIONPACK
 		|| gametype == GT_1FCTF
@@ -141,6 +146,7 @@ void BotVoiceChat_Offense(bot_state_t *bs, int client, int mode) {
 		BotRememberLastOrderedTask(bs);
 	}
 	else
+#endif
 #endif
 	{
 		//
@@ -170,6 +176,7 @@ BotVoiceChat_Defend
 ==================
 */
 void BotVoiceChat_Defend(bot_state_t *bs, int client, int mode) {
+#ifndef SMOKINGUNS
 #ifdef MISSIONPACK
 	if ( gametype == GT_OBELISK || gametype == GT_HARVESTER) {
 		//
@@ -196,6 +203,7 @@ void BotVoiceChat_Defend(bot_state_t *bs, int client, int mode) {
 	else {
 		return;
 	}
+#endif
 	//
 	bs->decisionmaker = client;
 	bs->ordered = qtrue;
@@ -222,9 +230,11 @@ void BotVoiceChat_Defend(bot_state_t *bs, int client, int mode) {
 BotVoiceChat_DefendFlag
 ==================
 */
+#ifndef SMOKINGUNS
 void BotVoiceChat_DefendFlag(bot_state_t *bs, int client, int mode) {
 	BotVoiceChat_Defend(bs, client, mode);
 }
+#endif
 
 /*
 ==================
@@ -364,6 +374,7 @@ void BotVoiceChat_FollowMe(bot_state_t *bs, int client, int mode) {
 BotVoiceChat_FollowFlagCarrier
 ==================
 */
+#ifndef SMOKINGUNS
 void BotVoiceChat_FollowFlagCarrier(bot_state_t *bs, int client, int mode) {
 	int carrier;
 
@@ -406,12 +417,14 @@ void BotVoiceChat_ReturnFlag(bot_state_t *bs, int client, int mode) {
 	BotPrintTeamGoal(bs);
 #endif //DEBUG
 }
+#endif
 
 /*
 ==================
 BotVoiceChat_StartLeader
 ==================
 */
+#ifndef SMOKINGUNS
 void BotVoiceChat_StartLeader(bot_state_t *bs, int client, int mode) {
 	ClientName(client, bs->teamleader, sizeof(bs->teamleader));
 }
@@ -448,14 +461,17 @@ void BotVoiceChat_WhoIsLeader(bot_state_t *bs, int client, int mode) {
 		BotVoiceChatOnly(bs, -1, VOICECHAT_STARTLEADER);
 	}
 }
+#endif
 
 /*
 ==================
 BotVoiceChat_WantOnDefense
 ==================
 */
+#ifndef SMOKINGUNS
 void BotVoiceChat_WantOnDefense(bot_state_t *bs, int client, int mode) {
 	char netname[MAX_NETNAME];
+
 	int preference;
 
 	preference = BotGetTeamMateTaskPreference(bs, client);
@@ -490,18 +506,24 @@ void BotVoiceChat_WantOnOffense(bot_state_t *bs, int client, int mode) {
 	BotVoiceChatOnly(bs, client, VOICECHAT_YES);
 	trap_EA_Action(bs->client, ACTION_AFFIRMATIVE);
 }
+#endif
 
 void BotVoiceChat_Dummy(bot_state_t *bs, int client, int mode) {
 }
 
 voiceCommand_t voiceCommands[] = {
+#ifndef SMOKINGUNS
 	{VOICECHAT_GETFLAG, BotVoiceChat_GetFlag},
+#endif
 	{VOICECHAT_OFFENSE, BotVoiceChat_Offense },
 	{VOICECHAT_DEFEND, BotVoiceChat_Defend },
+#ifndef SMOKINGUNS
 	{VOICECHAT_DEFENDFLAG, BotVoiceChat_DefendFlag },
+#endif
 	{VOICECHAT_PATROL, BotVoiceChat_Patrol },
 	{VOICECHAT_CAMP, BotVoiceChat_Camp },
 	{VOICECHAT_FOLLOWME, BotVoiceChat_FollowMe },
+#ifndef SMOKINGUNS
 	{VOICECHAT_FOLLOWFLAGCARRIER, BotVoiceChat_FollowFlagCarrier },
 	{VOICECHAT_RETURNFLAG, BotVoiceChat_ReturnFlag },
 	{VOICECHAT_STARTLEADER, BotVoiceChat_StartLeader },
@@ -509,6 +531,7 @@ voiceCommand_t voiceCommands[] = {
 	{VOICECHAT_WHOISLEADER, BotVoiceChat_WhoIsLeader },
 	{VOICECHAT_WANTONDEFENSE, BotVoiceChat_WantOnDefense },
 	{VOICECHAT_WANTONOFFENSE, BotVoiceChat_WantOnOffense },
+#endif
 	{NULL, BotVoiceChat_Dummy}
 };
 
@@ -527,13 +550,13 @@ int BotVoiceChatCommand(bot_state_t *bs, int mode, char *voiceChat) {
 
 	Q_strncpyz(buf, voiceChat, sizeof(buf));
 	cmd = buf;
-	for (; *cmd && *cmd > ' '; cmd++);
+	for (ptr = cmd; *cmd && *cmd > ' '; cmd++);
 	while (*cmd && *cmd <= ' ') *cmd++ = '\0';
 	//voiceOnly = atoi(ptr);
 	for (ptr = cmd; *cmd && *cmd > ' '; cmd++);
 	while (*cmd && *cmd <= ' ') *cmd++ = '\0';
 	clientNum = atoi(ptr);
-	for (; *cmd && *cmd > ' '; cmd++);
+	for (ptr = cmd; *cmd && *cmd > ' '; cmd++);
 	while (*cmd && *cmd <= ' ') *cmd++ = '\0';
 	//color = atoi(ptr);
 

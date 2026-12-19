@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -80,29 +82,49 @@ tryagain:
 	}
 
 	if( pi->weaponModel == 0 ) {
+#ifndef SMOKINGUNS
 		if( weaponNum == WP_MACHINEGUN ) {
+#else
+		if( weaponNum == WP_PEACEMAKER ) {
+#endif
 			weaponNum = WP_NONE;
 			goto tryagain;
 		}
+#ifndef SMOKINGUNS
 		weaponNum = WP_MACHINEGUN;
+#else
+		weaponNum = WP_PEACEMAKER;
+#endif
 		goto tryagain;
 	}
 
+#ifndef SMOKINGUNS
 	if ( weaponNum == WP_MACHINEGUN || weaponNum == WP_GAUNTLET || weaponNum == WP_BFG ) {
-		COM_StripExtension( item->world_model[0], path, sizeof(path) );
-		Q_strcat( path, sizeof(path), "_barrel.md3" );
+#else
+	if ( weaponNum == WP_PEACEMAKER || weaponNum == WP_KNIFE ) {
+#endif
+		strcpy( path, item->world_model[0] );
+		COM_StripExtension(path, path, sizeof(path));
+		strcat( path, "_barrel.md3" );
 		pi->barrelModel = trap_R_RegisterModel( path );
 	}
 
-	COM_StripExtension( item->world_model[0], path, sizeof(path) );
-	Q_strcat( path, sizeof(path), "_flash.md3" );
+	strcpy( path, item->world_model[0] );
+	COM_StripExtension(path, path, sizeof(path));
+	strcat( path, "_flash.md3" );
 	pi->flashModel = trap_R_RegisterModel( path );
 
 	switch( weaponNum ) {
+#ifndef SMOKINGUNS
 	case WP_GAUNTLET:
 		MAKERGB( pi->flashDlightColor, 0.6f, 0.6f, 1 );
+#else
+	case WP_KNIFE:
+		MAKERGB( pi->flashDlightColor, 0.0f, 0.0f, 0.0f );
+#endif
 		break;
 
+#ifndef SMOKINGUNS
 	case WP_MACHINEGUN:
 		MAKERGB( pi->flashDlightColor, 1, 1, 0 );
 		break;
@@ -141,6 +163,10 @@ tryagain:
 
 	default:
 		MAKERGB( pi->flashDlightColor, 1, 1, 1 );
+#else
+	default:
+		MAKERGB( pi->flashDlightColor, 1.0f, 1.0f, 0.0f );
+#endif
 		break;
 	}
 }
@@ -154,9 +180,11 @@ UI_ForceLegsAnim
 static void UI_ForceLegsAnim( playerInfo_t *pi, int anim ) {
 	pi->legsAnim = ( ( pi->legsAnim & ANIM_TOGGLEBIT ) ^ ANIM_TOGGLEBIT ) | anim;
 
+#ifndef SMOKINGUNS
 	if ( anim == LEGS_JUMP ) {
 		pi->legsAnimationTimer = UI_TIMER_JUMP;
 	}
+#endif
 }
 
 
@@ -165,6 +193,7 @@ static void UI_ForceLegsAnim( playerInfo_t *pi, int anim ) {
 UI_SetLegsAnim
 ===============
 */
+#ifndef SMOKINGUNS
 static void UI_SetLegsAnim( playerInfo_t *pi, int anim ) {
 	if ( pi->pendingLegsAnim ) {
 		anim = pi->pendingLegsAnim;
@@ -172,6 +201,7 @@ static void UI_SetLegsAnim( playerInfo_t *pi, int anim ) {
 	}
 	UI_ForceLegsAnim( pi, anim );
 }
+#endif
 
 
 /*
@@ -182,11 +212,19 @@ UI_ForceTorsoAnim
 static void UI_ForceTorsoAnim( playerInfo_t *pi, int anim ) {
 	pi->torsoAnim = ( ( pi->torsoAnim & ANIM_TOGGLEBIT ) ^ ANIM_TOGGLEBIT ) | anim;
 
+#ifndef SMOKINGUNS
 	if ( anim == TORSO_GESTURE ) {
+#else
+	if ( anim == TORSO_TAUNT_PISTOL ) {
+#endif
 		pi->torsoAnimationTimer = UI_TIMER_GESTURE;
 	}
 
+#ifndef SMOKINGUNS
 	if ( anim == TORSO_ATTACK || anim == TORSO_ATTACK2 ) {
+#else
+	if ( anim == TORSO_PISTOL_ATTACK || anim == TORSO_RIFLE_ATTACK ) {
+#endif
 		pi->torsoAnimationTimer = UI_TIMER_ATTACK;
 	}
 }
@@ -218,37 +256,74 @@ static void UI_TorsoSequencing( playerInfo_t *pi ) {
 	currentAnim = pi->torsoAnim & ~ANIM_TOGGLEBIT;
 
 	if ( pi->weapon != pi->currentWeapon ) {
+#ifndef SMOKINGUNS
 		if ( currentAnim != TORSO_DROP ) {
 			pi->torsoAnimationTimer = UI_TIMER_WEAPON_SWITCH;
 			UI_ForceTorsoAnim( pi, TORSO_DROP );
 		}
+#else
+		if ( currentAnim != TORSO_PISTOL_DROP ) {
+			pi->torsoAnimationTimer = UI_TIMER_WEAPON_SWITCH;
+			UI_ForceTorsoAnim( pi, TORSO_PISTOL_DROP );
+		}
+#endif
 	}
 
 	if ( pi->torsoAnimationTimer > 0 ) {
 		return;
 	}
 
+#ifndef SMOKINGUNS
 	if( currentAnim == TORSO_GESTURE ) {
 		UI_SetTorsoAnim( pi, TORSO_STAND );
 		return;
 	}
+#else
+	if( currentAnim == TORSO_TAUNT_PISTOL ) {
+		UI_SetTorsoAnim( pi, TORSO_PISTOL_STAND );
+		return;
+	}
+#endif
 
+#ifndef SMOKINGUNS
 	if( currentAnim == TORSO_ATTACK || currentAnim == TORSO_ATTACK2 ) {
 		UI_SetTorsoAnim( pi, TORSO_STAND );
 		return;
 	}
+#else
+	if( currentAnim == TORSO_PISTOL_ATTACK || currentAnim == TORSO_RIFLE_ATTACK ) {
+		UI_SetTorsoAnim( pi, TORSO_PISTOL_STAND );
+		return;
+	}
+#endif
 
+#ifndef SMOKINGUNS
 	if ( currentAnim == TORSO_DROP ) {
 		UI_PlayerInfo_SetWeapon( pi, pi->weapon );
 		pi->torsoAnimationTimer = UI_TIMER_WEAPON_SWITCH;
 		UI_ForceTorsoAnim( pi, TORSO_RAISE );
 		return;
 	}
+#else
+	if ( currentAnim == TORSO_PISTOL_DROP ) {
+		UI_PlayerInfo_SetWeapon( pi, pi->weapon );
+		pi->torsoAnimationTimer = UI_TIMER_WEAPON_SWITCH;
+		UI_ForceTorsoAnim( pi, TORSO_PISTOL_RAISE );
+		return;
+	}
+#endif
 
+#ifndef SMOKINGUNS
 	if ( currentAnim == TORSO_RAISE ) {
 		UI_SetTorsoAnim( pi, TORSO_STAND );
 		return;
 	}
+#else
+	if ( currentAnim == TORSO_PISTOL_RAISE ) {
+		UI_SetTorsoAnim( pi, TORSO_PISTOL_STAND );
+		return;
+	}
+#endif
 }
 
 
@@ -258,6 +333,7 @@ UI_LegsSequencing
 ===============
 */
 static void UI_LegsSequencing( playerInfo_t *pi ) {
+#ifndef SMOKINGUNS
 	int		currentAnim;
 
 	currentAnim = pi->legsAnim & ~ANIM_TOGGLEBIT;
@@ -280,6 +356,7 @@ static void UI_LegsSequencing( playerInfo_t *pi ) {
 		UI_SetLegsAnim( pi, LEGS_IDLE );
 		return;
 	}
+#endif
 }
 
 
@@ -288,11 +365,11 @@ static void UI_LegsSequencing( playerInfo_t *pi ) {
 UI_PositionEntityOnTag
 ======================
 */
-static void UI_PositionEntityOnTag( refEntity_t *entity, const refEntity_t *parent, 
+static void UI_PositionEntityOnTag( refEntity_t *entity, const refEntity_t *parent,
 							clipHandle_t parentModel, char *tagName ) {
 	int				i;
 	orientation_t	lerped;
-	
+
 	// lerp the tag
 	trap_CM_LerpTag( &lerped, parentModel, parent->oldframe, parent->frame,
 		1.0 - parent->backlerp, tagName );
@@ -314,7 +391,7 @@ static void UI_PositionEntityOnTag( refEntity_t *entity, const refEntity_t *pare
 UI_PositionRotatedEntityOnTag
 ======================
 */
-static void UI_PositionRotatedEntityOnTag( refEntity_t *entity, const refEntity_t *parent, 
+static void UI_PositionRotatedEntityOnTag( refEntity_t *entity, const refEntity_t *parent,
 							clipHandle_t parentModel, char *tagName ) {
 	int				i;
 	orientation_t	lerped;
@@ -331,8 +408,8 @@ static void UI_PositionRotatedEntityOnTag( refEntity_t *entity, const refEntity_
 	}
 
 	// cast away const because of compiler problems
-	MatrixMultiply( entity->axis, lerped.axis, tempAxis );
-	MatrixMultiply( tempAxis, ((refEntity_t *)parent)->axis, entity->axis );
+	MatrixMultiply( entity->axis, ((refEntity_t *)parent)->axis, tempAxis );
+	MatrixMultiply( lerped.axis, tempAxis, entity->axis );
 }
 
 
@@ -364,7 +441,7 @@ UI_RunLerpFrame
 ===============
 */
 static void UI_RunLerpFrame( playerInfo_t *ci, lerpFrame_t *lf, int newAnimation ) {
-	int			f, numFrames;
+	int			f;
 	animation_t	*anim;
 
 	// see if the animation sequence is switching
@@ -380,41 +457,25 @@ static void UI_RunLerpFrame( playerInfo_t *ci, lerpFrame_t *lf, int newAnimation
 
 		// get the next frame based on the animation
 		anim = lf->animation;
-		if ( !anim->frameLerp ) {
-			return;		// shouldn't happen
-		}
 		if ( dp_realtime < lf->animationTime ) {
 			lf->frameTime = lf->animationTime;		// initial lerp
 		} else {
 			lf->frameTime = lf->oldFrameTime + anim->frameLerp;
 		}
 		f = ( lf->frameTime - lf->animationTime ) / anim->frameLerp;
-
-		numFrames = anim->numFrames;
-		if (anim->flipflop) {
-			numFrames *= 2;
-		}
-		if ( f >= numFrames ) {
-			f -= numFrames;
+		if ( f >= anim->numFrames ) {
+			f -= anim->numFrames;
 			if ( anim->loopFrames ) {
 				f %= anim->loopFrames;
 				f += anim->numFrames - anim->loopFrames;
 			} else {
-				f = numFrames - 1;
+				f = anim->numFrames - 1;
 				// the animation is stuck at the end, so it
 				// can immediately transition to another sequence
 				lf->frameTime = dp_realtime;
 			}
 		}
-		if ( anim->reversed ) {
-			lf->frame = anim->firstFrame + anim->numFrames - 1 - f;
-		}
-		else if (anim->flipflop && f>=anim->numFrames) {
-			lf->frame = anim->firstFrame + anim->numFrames - 1 - (f%anim->numFrames);
-		}
-		else {
-			lf->frame = anim->firstFrame + f;
-		}
+		lf->frame = anim->firstFrame + f;
 		if ( dp_realtime > lf->frameTime ) {
 			lf->frameTime = dp_realtime;
 		}
@@ -498,7 +559,7 @@ static void UI_SwingAngles( float destination, float swingTolerance, float clamp
 	if ( !*swinging ) {
 		return;
 	}
-	
+
 	// modify the speed depending on the delta
 	// so it doesn't seem so linear
 	swing = AngleSubtract( destination, *angle );
@@ -575,7 +636,7 @@ static float UI_MovedirAdjustment( playerInfo_t *pi ) {
 		return 22;
 	}
 	if ( moveVector[1] > 0 && moveVector[0] == 0 ) {
-		return  -45;
+		return -45;
 	}
 
 	return -22;
@@ -600,8 +661,12 @@ static void UI_PlayerAngles( playerInfo_t *pi, vec3_t legs[3], vec3_t torso[3], 
 	// --------- yaw -------------
 
 	// allow yaw to drift a bit
-	if ( ( pi->legsAnim & ~ANIM_TOGGLEBIT ) != LEGS_IDLE 
-		|| ( pi->torsoAnim & ~ANIM_TOGGLEBIT ) != TORSO_STAND  ) {
+	if ( ( pi->legsAnim & ~ANIM_TOGGLEBIT ) != LEGS_IDLE
+#ifndef SMOKINGUNS
+		|| ( pi->torsoAnim & ~ANIM_TOGGLEBIT ) != TORSO_STAND ) {
+#else
+		|| ( pi->torsoAnim & ~ANIM_TOGGLEBIT ) != TORSO_PISTOL_STAND ) {
+#endif
 		// if not standing still, always point all in the same direction
 		pi->torso.yawing = qtrue;	// always center
 		pi->torso.pitching = qtrue;	// always center
@@ -631,16 +696,6 @@ static void UI_PlayerAngles( playerInfo_t *pi, vec3_t legs[3], vec3_t torso[3], 
 	}
 	UI_SwingAngles( dest, 15, 30, 0.1f, &pi->torso.pitchAngle, &pi->torso.pitching );
 	torsoAngles[PITCH] = pi->torso.pitchAngle;
-
-	if ( pi->fixedtorso ) {
-		torsoAngles[PITCH] = 0.0f;
-	}
-
-	if ( pi->fixedlegs ) {
-		legsAngles[YAW] = torsoAngles[YAW];
-		legsAngles[PITCH] = 0.0f;
-		legsAngles[ROLL] = 0.0f;
-	}
 
 	// pull the angles back out of the hierarchial chain
 	AnglesSubtract( headAngles, torsoAngles, headAngles );
@@ -693,7 +748,8 @@ float	UI_MachinegunSpinAngle( playerInfo_t *pi ) {
 		angle = pi->barrelAngle + delta * speed;
 	}
 
-	torsoAnim = pi->torsoAnim  & ~ANIM_TOGGLEBIT;
+	torsoAnim = pi->torsoAnim & ~ANIM_TOGGLEBIT;
+#ifndef SMOKINGUNS
 	if( torsoAnim == TORSO_ATTACK2 ) {
 		torsoAnim = TORSO_ATTACK;
 	}
@@ -702,6 +758,16 @@ float	UI_MachinegunSpinAngle( playerInfo_t *pi ) {
 		pi->barrelAngle = AngleMod( angle );
 		pi->barrelSpinning = !!(torsoAnim == TORSO_ATTACK);
 	}
+#else
+	if( torsoAnim == TORSO_RIFLE_ATTACK ) {
+		torsoAnim = TORSO_PISTOL_ATTACK;
+	}
+	if ( pi->barrelSpinning == !(torsoAnim == TORSO_PISTOL_ATTACK) ) {
+		pi->barrelTime = dp_realtime;
+		pi->barrelAngle = AngleMod( angle );
+		pi->barrelSpinning = !!(torsoAnim == TORSO_PISTOL_ATTACK);
+	}
+#endif
 
 	return angle;
 }
@@ -714,12 +780,14 @@ UI_DrawPlayer
 */
 void UI_DrawPlayer( float x, float y, float w, float h, playerInfo_t *pi, int time ) {
 	refdef_t		refdef;
-	refEntity_t		legs = {0};
-	refEntity_t		torso = {0};
-	refEntity_t		head = {0};
-	refEntity_t		gun = {0};
-	refEntity_t		barrel = {0};
-	refEntity_t		flash = {0};
+	refEntity_t		legs;
+	refEntity_t		torso;
+	refEntity_t		head;
+	refEntity_t		gun;
+#ifndef SMOKINGUNS
+	refEntity_t		barrel;
+#endif
+	refEntity_t		flash;
 	vec3_t			origin;
 	int				renderfx;
 	vec3_t			mins = {-16, -16, -24};
@@ -783,10 +851,10 @@ void UI_DrawPlayer( float x, float y, float w, float h, playerInfo_t *pi, int ti
 
 	// get the rotation information
 	UI_PlayerAngles( pi, legs.axis, torso.axis, head.axis );
-	
+
 	// get the animation state (after rotation, to allow feet shuffle)
 	UI_PlayerAnimation( pi, &legs.oldframe, &legs.frame, &legs.backlerp,
-		 &torso.oldframe, &torso.frame, &torso.backlerp );
+		&torso.oldframe, &torso.frame, &torso.backlerp );
 
 	renderfx = RF_LIGHTING_ORIGIN | RF_NOSHADOW;
 
@@ -858,6 +926,7 @@ void UI_DrawPlayer( float x, float y, float w, float h, playerInfo_t *pi, int ti
 	//
 	// add the spinning barrel
 	//
+#ifndef SMOKINGUNS
 	if ( pi->realWeapon == WP_MACHINEGUN || pi->realWeapon == WP_GAUNTLET || pi->realWeapon == WP_BFG ) {
 		vec3_t	angles;
 
@@ -869,12 +938,17 @@ void UI_DrawPlayer( float x, float y, float w, float h, playerInfo_t *pi, int ti
 		angles[YAW] = 0;
 		angles[PITCH] = 0;
 		angles[ROLL] = UI_MachinegunSpinAngle( pi );
+		if( pi->realWeapon == WP_GAUNTLET || pi->realWeapon == WP_BFG ) {
+			angles[PITCH] = angles[ROLL];
+			angles[ROLL] = 0;
+		}
 		AnglesToAxis( angles, barrel.axis );
 
 		UI_PositionRotatedEntityOnTag( &barrel, &gun, pi->weaponModel, "tag_barrel");
 
 		trap_R_AddRefEntityToScene( &barrel );
 	}
+#endif
 
 	//
 	// add muzzle flash
@@ -924,6 +998,7 @@ void UI_DrawPlayer( float x, float y, float w, float h, playerInfo_t *pi, int ti
 UI_FileExists
 ==========================
 */
+#ifndef SMOKINGUNS
 static qboolean	UI_FileExists(const char *filename) {
 	int len;
 
@@ -985,12 +1060,14 @@ static qboolean	UI_FindClientHeadFile( char *filename, int length, const char *t
 
 	return qfalse;
 }
+#endif
 
 /*
 ==========================
 UI_RegisterClientSkin
 ==========================
 */
+#ifndef SMOKINGUNS
 static qboolean	UI_RegisterClientSkin( playerInfo_t *pi, const char *modelName, const char *skinName, const char *headModelName, const char *headSkinName , const char *teamName) {
 	char		filename[MAX_QPATH];
 
@@ -1027,6 +1104,19 @@ static qboolean	UI_RegisterClientSkin( playerInfo_t *pi, const char *modelName, 
 	if ( UI_FindClientHeadFile( filename, sizeof(filename), teamName, headModelName, headSkinName, "head", "skin" ) ) {
 		pi->headSkin = trap_R_RegisterSkin( filename );
 	}
+#else
+static qboolean	UI_RegisterClientSkin( playerInfo_t *pi, const char *modelName, const char *skinName) {
+	char		filename[MAX_QPATH];
+
+	Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/lower_%s.skin", modelName, skinName );
+	pi->legsSkin = trap_R_RegisterSkin( filename );
+
+	Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/upper_%s.skin", modelName, skinName );
+	pi->torsoSkin = trap_R_RegisterSkin( filename );
+
+	Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/head_%s.skin", modelName, skinName );
+	pi->headSkin = trap_R_RegisterSkin( filename );
+#endif
 
 	if ( !pi->legsSkin || !pi->torsoSkin || !pi->headSkin ) {
 		return qfalse;
@@ -1041,7 +1131,7 @@ static qboolean	UI_RegisterClientSkin( playerInfo_t *pi, const char *modelName, 
 UI_ParseAnimationFile
 ======================
 */
-static qboolean UI_ParseAnimationFile( const char *filename, playerInfo_t *pi ) {
+static qboolean UI_ParseAnimationFile( const char *filename, animation_t *animations ) {
 	char		*text_p, *prev;
 	int			len;
 	int			i;
@@ -1050,14 +1140,8 @@ static qboolean UI_ParseAnimationFile( const char *filename, playerInfo_t *pi ) 
 	int			skip;
 	char		text[20000];
 	fileHandle_t	f;
-	animation_t *animations;
-
-	animations = pi->animations;
 
 	memset( animations, 0, sizeof( animation_t ) * MAX_ANIMATIONS );
-
-	pi->fixedlegs = qfalse;
-	pi->fixedtorso = qfalse;
 
 	// load the file
 	len = trap_FS_FOpenFile( filename, &f, FS_READ );
@@ -1083,34 +1167,28 @@ static qboolean UI_ParseAnimationFile( const char *filename, playerInfo_t *pi ) 
 	while ( 1 ) {
 		prev = text_p;	// so we can unget
 		token = COM_Parse( &text_p );
-		if ( !token[0] ) {
+		if ( !token ) {
 			break;
 		}
 		if ( !Q_stricmp( token, "footsteps" ) ) {
 			token = COM_Parse( &text_p );
-			if ( !token[0] ) {
+			if ( !token ) {
 				break;
 			}
 			continue;
 		} else if ( !Q_stricmp( token, "headoffset" ) ) {
 			for ( i = 0 ; i < 3 ; i++ ) {
 				token = COM_Parse( &text_p );
-				if ( !token[0] ) {
+				if ( !token ) {
 					break;
 				}
 			}
 			continue;
 		} else if ( !Q_stricmp( token, "sex" ) ) {
 			token = COM_Parse( &text_p );
-			if ( !token[0] ) {
+			if ( !token ) {
 				break;
 			}
-			continue;
-		} else if ( !Q_stricmp( token, "fixedlegs" ) ) {
-			pi->fixedlegs = qtrue;
-			continue;
-		} else if ( !Q_stricmp( token, "fixedtorso" ) ) {
-			pi->fixedtorso = qtrue;
 			continue;
 		}
 
@@ -1127,50 +1205,34 @@ static qboolean UI_ParseAnimationFile( const char *filename, playerInfo_t *pi ) 
 	for ( i = 0 ; i < MAX_ANIMATIONS ; i++ ) {
 
 		token = COM_Parse( &text_p );
-		if ( !token[0] ) {
-			if( i >= TORSO_GETFLAG && i <= TORSO_NEGATIVE ) {
-				animations[i].firstFrame = animations[TORSO_GESTURE].firstFrame;
-				animations[i].frameLerp = animations[TORSO_GESTURE].frameLerp;
-				animations[i].initialLerp = animations[TORSO_GESTURE].initialLerp;
-				animations[i].loopFrames = animations[TORSO_GESTURE].loopFrames;
-				animations[i].numFrames = animations[TORSO_GESTURE].numFrames;
-				animations[i].reversed = qfalse;
-				animations[i].flipflop = qfalse;
-				continue;
-			}
+		if ( !token ) {
 			break;
 		}
 		animations[i].firstFrame = atoi( token );
 		// leg only frames are adjusted to not count the upper body only frames
+#ifndef SMOKINGUNS
 		if ( i == LEGS_WALKCR ) {
 			skip = animations[LEGS_WALKCR].firstFrame - animations[TORSO_GESTURE].firstFrame;
 		}
-		if ( i >= LEGS_WALKCR && i<TORSO_GETFLAG) {
+		if ( i >= LEGS_WALKCR ) {
 			animations[i].firstFrame -= skip;
 		}
+#endif
 
 		token = COM_Parse( &text_p );
-		if ( !token[0] ) {
+		if ( !token ) {
 			break;
 		}
 		animations[i].numFrames = atoi( token );
 
-		animations[i].reversed = qfalse;
-		animations[i].flipflop = qfalse;
-		// if numFrames is negative the animation is reversed
-		if (animations[i].numFrames < 0) {
-			animations[i].numFrames = -animations[i].numFrames;
-			animations[i].reversed = qtrue;
-		}
-
 		token = COM_Parse( &text_p );
-		if ( !token[0] ) {
+		if ( !token ) {
 			break;
 		}
 		animations[i].loopFrames = atoi( token );
 
 		token = COM_Parse( &text_p );
-		if ( !token[0] ) {
+		if ( !token ) {
 			break;
 		}
 		fps = atof( token );
@@ -1194,11 +1256,17 @@ static qboolean UI_ParseAnimationFile( const char *filename, playerInfo_t *pi ) 
 UI_RegisterClientModelname
 ==========================
 */
+#ifndef SMOKINGUNS
 qboolean UI_RegisterClientModelname( playerInfo_t *pi, const char *modelSkinName, const char *headModelSkinName, const char *teamName ) {
+#else
+qboolean UI_RegisterClientModelname( playerInfo_t *pi, const char *modelSkinName ) {
+#endif
 	char		modelName[MAX_QPATH];
 	char		skinName[MAX_QPATH];
+#ifndef SMOKINGUNS
 	char		headModelName[MAX_QPATH];
 	char		headSkinName[MAX_QPATH];
+#endif
 	char		filename[MAX_QPATH];
 	char		*slash;
 
@@ -1220,6 +1288,7 @@ qboolean UI_RegisterClientModelname( playerInfo_t *pi, const char *modelSkinName
 		*slash = '\0';
 	}
 
+#ifndef SMOKINGUNS
 	Q_strncpyz( headModelName, headModelSkinName, sizeof( headModelName ) );
 	slash = strchr( headModelName, '/' );
 	if ( !slash ) {
@@ -1229,9 +1298,11 @@ qboolean UI_RegisterClientModelname( playerInfo_t *pi, const char *modelSkinName
 		Q_strncpyz( headSkinName, slash + 1, sizeof( skinName ) );
 		*slash = '\0';
 	}
+#endif
 
 	// load cmodels before models so filecache works
 
+#ifndef SMOKINGUNS
 	Com_sprintf( filename, sizeof( filename ), "models/players/%s/lower.md3", modelName );
 	pi->legsModel = trap_R_RegisterModel( filename );
 	if ( !pi->legsModel ) {
@@ -1242,7 +1313,16 @@ qboolean UI_RegisterClientModelname( playerInfo_t *pi, const char *modelSkinName
 			return qfalse;
 		}
 	}
+#else
+	Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/lower.md3", modelName );
+	pi->legsModel = trap_R_RegisterModel( filename );
+	if ( !pi->legsModel ) {
+		Com_Printf( "Failed to load model file %s\n", filename );
+		return qfalse;
+	}
+#endif
 
+#ifndef SMOKINGUNS
 	Com_sprintf( filename, sizeof( filename ), "models/players/%s/upper.md3", modelName );
 	pi->torsoModel = trap_R_RegisterModel( filename );
 	if ( !pi->torsoModel ) {
@@ -1253,18 +1333,32 @@ qboolean UI_RegisterClientModelname( playerInfo_t *pi, const char *modelSkinName
 			return qfalse;
 		}
 	}
+#else
+	Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/upper.md3", modelName );
+	pi->torsoModel = trap_R_RegisterModel( filename );
+	if ( !pi->torsoModel ) {
+		Com_Printf( "Failed to load model file %s\n", filename );
+		return qfalse;
+	}
+#endif
 
+#ifndef SMOKINGUNS
 	if (headModelName[0] == '*' ) {
 		Com_sprintf( filename, sizeof( filename ), "models/players/heads/%s/%s.md3", &headModelName[1], &headModelName[1] );
 	}
 	else {
 		Com_sprintf( filename, sizeof( filename ), "models/players/%s/head.md3", headModelName );
 	}
-	pi->headModel = trap_R_RegisterModel( filename );
+#else
+		Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/head.md3", modelName );
+#endif
+		pi->headModel = trap_R_RegisterModel( filename );
+#ifndef SMOKINGUNS
 	if ( !pi->headModel && headModelName[0] != '*') {
 		Com_sprintf( filename, sizeof( filename ), "models/players/heads/%s/%s.md3", headModelName, headModelName );
 		pi->headModel = trap_R_RegisterModel( filename );
 	}
+#endif
 
 	if (!pi->headModel) {
 		Com_Printf( "Failed to load model file %s\n", filename );
@@ -1272,22 +1366,35 @@ qboolean UI_RegisterClientModelname( playerInfo_t *pi, const char *modelSkinName
 	}
 
 	// if any skins failed to load, fall back to default
+#ifndef SMOKINGUNS
 	if ( !UI_RegisterClientSkin( pi, modelName, skinName, headModelName, headSkinName, teamName) ) {
 		if ( !UI_RegisterClientSkin( pi, modelName, "default", headModelName, "default", teamName ) ) {
+#else
+	if ( !UI_RegisterClientSkin( pi, modelName, skinName ) ) {
+	if ( !UI_RegisterClientSkin( pi, modelName, "default" ) ) {
+#endif
 			Com_Printf( "Failed to load skin file: %s : %s\n", modelName, skinName );
 			return qfalse;
 		}
 	}
 
 	// load the animations
+#ifndef SMOKINGUNS
 	Com_sprintf( filename, sizeof( filename ), "models/players/%s/animation.cfg", modelName );
-	if ( !UI_ParseAnimationFile( filename, pi ) ) {
+	if ( !UI_ParseAnimationFile( filename, pi->animations ) ) {
 		Com_sprintf( filename, sizeof( filename ), "models/players/characters/%s/animation.cfg", modelName );
-		if ( !UI_ParseAnimationFile( filename, pi ) ) {
+		if ( !UI_ParseAnimationFile( filename, pi->animations ) ) {
 			Com_Printf( "Failed to load animation file %s\n", filename );
 			return qfalse;
 		}
 	}
+#else
+	Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/animation.cfg", modelName );
+	if ( !UI_ParseAnimationFile( filename, pi->animations ) ) {
+		Com_Printf( "Failed to load animation file %s\n", filename );
+		return qfalse;
+	}
+#endif
 
 	return qtrue;
 }
@@ -1298,10 +1405,19 @@ qboolean UI_RegisterClientModelname( playerInfo_t *pi, const char *modelSkinName
 UI_PlayerInfo_SetModel
 ===============
 */
+#ifndef SMOKINGUNS
 void UI_PlayerInfo_SetModel( playerInfo_t *pi, const char *model, const char *headmodel, char *teamName ) {
+#else
+void UI_PlayerInfo_SetModel( playerInfo_t *pi, const char *model ) {
+#endif
 	memset( pi, 0, sizeof(*pi) );
+#ifndef SMOKINGUNS
 	UI_RegisterClientModelname( pi, model, headmodel, teamName );
 	pi->weapon = WP_MACHINEGUN;
+#else
+	UI_RegisterClientModelname( pi, model );
+	pi->weapon = WP_PEACEMAKER;
+#endif
 	pi->currentWeapon = pi->weapon;
 	pi->lastWeapon = pi->weapon;
 	pi->pendingWeapon = WP_NUM_WEAPONS;
@@ -1367,8 +1483,13 @@ void UI_PlayerInfo_SetInfo( playerInfo_t *pi, int legsAnim, int torsoAnim, vec3_
 	weaponNum = pi->lastWeapon;
 	pi->weapon = weaponNum;
 
+#ifndef SMOKINGUNS
 	if ( torsoAnim == BOTH_DEATH1 || legsAnim == BOTH_DEATH1 ) {
 		torsoAnim = legsAnim = BOTH_DEATH1;
+#else
+	if ( torsoAnim == BOTH_DEATH_DEFAULT || legsAnim == BOTH_DEATH_DEFAULT ) {
+		torsoAnim = legsAnim = BOTH_DEATH_DEFAULT;
+#endif
 		pi->weapon = pi->currentWeapon = WP_NONE;
 		UI_PlayerInfo_SetWeapon( pi, pi->weapon );
 
@@ -1384,16 +1505,21 @@ void UI_PlayerInfo_SetInfo( playerInfo_t *pi, int legsAnim, int torsoAnim, vec3_
 
 	// leg animation
 	currentAnim = pi->legsAnim & ~ANIM_TOGGLEBIT;
+#ifndef SMOKINGUNS
 	if ( legsAnim != LEGS_JUMP && ( currentAnim == LEGS_JUMP || currentAnim == LEGS_LAND ) ) {
 		pi->pendingLegsAnim = legsAnim;
 	}
 	else if ( legsAnim != currentAnim ) {
+#else
+	if ( legsAnim != currentAnim ) {
+#endif
 		jumpHeight = 0;
 		pi->pendingLegsAnim = 0;
 		UI_ForceLegsAnim( pi, legsAnim );
 	}
 
 	// torso animation
+#ifndef SMOKINGUNS
 	if ( torsoAnim == TORSO_STAND || torsoAnim == TORSO_STAND2 ) {
 		if ( weaponNum == WP_NONE || weaponNum == WP_GAUNTLET ) {
 			torsoAnim = TORSO_STAND2;
@@ -1413,15 +1539,45 @@ void UI_PlayerInfo_SetInfo( playerInfo_t *pi, int legsAnim, int torsoAnim, vec3_
 		pi->muzzleFlashTime = dp_realtime + UI_TIMER_MUZZLE_FLASH;
 		//FIXME play firing sound here
 	}
+#else
+	if ( torsoAnim == TORSO_PISTOL_STAND || torsoAnim == TORSO_RIFLE_STAND ) {
+		if ( weaponNum == WP_NONE || weaponNum == WP_KNIFE ) {
+			torsoAnim = TORSO_KNIFE_STAND;
+		}
+		else {
+			torsoAnim = TORSO_PISTOL_STAND;
+		}
+	}
+
+	if ( torsoAnim == TORSO_PISTOL_ATTACK || torsoAnim == TORSO_RIFLE_ATTACK ) {
+		if ( weaponNum == WP_NONE || weaponNum == WP_KNIFE ) {
+			torsoAnim = TORSO_KNIFE_ATTACK;
+		}
+		else {
+			torsoAnim = TORSO_PISTOL_ATTACK;
+		}
+		pi->muzzleFlashTime = dp_realtime + UI_TIMER_MUZZLE_FLASH;
+		//FIXME play firing sound here
+	}
+#endif
 
 	currentAnim = pi->torsoAnim & ~ANIM_TOGGLEBIT;
 
+#ifndef SMOKINGUNS
 	if ( weaponNum != pi->currentWeapon || currentAnim == TORSO_RAISE || currentAnim == TORSO_DROP ) {
 		pi->pendingTorsoAnim = torsoAnim;
 	}
 	else if ( ( currentAnim == TORSO_GESTURE || currentAnim == TORSO_ATTACK ) && ( torsoAnim != currentAnim ) ) {
 		pi->pendingTorsoAnim = torsoAnim;
 	}
+#else
+	if ( weaponNum != pi->currentWeapon || currentAnim == TORSO_PISTOL_RAISE || currentAnim == TORSO_PISTOL_DROP ) {
+		pi->pendingTorsoAnim = torsoAnim;
+	}
+	else if ( ( currentAnim == TORSO_TAUNT_PISTOL || currentAnim == TORSO_PISTOL_ATTACK ) && ( torsoAnim != currentAnim ) ) {
+		pi->pendingTorsoAnim = torsoAnim;
+	}
+#endif
 	else if ( torsoAnim != currentAnim ) {
 		pi->pendingTorsoAnim = 0;
 		UI_ForceTorsoAnim( pi, torsoAnim );

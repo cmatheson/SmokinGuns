@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -55,6 +57,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../../ui/menudef.h"
 
 //ctf task preferences for a client
+#ifndef SMOKINGUNS
 typedef struct bot_ctftaskpreference_s
 {
 	char		name[36];
@@ -62,7 +65,7 @@ typedef struct bot_ctftaskpreference_s
 } bot_ctftaskpreference_t;
 
 bot_ctftaskpreference_t ctftaskpreferences[MAX_CLIENTS];
-
+#endif
 
 /*
 ==================
@@ -83,9 +86,13 @@ BotNumTeamMates
 int BotNumTeamMates(bot_state_t *bs) {
 	int i, numplayers;
 	char buf[MAX_INFO_STRING];
+	static int maxclients;
+
+	if (!maxclients)
+		maxclients = trap_Cvar_VariableIntegerValue("sv_maxclients");
 
 	numplayers = 0;
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
 		//if no config string or no name
 		if (!strlen(buf) || !strlen(Info_ValueForKey(buf, "n"))) continue;
@@ -108,12 +115,8 @@ int BotClientTravelTimeToGoal(int client, bot_goal_t *goal) {
 	playerState_t ps;
 	int areanum;
 
-	if (BotAI_GetClientState(client, &ps)) {
-		areanum = BotPointAreaNum(ps.origin);
-	} else {
-		areanum = 0;
-	}
-
+	BotAI_GetClientState(client, &ps);
+	areanum = BotPointAreaNum(ps.origin);
 	if (!areanum) return 1;
 	return trap_AAS_AreaTravelTimeToGoalArea(areanum, ps.origin, goal->areanum, TFL_DEFAULT);
 }
@@ -127,9 +130,11 @@ int BotSortTeamMatesByBaseTravelTime(bot_state_t *bs, int *teammates, int maxtea
 
 	int i, j, k, numteammates, traveltime;
 	char buf[MAX_INFO_STRING];
+	static int maxclients;
 	int traveltimes[MAX_CLIENTS];
 	bot_goal_t *goal = NULL;
 
+#ifndef SMOKINGUNS
 #ifdef MISSIONPACK
 	if (gametype == GT_CTF || gametype == GT_1FCTF)
 #else
@@ -149,15 +154,19 @@ int BotSortTeamMatesByBaseTravelTime(bot_state_t *bs, int *teammates, int maxtea
 			goal = &blueobelisk;
 	}
 #endif
+#endif
+	if (!maxclients)
+		maxclients = trap_Cvar_VariableIntegerValue("sv_maxclients");
+
 	numteammates = 0;
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
 		//if no config string or no name
 		if (!strlen(buf) || !strlen(Info_ValueForKey(buf, "n"))) continue;
 		//skip spectators
 		if (atoi(Info_ValueForKey(buf, "t")) == TEAM_SPECTATOR) continue;
 		//
-		if (BotSameTeam(bs, i) && goal) {
+		if (BotSameTeam(bs, i)) {
 			//
 			traveltime = BotClientTravelTimeToGoal(i, goal);
 			//
@@ -184,6 +193,7 @@ int BotSortTeamMatesByBaseTravelTime(bot_state_t *bs, int *teammates, int maxtea
 BotSetTeamMateTaskPreference
 ==================
 */
+#ifndef SMOKINGUNS
 void BotSetTeamMateTaskPreference(bot_state_t *bs, int teammate, int preference) {
 	char teammatename[MAX_NETNAME];
 
@@ -191,12 +201,14 @@ void BotSetTeamMateTaskPreference(bot_state_t *bs, int teammate, int preference)
 	ClientName(teammate, teammatename, sizeof(teammatename));
 	strcpy(ctftaskpreferences[teammate].name, teammatename);
 }
+#endif
 
 /*
 ==================
 BotGetTeamMateTaskPreference
 ==================
 */
+#ifndef SMOKINGUNS
 int BotGetTeamMateTaskPreference(bot_state_t *bs, int teammate) {
 	char teammatename[MAX_NETNAME];
 
@@ -205,12 +217,14 @@ int BotGetTeamMateTaskPreference(bot_state_t *bs, int teammate) {
 	if (Q_stricmp(teammatename, ctftaskpreferences[teammate].name)) return 0;
 	return ctftaskpreferences[teammate].preference;
 }
+#endif
 
 /*
 ==================
 BotSortTeamMatesByTaskPreference
 ==================
 */
+#ifndef SMOKINGUNS
 int BotSortTeamMatesByTaskPreference(bot_state_t *bs, int *teammates, int numteammates) {
 	int defenders[MAX_CLIENTS], numdefenders;
 	int attackers[MAX_CLIENTS], numattackers;
@@ -243,6 +257,7 @@ int BotSortTeamMatesByTaskPreference(bot_state_t *bs, int *teammates, int numtea
 
 	return numteammates;
 }
+#endif
 
 /*
 ==================
@@ -273,7 +288,7 @@ BotSayTeamOrders
 ==================
 */
 void BotSayTeamOrder(bot_state_t *bs, int toclient) {
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	// voice chats only
 	char buf[MAX_MESSAGE_SIZE];
 
@@ -289,7 +304,7 @@ BotVoiceChat
 ==================
 */
 void BotVoiceChat(bot_state_t *bs, int toclient, char *voicechat) {
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	if (toclient == -1)
 		// voice only say team
 		trap_EA_Command(bs->client, va("vsay_team %s", voicechat));
@@ -305,7 +320,7 @@ BotVoiceChatOnly
 ==================
 */
 void BotVoiceChatOnly(bot_state_t *bs, int toclient, char *voicechat) {
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	if (toclient == -1)
 		// voice only say team
 		trap_EA_Command(bs->client, va("vosay_team %s", voicechat));
@@ -321,7 +336,7 @@ BotSayVoiceTeamOrder
 ==================
 */
 void BotSayVoiceTeamOrder(bot_state_t *bs, int toclient, char *voicechat) {
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	BotVoiceChat(bs, toclient, voicechat);
 #endif
 }
@@ -331,9 +346,10 @@ void BotSayVoiceTeamOrder(bot_state_t *bs, int toclient, char *voicechat) {
 BotCTFOrders
 ==================
 */
+#ifndef SMOKINGUNS
 void BotCTFOrders_BothFlagsNotAtBase(bot_state_t *bs) {
 	int numteammates, defenders, attackers, i, other;
-	int teammates[MAX_CLIENTS] = {0};
+	int teammates[MAX_CLIENTS];
 	char name[MAX_NETNAME], carriername[MAX_NETNAME];
 
 	numteammates = BotSortTeamMatesByBaseTravelTime(bs, teammates, sizeof(teammates));
@@ -439,12 +455,14 @@ void BotCTFOrders_BothFlagsNotAtBase(bot_state_t *bs) {
 		}
 	}
 }
+#endif
 
 /*
 ==================
 BotCTFOrders
 ==================
 */
+#ifndef SMOKINGUNS
 void BotCTFOrders_FlagNotAtBase(bot_state_t *bs) {
 	int numteammates, defenders, attackers, i;
 	int teammates[MAX_CLIENTS];
@@ -580,12 +598,14 @@ void BotCTFOrders_FlagNotAtBase(bot_state_t *bs) {
 		}
 	}
 }
+#endif
 
 /*
 ==================
 BotCTFOrders
 ==================
 */
+#ifndef SMOKINGUNS
 void BotCTFOrders_EnemyFlagNotAtBase(bot_state_t *bs) {
 	int numteammates, defenders, attackers, i, other;
 	int teammates[MAX_CLIENTS];
@@ -682,6 +702,7 @@ void BotCTFOrders_EnemyFlagNotAtBase(bot_state_t *bs) {
 		}
 	}
 }
+#endif
 
 
 /*
@@ -689,9 +710,10 @@ void BotCTFOrders_EnemyFlagNotAtBase(bot_state_t *bs) {
 BotCTFOrders
 ==================
 */
+#ifndef SMOKINGUNS
 void BotCTFOrders_BothFlagsAtBase(bot_state_t *bs) {
 	int numteammates, defenders, attackers, i;
-	int teammates[MAX_CLIENTS] = {0};
+	int teammates[MAX_CLIENTS];
 	char name[MAX_NETNAME];
 
 	//sort team mates by travel time to base
@@ -824,12 +846,14 @@ void BotCTFOrders_BothFlagsAtBase(bot_state_t *bs) {
 		}
 	}
 }
+#endif
 
 /*
 ==================
 BotCTFOrders
 ==================
 */
+#ifndef SMOKINGUNS
 void BotCTFOrders(bot_state_t *bs) {
 	int flagstatus;
 
@@ -844,6 +868,7 @@ void BotCTFOrders(bot_state_t *bs) {
 		case 3: BotCTFOrders_BothFlagsNotAtBase(bs); break;
 	}
 }
+#endif
 
 
 /*
@@ -881,9 +906,13 @@ void BotTeamOrders(bot_state_t *bs) {
 	int teammates[MAX_CLIENTS];
 	int numteammates, i;
 	char buf[MAX_INFO_STRING];
+	static int maxclients;
+
+	if (!maxclients)
+		maxclients = trap_Cvar_VariableIntegerValue("sv_maxclients");
 
 	numteammates = 0;
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
 		//if no config string or no name
 		if (!strlen(buf) || !strlen(Info_ValueForKey(buf, "n"))) continue;
@@ -933,7 +962,7 @@ void BotTeamOrders(bot_state_t *bs) {
 	}
 }
 
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 
 /*
 ==================
@@ -1016,7 +1045,7 @@ void Bot1FCTFOrders_FlagAtCenter(bot_state_t *bs) {
 			}
 		}
 	}
-	else { //aggressive
+	else { //agressive
 		//different orders based on the number of team mates
 		switch(numteammates) {
 			case 1: break;
@@ -1202,7 +1231,7 @@ void Bot1FCTFOrders_TeamHasFlag(bot_state_t *bs) {
 			}
 		}
 	}
-	else { //aggressive
+	else { //agressive
 		//different orders based on the number of team mates
 		switch(numteammates) {
 			case 1: break;
@@ -1366,7 +1395,7 @@ void Bot1FCTFOrders_EnemyHasFlag(bot_state_t *bs) {
 			}
 		}
 	}
-	else { //aggressive
+	else { //agressive
 		//different orders based on the number of team mates
 		switch(numteammates) {
 			case 1: break;
@@ -1513,7 +1542,7 @@ void Bot1FCTFOrders_EnemyDroppedFlag(bot_state_t *bs) {
 			}
 		}
 	}
-	else { //aggressive
+	else { //agressive
 		//different orders based on the number of team mates
 		switch(numteammates) {
 			case 1: break;
@@ -1749,7 +1778,7 @@ BotHarvesterOrders
 */
 void BotHarvesterOrders(bot_state_t *bs) {
 	int numteammates, defenders, attackers, i;
-	int teammates[MAX_CLIENTS] = {0};
+	int teammates[MAX_CLIENTS];
 	char name[MAX_NETNAME];
 
 	//sort team mates by travel time to base
@@ -1924,6 +1953,7 @@ int FindHumanTeamLeader(bot_state_t *bs) {
 BotTeamAI
 ==================
 */
+#ifndef SMOKINGUNS
 void BotTeamAI(bot_state_t *bs) {
 	int numteammates;
 	char netname[MAX_NETNAME];
@@ -1956,7 +1986,8 @@ void BotTeamAI(bot_state_t *bs) {
 				trap_BotEnterChat(bs->cs, 0, CHAT_TEAM);
 				BotSayVoiceTeamOrder(bs, -1, VOICECHAT_STARTLEADER);
 				ClientName(bs->client, netname, sizeof(netname));
-				Q_strncpyz(bs->teamleader, netname, sizeof(bs->teamleader));
+				strncpy(bs->teamleader, netname, sizeof(bs->teamleader));
+				bs->teamleader[sizeof(bs->teamleader)-1] = '\0';
 				bs->becometeamleader_time = 0;
 			}
 			return;
@@ -2073,4 +2104,5 @@ void BotTeamAI(bot_state_t *bs) {
 #endif
 	}
 }
+#endif
 

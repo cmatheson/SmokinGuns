@@ -1,21 +1,22 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -130,11 +131,11 @@ void GL_Cull( int cullType ) {
 
 	glState.faceCulling = cullType;
 
-	if ( cullType == CT_TWO_SIDED ) 
+	if ( cullType == CT_TWO_SIDED )
 	{
 		qglDisable( GL_CULL_FACE );
-	} 
-	else 
+	}
+	else
 	{
 		qboolean cullFront;
 		qglEnable( GL_CULL_FACE );
@@ -401,9 +402,9 @@ static void SetViewportAndScissor( void ) {
 	qglMatrixMode(GL_MODELVIEW);
 
 	// set the window clipping
-	qglViewport( backEnd.viewParms.viewportX, backEnd.viewParms.viewportY, 
+	qglViewport( backEnd.viewParms.viewportX, backEnd.viewParms.viewportY,
 		backEnd.viewParms.viewportWidth, backEnd.viewParms.viewportHeight );
-	qglScissor( backEnd.viewParms.viewportX, backEnd.viewParms.viewportY, 
+	qglScissor( backEnd.viewParms.viewportX, backEnd.viewParms.viewportY,
 		backEnd.viewParms.viewportWidth, backEnd.viewParms.viewportHeight );
 }
 
@@ -582,7 +583,7 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 				{
 					// hack the depth range to prevent view model from poking into walls
 					depthRange = qtrue;
-					
+
 					if(backEnd.currentEntity->e.renderfx & RF_CROSSHAIR)
 						isCrosshair = qtrue;
 				}
@@ -674,7 +675,7 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	}
 
 	// darken down any stencil shadows
-	RB_ShadowFinish();		
+	RB_ShadowFinish();
 
 	// add light flares on lights that aren't obscured
 	RB_RenderFlares();
@@ -737,6 +738,11 @@ void RE_StretchRaw (int x, int y, int w, int h, int cols, int rows, const byte *
 		return;
 	}
 	R_IssuePendingRenderCommands();
+
+#ifdef FRAMEBUFFER_AND_GLSL_SUPPORT
+	// Needed here to support cinematics
+	R_FrameBuffer_EndFrame();
+#endif
 
 	if ( tess.numIndexes ) {
 		RB_EndSurface();
@@ -1084,6 +1090,12 @@ const void	*RB_SwapBuffers( const void *data ) {
 		ri.Hunk_FreeTempMemory( stencilReadback );
 	}
 
+#ifdef FRAMEBUFFER_AND_GLSL_SUPPORT
+	// Check to render Framebuffer if still not done
+	if (!backEnd.projection2D) {
+		R_FrameBuffer_EndFrame();
+	}
+#endif
 
 	if ( !glState.finishCalled ) {
 		qglFinish();
@@ -1116,22 +1128,42 @@ void RB_ExecuteRenderCommands( const void *data ) {
 			data = RB_SetColor( data );
 			break;
 		case RC_STRETCH_PIC:
+#ifdef FRAMEBUFFER_AND_GLSL_SUPPORT
+			R_FrameBuffer_EndFrame();
+#endif
 			data = RB_StretchPic( data );
 			break;
 		case RC_DRAW_SURFS:
 			data = RB_DrawSurfs( data );
 			break;
 		case RC_DRAW_BUFFER:
+#ifdef FRAMEBUFFER_AND_GLSL_SUPPORT
+			data = useFrameBuffer ? RB_DrawFrameBuffer( data ) : RB_DrawBuffer( data );
+#else
 			data = RB_DrawBuffer( data );
+#endif
 			break;
 		case RC_SWAP_BUFFERS:
 			data = RB_SwapBuffers( data );
 			break;
+		//these two use a hack to let them copy the framebuffer effects too
 		case RC_SCREENSHOT:
+#ifdef FRAMEBUFFER_AND_GLSL_SUPPORT
+			R_FrameBufferUnBind();
+#endif
 			data = RB_TakeScreenshotCmd( data );
+#ifdef FRAMEBUFFER_AND_GLSL_SUPPORT
+			R_FrameBufferBind();
+#endif
 			break;
 		case RC_VIDEOFRAME:
+#ifdef FRAMEBUFFER_AND_GLSL_SUPPORT
+			R_FrameBufferUnBind();
+#endif
 			data = RB_TakeVideoFrameCmd( data );
+#ifdef FRAMEBUFFER_AND_GLSL_SUPPORT
+			R_FrameBufferBind();
+#endif
 			break;
 		case RC_COLORMASK:
 			data = RB_ColorMask(data);

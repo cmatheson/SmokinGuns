@@ -1,21 +1,22 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2005-2012 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -523,7 +524,10 @@ int AAS_AreaReachability(int areanum)
 {
 	if (areanum < 0 || areanum >= aasworld.numareas)
 	{
+		// Joe Kari: added #ifdef DEBUG , so it will stop bugging users with such a recurring and flooding error.
+#ifdef DEBUG
 		AAS_Error("AAS_AreaReachability: areanum %d out of range\n", areanum);
+#endif
 		return 0;
 	} //end if
 	return aasworld.areasettings[areanum].numreachableareas;
@@ -3933,6 +3937,7 @@ void AAS_SetWeaponJumpAreaFlags(void)
 	{
 		if (!AAS_ValueForBSPEpairKey(ent, "classname", classname, MAX_EPAIRKEY)) continue;
 		if (
+#ifndef SMOKINGUNS
 			!strcmp(classname, "item_armor_body") ||
 			!strcmp(classname, "item_armor_combat") ||
 			!strcmp(classname, "item_health_mega") ||
@@ -3945,6 +3950,25 @@ void AAS_SetWeaponJumpAreaFlags(void)
 			!strcmp(classname, "item_quad") ||
 			!strcmp(classname, "item_regen") ||
 			!strcmp(classname, "item_invulnerability"))
+#else
+			!strcmp(classname, "item_boiler_plate") ||
+			!strcmp(classname, "item_money") ||
+			!strcmp(classname, "item_scope") ||
+			!strcmp(classname, "item_belt") ||
+			!strcmp(classname, "weapon_winch66") ||
+			!strcmp(classname, "weapon_sharps") ||
+			!strcmp(classname, "weapon_lightning") ||
+			!strcmp(classname, "weapon_gatling") ||
+			!strcmp(classname, "weapon_remington58") ||
+			!strcmp(classname, "weapon_schofield") ||
+			!strcmp(classname, "weapon_peacemaker") ||
+			!strcmp(classname, "weapon_dynamite") ||
+			!strcmp(classname, "weapon_molotov") ||
+			!strcmp(classname, "weapon_knife") ||
+			!strcmp(classname, "weapon_shotgun") ||
+			!strcmp(classname, "weapon_sawedoff") ||
+			!strcmp(classname, "weapon_winch97"))
+#endif
 		{
 			if (AAS_VectorForBSPEpairKey(ent, "origin", origin))
 			{

@@ -1,26 +1,28 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2012 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 //
-// cg_drawtools.c -- helper functions called by cg_draw, cg_scoreboard, cg_info, etc
+// cg_drawtools.c -- helper functions called by cg_draw, cg_info, etc
 #include "cg_local.h"
 
 /*
@@ -91,7 +93,7 @@ void CG_DrawRect( float x, float y, float width, float height, float size, const
 	trap_R_SetColor( color );
 
   CG_DrawTopBottom(x, y, width, height, size);
-  CG_DrawSides(x, y + size, width, height - size * 2, size);
+  CG_DrawSides(x, y, width, height, size);
 
 	trap_R_SetColor( NULL );
 }
@@ -145,8 +147,8 @@ void CG_DrawChar( int x, int y, int width, int height, int ch ) {
 	size = 0.0625;
 
 	trap_R_DrawStretchPic( ax, ay, aw, ah,
-					   fcol, frow, 
-					   fcol + size, frow + size, 
+					   fcol, frow,
+					   fcol + size, frow + size,
 					   cgs.media.charsetShader );
 }
 
@@ -161,7 +163,7 @@ to a fixed color.
 Coordinates are at 640 by 480 virtual resolution
 ==================
 */
-void CG_DrawStringExt( int x, int y, const char *string, const float *setColor, 
+void CG_DrawStringExt( int x, int y, const char *string, const float *setColor,
 		qboolean forceColor, qboolean shadow, int charWidth, int charHeight, int maxChars ) {
 	vec4_t		color;
 	const char	*s;
@@ -231,11 +233,20 @@ void CG_DrawSmallString( int x, int y, const char *s, float alpha ) {
 
 	color[0] = color[1] = color[2] = 1.0;
 	color[3] = alpha;
+
+#ifndef SMOKINGUNS
 	CG_DrawStringExt( x, y, s, color, qfalse, qfalse, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, 0 );
+#else
+	CG_Text_Paint(x, y, 0.3f, color, s, 0, 0, 0);
+#endif
 }
 
 void CG_DrawSmallStringColor( int x, int y, const char *s, vec4_t color ) {
+#ifndef SMOKINGUNS
 	CG_DrawStringExt( x, y, s, color, qtrue, qfalse, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT, 0 );
+#else
+	CG_Text_Paint(x, y, 0.3f, color, s, 0, 0, 3);
+#endif
 }
 
 /*
@@ -295,7 +306,7 @@ void CG_TileClear( void ) {
 	w = cgs.glconfig.vidWidth;
 	h = cgs.glconfig.vidHeight;
 
-	if ( cg.refdef.x == 0 && cg.refdef.y == 0 && 
+	if ( cg.refdef.x == 0 && cg.refdef.y == 0 &&
 		cg.refdef.width == w && cg.refdef.height == h ) {
 		return;		// full screen rendering
 	}
@@ -364,8 +375,14 @@ float *CG_TeamColor( int team ) {
 
 	switch ( team ) {
 	case TEAM_RED:
+#ifdef SMOKINGUNS
+	case TEAM_RED_SPECTATOR:
+#endif
 		return red;
 	case TEAM_BLUE:
+#ifdef SMOKINGUNS
+	case TEAM_BLUE_SPECTATOR:
+#endif
 		return blue;
 	case TEAM_SPECTATOR:
 		return spectator;
@@ -426,7 +443,7 @@ CG_ColorForHealth
 */
 void CG_ColorForHealth( vec4_t hcolor ) {
 
-	CG_GetColorForHealth( cg.snap->ps.stats[STAT_HEALTH], 
+	CG_GetColorForHealth( cg.snap->ps.stats[STAT_HEALTH],
 		cg.snap->ps.stats[STAT_ARMOR], hcolor );
 }
 
@@ -443,6 +460,7 @@ static int	propMap[128][3] = {
 {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1},
 {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1}, {0, 0, -1},
 
+#ifndef SMOKINGUNS
 {0, 0, PROP_SPACE_WIDTH},		// SPACE
 {11, 122, 7},	// !
 {154, 181, 14},	// "
@@ -543,6 +561,110 @@ static int	propMap[128][3] = {
 {11, 181, 5},	// |
 {180, 152, 13},	// }
 {79, 93, 17},	// ~
+#else
+{0, 0, PROP_SPACE_WIDTH},		// SPACE
+{7, 160, 5},	// !
+{71, 223, 15},	// "
+{117, 222, 18},	// #
+{61, 159, 16},	// $
+{87, 159, 22},	// %
+{137, 160, 14},	// &
+{6, 127, 6},	// '
+{176, 159, 5},	// (
+{189, 159, 6},	// )
+{160, 156, 8},	// *
+{29, 194, 9},	// +
+{141, 223, 5},	// ,
+{42, 130, 10},	// -
+{43, 223, 6},	// .
+{130, 190, 16},	// /
+
+{6, 97, 15},	// 0
+{30, 97, 10},	// 1
+{48, 97, 14},	// 2
+{71, 97, 14},	// 3
+{94, 97, 16},	// 4
+{118, 97, 14},	// 5
+{139, 97, 15},	// 6
+{163, 97, 13},	// 7
+{185, 97, 15},	// 8
+{208, 97, 15},	// 9
+{29, 223, 6},	// :
+{15,223, 6},	// ;
+{129, 129, 16},	// <
+{60, 130, 9},	// =
+{154, 129, 16},	// >
+{91, 221, 13},	// ?
+
+{28, 160, 24},	// @
+{7, 4, 19},		// A
+{35, 4, 19},	// B
+{61, 4, 19},	// C
+{88, 4, 20},	// D
+{116, 4, 18},	// E
+{142, 4, 17},	// F
+{167, 4, 18},	// G
+{195, 4, 21},	// H
+{225, 4, 10},	// I
+{243, 4, 11},	// J
+
+{6, 35, 19},	// K
+{33, 35, 16},	// L
+{57, 35, 27},	// M
+{94, 35, 22},	// N
+{124, 35, 20},	// O
+{153, 35, 18},	// P
+{179, 35, 20},	// Q
+{207, 35, 19},	// R
+{235, 35, 18},	// S
+
+{6, 66, 18},	// T
+{32, 66, 20},	// U
+{61, 66, 20},	// V
+{89, 66, 28},	// W
+{125, 66, 23},	// X
+{156, 66, 20},	// Y
+{184, 66, 18},	// Z
+{57, 192, 7},	// [
+{105, 190, 16},	// '\'
+{79, 192, 8},	// ]
+{115, 158, 16},	// ^
+{6, 194, 14},	// _
+
+{6, 127, 6},	// '
+{7, 4, 19},		// A
+{35, 4, 19},	// B
+{61, 4, 19},	// C
+{88, 4, 20},	// D
+{116, 4, 18},	// E
+{142, 4, 17},	// F
+{167, 4, 18},	// G
+{195, 4, 21},	// H
+{225, 4, 10},	// I
+{243, 4, 11},	// J
+
+{6, 35, 19},	// K
+{33, 35, 16},	// L
+{57, 35, 27},	// M
+{94, 35, 22},	// N
+{124, 35, 20},	// O
+{153, 35, 18},	// P
+{179, 35, 20},	// Q
+{207, 35, 19},	// R
+{235, 35, 18},	// S
+
+{6, 66, 18},	// T
+{32, 66, 20},	// U
+{61, 66, 20},	// V
+{89, 66, 28},	// W
+{125, 66, 23},	// X
+{156, 66, 20},	// Y
+{184, 66, 18},	// Z
+{164, 207, 11},	// {
+{6, 221, 2},	// |
+{184, 207, 11},	// }
+{91, 130, 16},	// ~
+#endif
 {0, 0, -1}		// DEL
 };
 
@@ -602,7 +724,7 @@ static void UI_DrawBannerString2( int x, int y, const char* str, vec4_t color )
 
 	// draw the colored text
 	trap_R_SetColor( color );
-	
+
 	ax = x * cgs.screenXScale + cgs.screenXBias;
 	ay = y * cgs.screenYScale;
 
@@ -667,7 +789,7 @@ void UI_DrawBannerString( int x, int y, const char* str, int style, vec4_t color
 
 	if ( style & UI_DROPSHADOW ) {
 		drawcolor[0] = drawcolor[1] = drawcolor[2] = 0;
-		drawcolor[3] = color[3];
+		drawcolor[3] = 0.5;// patch colored loading screen: implement colored dropshadows
 		UI_DrawBannerString2( x+2, y+2, str, drawcolor );
 	}
 
@@ -686,7 +808,10 @@ int UI_ProportionalStringWidth( const char* str ) {
 	while ( *s ) {
 		ch = *s & 127;
 		charWidth = propMap[ch][2];
-		if ( charWidth != -1 ) {
+		if ( Q_IsColorString( s ) ) {// patch colored loading screen: implement colored dropshadows
+			s += 2;
+			continue;
+		} else if ( charWidth != -1 ) {
 			width += charWidth;
 			width += PROP_GAP_WIDTH;
 		}
@@ -697,7 +822,11 @@ int UI_ProportionalStringWidth( const char* str ) {
 	return width;
 }
 
+#ifndef SMOKINGUNS
 static void UI_DrawProportionalString2( int x, int y, const char* str, vec4_t color, float sizeScale, qhandle_t charset )
+#else
+void UI_DrawProportionalString2( int x, int y, const char* str, vec4_t color, float sizeScale, qhandle_t charset )
+#endif
 {
 	const char* s;
 	unsigned char	ch;
@@ -709,10 +838,11 @@ static void UI_DrawProportionalString2( int x, int y, const char* str, vec4_t co
 	float	fcol;
 	float	fwidth;
 	float	fheight;
+	vec4_t	newColor;
 
 	// draw the colored text
 	trap_R_SetColor( color );
-	
+
 	ax = x * cgs.screenXScale + cgs.screenXBias;
 	ay = y * cgs.screenYScale;
 
@@ -720,7 +850,22 @@ static void UI_DrawProportionalString2( int x, int y, const char* str, vec4_t co
 	while ( *s )
 	{
 		ch = *s & 127;
-		if ( ch == ' ' ) {
+		// TheDoctor: Colored loading screen: implement colored dropshadows
+		if ( Q_IsColorString( s ) ) {
+			memcpy( newColor, g_color_table[ColorIndex(*(s+1))], sizeof( newColor ) );
+			newColor[3] = color[3];
+			if (color[0]!=1 && color[1]!=1 && color[2]!=1 && color[3]==0.5) {
+			    newColor[0]*=0.25;
+			    newColor[1]*=0.25;
+			    newColor[2]*=0.25;
+			    newColor[3]=0.85;
+			} else {
+			    newColor[3]=1;
+			}
+			trap_R_SetColor( newColor );
+			s += 2;
+			continue;
+		} else if ( ch == ' ' ) {
 			aw = (float)PROP_SPACE_WIDTH * cgs.screenXScale * sizeScale;
 		} else if ( propMap[ch][2] != -1 ) {
 			fcol = (float)propMap[ch][0] / 256.0f;
@@ -748,7 +893,12 @@ UI_ProportionalSizeScale
 */
 float UI_ProportionalSizeScale( int style ) {
 	if(  style & UI_SMALLFONT ) {
+#ifndef SMOKINGUNS
 		return 0.75;
+#else
+// Tequila comment: Adjusted the scale for small ui font
+		return 0.45;
+#endif
 	}
 
 	return 1.00;
@@ -785,7 +935,7 @@ void UI_DrawProportionalString( int x, int y, const char* str, int style, vec4_t
 
 	if ( style & UI_DROPSHADOW ) {
 		drawcolor[0] = drawcolor[1] = drawcolor[2] = 0;
-		drawcolor[3] = color[3];
+		drawcolor[3] = 0.5;// patch colored loading screen: implement colored dropshadows
 		UI_DrawProportionalString2( x+2, y+2, str, drawcolor, sizeScale, cgs.media.charsetProp );
 	}
 
@@ -798,6 +948,9 @@ void UI_DrawProportionalString( int x, int y, const char* str, int style, vec4_t
 		return;
 	}
 
+#ifndef SMOKINGUNS
+// Tequila comment: Removed that as it is not used: the charset is not
+// existing and if this is enabled, the loading stage texts are not shown
 	if ( style & UI_PULSE ) {
 		drawcolor[0] = color[0] * 0.8;
 		drawcolor[1] = color[1] * 0.8;
@@ -812,6 +965,7 @@ void UI_DrawProportionalString( int x, int y, const char* str, int style, vec4_t
 		UI_DrawProportionalString2( x, y, str, drawcolor, sizeScale, cgs.media.charsetPropGlow );
 		return;
 	}
+#endif
 
 	UI_DrawProportionalString2( x, y, str, color, sizeScale, cgs.media.charsetProp );
 }

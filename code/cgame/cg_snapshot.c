@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -55,7 +57,13 @@ CG_TransitionEntity
 cent->nextState is moved to cent->currentState and events are fired
 ===============
 */
+#ifndef SMOKINGUNS
 static void CG_TransitionEntity( centity_t *cent ) {
+#else
+//unlagged - early transitioning
+// used to be static, now needed to transition entities from within cg_ents.c
+void CG_TransitionEntity( centity_t *cent ) {
+#endif
 	cent->currentState = cent->nextState;
 	cent->currentValid = qtrue;
 
@@ -76,8 +84,11 @@ static void CG_TransitionEntity( centity_t *cent ) {
 ==================
 CG_SetInitialSnapshot
 
-This will only happen on the very first snapshot.
-All other times will use CG_TransitionSnapshot instead.
+This will only happen on the very first snapshot, or
+on tourney restarts.  All other times will use
+CG_TransitionSnapshot instead.
+
+FIXME: Also called by map_restart?
 ==================
 */
 void CG_SetInitialSnapshot( snapshot_t *snap ) {
@@ -90,7 +101,11 @@ void CG_SetInitialSnapshot( snapshot_t *snap ) {
 	BG_PlayerStateToEntityState( &snap->ps, &cg_entities[ snap->ps.clientNum ].currentState, qfalse );
 
 	// sort out solid entities
+#ifndef SMOKINGUNS
 	CG_BuildSolidList();
+#else
+	CG_BuildSolidList(qfalse);
+#endif
 
 	CG_ExecuteNewServerCommands( snap->serverCommandSequence );
 
@@ -137,8 +152,8 @@ static void CG_TransitionSnapshot( void ) {
 	// execute any server string commands before transitioning entities
 	CG_ExecuteNewServerCommands( cg.nextSnap->serverCommandSequence );
 
-	// if we had a map_restart, set everything with initial
-	if ( cg.mapRestart ) {
+	// if we had a map_restart, set everthing with initial
+	if ( !cg.snap ) {
 	}
 
 	// clear the currentValid flag for all entities in the existing snapshot
@@ -177,7 +192,11 @@ static void CG_TransitionSnapshot( void ) {
 
 		// if we are not doing client side movement prediction for any
 		// reason, then the client events and view changes will be issued now
+#ifndef SMOKINGUNS
 		if ( cg.demoPlayback || (cg.snap->ps.pm_flags & PMF_FOLLOW)
+#else
+		if ( cg.demoPlayback || ((cg.snap->ps.pm_flags & PMF_FOLLOW) && !(cg.snap->ps.pm_type == PM_CHASECAM))
+#endif
 			|| cg_nopredict.integer || cg_synchronousClients.integer ) {
 			CG_TransitionPlayerState( ps, ops );
 		}
@@ -213,7 +232,7 @@ static void CG_SetNextSnap( snapshot_t *snap ) {
 
 		// if this frame is a teleport, or the entity wasn't in the
 		// previous frame, don't interpolate
-		if ( !cent->currentValid || ( ( cent->currentState.eFlags ^ es->eFlags ) & EF_TELEPORT_BIT )  ) {
+		if ( !cent->currentValid || ( ( cent->currentState.eFlags ^ es->eFlags ) & EF_TELEPORT_BIT ) ) {
 			cent->interpolate = qfalse;
 		} else {
 			cent->interpolate = qtrue;
@@ -239,7 +258,11 @@ static void CG_SetNextSnap( snapshot_t *snap ) {
 	}
 
 	// sort out solid entities
+#ifndef SMOKINGUNS
 	CG_BuildSolidList();
+#else
+	CG_BuildSolidList(qfalse);
+#endif
 }
 
 
@@ -257,10 +280,12 @@ static snapshot_t *CG_ReadNextSnapshot( void ) {
 	qboolean	r;
 	snapshot_t	*dest;
 
+#ifndef SMOKINGUNS
 	if ( cg.latestSnapshotNum > cgs.processedSnapshotNum + 1000 ) {
 		CG_Printf( "WARNING: CG_ReadNextSnapshot: way out of range, %i > %i\n", 
 			cg.latestSnapshotNum, cgs.processedSnapshotNum );
 	}
+#endif
 
 	while ( cgs.processedSnapshotNum < cg.latestSnapshotNum ) {
 		// decide which of the two slots to load it into
@@ -273,6 +298,26 @@ static snapshot_t *CG_ReadNextSnapshot( void ) {
 		// try to read the snapshot from the client system
 		cgs.processedSnapshotNum++;
 		r = trap_GetSnapshot( cgs.processedSnapshotNum, dest );
+
+#ifdef SMOKINGUNS
+//unlagged - lag simulation #1
+		// the client wants latent snaps and the just-read snapshot is valid
+		if ( cg_latentSnaps.integer && r ) {
+			int i = 0, time = dest->serverTime;
+
+			// keep grabbing one snapshot earlier until we get to the right time
+			while ( dest->serverTime > time - cg_latentSnaps.integer * (1000 / sv_fps.integer) ) {
+				if ( !(r = trap_GetSnapshot( cgs.processedSnapshotNum - i, dest )) ) {
+					// the snapshot is not valid, so stop here
+					break;
+				}
+
+				// go back one more
+				i++;
+			}
+		}
+//unlagged - lag simulation #1
+#endif
 
 		// FIXME: why would trap_GetSnapshot return a snapshot with the same server time
 		if ( cg.snap && r && dest->serverTime == cg.snap->serverTime ) {
@@ -330,7 +375,19 @@ void CG_ProcessSnapshots( void ) {
 	if ( n != cg.latestSnapshotNum ) {
 		if ( n < cg.latestSnapshotNum ) {
 			// this should never happen
+#ifndef SMOKINGUNS
 			CG_Error( "CG_ProcessSnapshots: n < cg.latestSnapshotNum" );
+#else
+//unlagged - lag simulation #1
+			// this may actually happen with lag simulation going on
+			if ( cg_latentSnaps.integer ) {
+				CG_Printf( "WARNING: CG_ProcessSnapshots: n < cg.latestSnapshotNum\n" );
+			}
+			else {
+				CG_Error( "CG_ProcessSnapshots: n < cg.latestSnapshotNum" );
+			}
+//unlagged - lag simulation #1
+#endif
 		}
 		cg.latestSnapshotNum = n;
 	}
@@ -371,7 +428,19 @@ void CG_ProcessSnapshots( void ) {
 
 			// if time went backwards, we have a level restart
 			if ( cg.nextSnap->serverTime < cg.snap->serverTime ) {
+#ifndef SMOKINGUNS
 				CG_Error( "CG_ProcessSnapshots: Server time went backwards" );
+#else
+//unlagged - lag simulation #1
+				// this may actually happen with lag simulation going on
+				if ( cg_latentSnaps.integer ) {
+					CG_Printf( "WARNING: CG_ProcessSnapshots: Server time went backwards\n" );
+				}
+				else {
+				CG_Error( "CG_ProcessSnapshots: Server time went backwards" );
+				}
+//unlagged - lag simulation #1
+#endif
 			}
 		}
 

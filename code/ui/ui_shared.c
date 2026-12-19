@@ -1,33 +1,35 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
-// 
-// string allocation/management
+//
+// string allocation/managment
 
 #include "ui_shared.h"
 
-#define SCROLL_TIME_START					500
-#define SCROLL_TIME_ADJUST				150
+#define SCROLL_TIME_START			500
+#define SCROLL_TIME_ADJUST			150
 #define SCROLL_TIME_ADJUSTOFFSET	40
-#define SCROLL_TIME_FLOOR					20
+#define SCROLL_TIME_FLOOR			20
 
 typedef struct scrollInfo_s {
 	int nextScrollTime;
@@ -54,8 +56,8 @@ static qboolean g_editingField = qfalse;
 static itemDef_t *g_bindItem = NULL;
 static itemDef_t *g_editItem = NULL;
 
-menuDef_t Menus[MAX_MENUS];      // defined menus
-int menuCount = 0;               // how many
+menuDef_t Menus[MAX_MENUS];		// defined menus
+int menuCount = 0;				// how many
 
 menuDef_t *menuStack[MAX_OPEN_MENUS];
 int openMenuCount = 0;
@@ -88,16 +90,16 @@ static int		allocPoint, outOfMemory;
 ===============
 UI_Alloc
 ===============
-*/				  
+*/
 void *UI_Alloc( int size ) {
-	char	*p; 
+	char	*p;
 
 	if ( allocPoint + size > MEM_POOL_SIZE ) {
 		outOfMemory = qtrue;
 		if (DC->Print) {
 			DC->Print("UI_Alloc: Failure. Out of memory!\n");
 		}
-    //DC->trap_Print(S_COLOR_YELLOW"WARNING: UI Out of Memory!\n");
+		//DC->trap_Print(S_COLOR_YELLOW"WARNING: UI Out of Memory!\n");
 		return NULL;
 	}
 
@@ -197,10 +199,7 @@ const char *String_Alloc(const char *p) {
 			str = str->next;
 		}
 
-		str  = UI_Alloc(sizeof(stringDef_t));
-		if (!str) {
-			return NULL;
-		}
+		str = UI_Alloc(sizeof(stringDef_t));
 		str->next = NULL;
 		str->str = &strPool[ph];
 		if (last) {
@@ -255,7 +254,7 @@ void String_Init(void) {
 PC_SourceWarning
 =================
 */
-static Q_PRINTF_FUNC(2, 3) void PC_SourceWarning(int handle, char *format, ...) {
+static __attribute__ ((format (printf, 2, 3))) void PC_SourceWarning(int handle, char *format, ...) {
 	int line;
 	char filename[128];
 	va_list argptr;
@@ -278,7 +277,7 @@ static Q_PRINTF_FUNC(2, 3) void PC_SourceWarning(int handle, char *format, ...) 
 PC_SourceError
 =================
 */
-static Q_PRINTF_FUNC(2, 3) void PC_SourceError(int handle, char *format, ...) {
+static __attribute__ ((format (printf, 2, 3))) void PC_SourceError(int handle, char *format, ...) {
 	int line;
 	char filename[128];
 	va_list argptr;
@@ -420,8 +419,6 @@ qboolean PC_Int_Parse(int handle, int *i) {
 	pc_token_t token;
 	int negative = qfalse;
 
-	if (!i)
-		return qfalse;
 	if (!trap_PC_ReadToken(handle, &token))
 		return qfalse;
 	if (token.string[0] == '-') {
@@ -501,9 +498,9 @@ qboolean PC_String_Parse(int handle, const char **out) {
 
 	if (!trap_PC_ReadToken(handle, &token))
 		return qfalse;
-	
+
 	*(out) = String_Alloc(token.string);
-    return qtrue;
+	return qtrue;
 }
 
 /*
@@ -516,13 +513,13 @@ qboolean PC_Script_Parse(int handle, const char **out) {
 	pc_token_t token;
 
 	memset(script, 0, sizeof(script));
-	// scripts start with { and have ; separated command lists.. commands are command, arg.. 
+	// scripts start with { and have ; separated command lists.. commands are command, arg..
 	// basically we want everything between the { } as it will be interpreted at run time
-  
+
 	if (!trap_PC_ReadToken(handle, &token))
 		return qfalse;
 	if (Q_stricmp(token.string, "{") != 0) {
-	    return qfalse;
+		return qfalse;
 	}
 
 	while ( 1 ) {
@@ -545,7 +542,7 @@ qboolean PC_Script_Parse(int handle, const char **out) {
 }
 
 // display, window, menu, item code
-// 
+//
 
 /*
 ==================
@@ -560,7 +557,7 @@ void Init_Display(displayContextDef_t *dc) {
 
 
 
-// type and style painting 
+// type and style painting
 
 void GradientBar_Paint(rectDef_t *rect, vec4_t color) {
 	// gradient bar takes two paints
@@ -575,7 +572,7 @@ void GradientBar_Paint(rectDef_t *rect, vec4_t color) {
 Window_Init
 
 Initializes a window structure ( windowDef_t ) with defaults
- 
+
 ==================
 */
 void Window_Init(Window *w) {
@@ -586,196 +583,191 @@ void Window_Init(Window *w) {
 }
 
 void Fade(int *flags, float *f, float clamp, int *nextTime, int offsetTime, qboolean bFlags, float fadeAmount) {
-  if (*flags & (WINDOW_FADINGOUT | WINDOW_FADINGIN)) {
-    if (DC->realTime > *nextTime) {
-      *nextTime = DC->realTime + offsetTime;
-      if (*flags & WINDOW_FADINGOUT) {
-        *f -= fadeAmount;
-        if (bFlags && *f <= 0.0) {
-          *flags &= ~(WINDOW_FADINGOUT | WINDOW_VISIBLE);
-        }
-      } else {
-        *f += fadeAmount;
-        if (*f >= clamp) {
-          *f = clamp;
-          if (bFlags) {
-            *flags &= ~WINDOW_FADINGIN;
-          }
-        }
-      }
-    }
-  }
+	if (*flags & (WINDOW_FADINGOUT | WINDOW_FADINGIN)) {
+		if (DC->realTime > *nextTime) {
+			*nextTime = DC->realTime + offsetTime;
+			if (*flags & WINDOW_FADINGOUT) {
+				*f -= fadeAmount;
+				if (bFlags && *f <= 0.0) {
+					*flags &= ~(WINDOW_FADINGOUT | WINDOW_VISIBLE);
+				}
+			} else {
+				*f += fadeAmount;
+				if (*f >= clamp) {
+					*f = clamp;
+					if (bFlags) {
+						*flags &= ~WINDOW_FADINGIN;
+					}
+				}
+			}
+		}
+	}
 }
 
 
 
 void Window_Paint(Window *w, float fadeAmount, float fadeClamp, float fadeCycle) {
-  //float bordersize = 0;
-  vec4_t color = {0};
-  rectDef_t fillRect;
+	//float bordersize = 0;
+	vec4_t color;
+	rectDef_t fillRect = w->rect;
 
-  if ( w == NULL ) {
-    return;
-  }
 
-  if (debugMode) {
-    color[0] = color[1] = color[2] = color[3] = 1;
-    DC->drawRect(w->rect.x, w->rect.y, w->rect.w, w->rect.h, 1, color);
-  }
+	if (debugMode) {
+		color[0] = color[1] = color[2] = color[3] = 1;
+		DC->drawRect(w->rect.x, w->rect.y, w->rect.w, w->rect.h, 1, color);
+	}
 
-  if (w->style == 0 && w->border == 0) {
-    return;
-  }
+	if (w == NULL || (w->style == 0 && w->border == 0)) {
+		return;
+	}
 
-  fillRect = w->rect;
+	if (w->border != 0) {
+		fillRect.x += w->borderSize;
+		fillRect.y += w->borderSize;
+		fillRect.w -= w->borderSize + 1;
+		fillRect.h -= w->borderSize + 1;
+	}
 
-  if (w->border != 0) {
-    fillRect.x += w->borderSize;
-    fillRect.y += w->borderSize;
-    fillRect.w -= w->borderSize + 1;
-    fillRect.h -= w->borderSize + 1;
-  }
-
-  if (w->style == WINDOW_STYLE_FILLED) {
-    // box, but possible a shader that needs filled
+	if (w->style == WINDOW_STYLE_FILLED) {
+		// box, but possible a shader that needs filled
 		if (w->background) {
-		  Fade(&w->flags, &w->backColor[3], fadeClamp, &w->nextTime, fadeCycle, qtrue, fadeAmount);
-      DC->setColor(w->backColor);
-	    DC->drawHandlePic(fillRect.x, fillRect.y, fillRect.w, fillRect.h, w->background);
-		  DC->setColor(NULL);
+			Fade(&w->flags, &w->backColor[3], fadeClamp, &w->nextTime, fadeCycle, qtrue, fadeAmount);
+			DC->setColor(w->backColor);
+			DC->drawHandlePic(fillRect.x, fillRect.y, fillRect.w, fillRect.h, w->background);
+			DC->setColor(NULL);
 		} else {
-	    DC->fillRect(fillRect.x, fillRect.y, fillRect.w, fillRect.h, w->backColor);
+			DC->fillRect(fillRect.x, fillRect.y, fillRect.w, fillRect.h, w->backColor);
 		}
-  } else if (w->style == WINDOW_STYLE_GRADIENT) {
-    GradientBar_Paint(&fillRect, w->backColor);
-    // gradient bar
-  } else if (w->style == WINDOW_STYLE_SHADER) {
-    if (w->flags & WINDOW_FORECOLORSET) {
-      DC->setColor(w->foreColor);
-    }
-    DC->drawHandlePic(fillRect.x, fillRect.y, fillRect.w, fillRect.h, w->background);
-    DC->setColor(NULL);
-  } else if (w->style == WINDOW_STYLE_TEAMCOLOR) {
-    if (DC->getTeamColor) {
-      DC->getTeamColor(&color);
-      DC->fillRect(fillRect.x, fillRect.y, fillRect.w, fillRect.h, color);
-    }
-  } else if (w->style == WINDOW_STYLE_CINEMATIC) {
+	} else if (w->style == WINDOW_STYLE_GRADIENT) {
+		GradientBar_Paint(&fillRect, w->backColor);
+		// gradient bar
+	} else if (w->style == WINDOW_STYLE_SHADER) {
+		if (w->flags & WINDOW_FORECOLORSET) {
+			DC->setColor(w->foreColor);
+		}
+		DC->drawHandlePic(fillRect.x, fillRect.y, fillRect.w, fillRect.h, w->background);
+		DC->setColor(NULL);
+	} else if (w->style == WINDOW_STYLE_TEAMCOLOR) {
+		if (DC->getTeamColor) {
+			DC->getTeamColor(&color);
+			DC->fillRect(fillRect.x, fillRect.y, fillRect.w, fillRect.h, color);
+		}
+	} else if (w->style == WINDOW_STYLE_CINEMATIC) {
 		if (w->cinematic == -1) {
 			w->cinematic = DC->playCinematic(w->cinematicName, fillRect.x, fillRect.y, fillRect.w, fillRect.h);
 			if (w->cinematic == -1) {
 				w->cinematic = -2;
 			}
-		} 
+		}
 		if (w->cinematic >= 0) {
-	    DC->runCinematicFrame(w->cinematic);
+			DC->runCinematicFrame(w->cinematic);
 			DC->drawCinematic(w->cinematic, fillRect.x, fillRect.y, fillRect.w, fillRect.h);
 		}
-  }
+	}
 
-  if (w->border == WINDOW_BORDER_FULL) {
-    // full
-    // HACK HACK HACK
-    if (w->style == WINDOW_STYLE_TEAMCOLOR) {
-      if (color[0] > 0) { 
-        // red
-        color[0] = 1;
-        color[1] = color[2] = .5;
+	if (w->border == WINDOW_BORDER_FULL) {
+		// full
+		// HACK HACK HACK
+		if (w->style == WINDOW_STYLE_TEAMCOLOR) {
+			if (color[0] > 0) {
+				// red
+				color[0] = 1;
+				color[1] = color[2] = .5;
 
-      } else {
-        color[2] = 1;
-        color[0] = color[1] = .5;
-      }
-      color[3] = 1;
-      DC->drawRect(w->rect.x, w->rect.y, w->rect.w, w->rect.h, w->borderSize, color);
-    } else {
-      DC->drawRect(w->rect.x, w->rect.y, w->rect.w, w->rect.h, w->borderSize, w->borderColor);
-    }
-  } else if (w->border == WINDOW_BORDER_HORZ) {
-    // top/bottom
-    DC->setColor(w->borderColor);
-    DC->drawTopBottom(w->rect.x, w->rect.y, w->rect.w, w->rect.h, w->borderSize);
-  	DC->setColor( NULL );
-  } else if (w->border == WINDOW_BORDER_VERT) {
-    // left right
-    DC->setColor(w->borderColor);
-    DC->drawSides(w->rect.x, w->rect.y, w->rect.w, w->rect.h, w->borderSize);
-  	DC->setColor( NULL );
-  } else if (w->border == WINDOW_BORDER_KCGRADIENT) {
-    // this is just two gradient bars along each horz edge
-    rectDef_t r = w->rect;
-    r.h = w->borderSize;
-    GradientBar_Paint(&r, w->borderColor);
-    r.y = w->rect.y + w->rect.h - 1;
-    GradientBar_Paint(&r, w->borderColor);
-  }
+			} else {
+				color[2] = 1;
+				color[0] = color[1] = .5;
+			}
+			color[3] = 1;
+			DC->drawRect(w->rect.x, w->rect.y, w->rect.w, w->rect.h, w->borderSize, color);
+		} else {
+			DC->drawRect(w->rect.x, w->rect.y, w->rect.w, w->rect.h, w->borderSize, w->borderColor);
+		}
+	} else if (w->border == WINDOW_BORDER_HORZ) {
+		// top/bottom
+		DC->setColor(w->borderColor);
+		DC->drawTopBottom(w->rect.x, w->rect.y, w->rect.w, w->rect.h, w->borderSize);
+		DC->setColor( NULL );
+	} else if (w->border == WINDOW_BORDER_VERT) {
+		// left right
+		DC->setColor(w->borderColor);
+		DC->drawSides(w->rect.x, w->rect.y, w->rect.w, w->rect.h, w->borderSize);
+		DC->setColor( NULL );
+	} else if (w->border == WINDOW_BORDER_KCGRADIENT) {
+		// this is just two gradient bars along each horz edge
+		rectDef_t r = w->rect;
+		r.h = w->borderSize;
+		GradientBar_Paint(&r, w->borderColor);
+		r.y = w->rect.y + w->rect.h - 1;
+		GradientBar_Paint(&r, w->borderColor);
+	}
 
 }
 
 
 void Item_SetScreenCoords(itemDef_t *item, float x, float y) {
-  
-  if (item == NULL) {
-    return;
-  }
 
-  if (item->window.border != 0) {
-    x += item->window.borderSize;
-    y += item->window.borderSize;
-  }
+	if (item == NULL) {
+		return;
+	}
 
-  item->window.rect.x = x + item->window.rectClient.x;
-  item->window.rect.y = y + item->window.rectClient.y;
-  item->window.rect.w = item->window.rectClient.w;
-  item->window.rect.h = item->window.rectClient.h;
+	if (item->window.border != 0) {
+		x += item->window.borderSize;
+		y += item->window.borderSize;
+	}
 
-  // force the text rects to recompute
-  item->textRect.w = 0;
-  item->textRect.h = 0;
+	item->window.rect.x = x + item->window.rectClient.x;
+	item->window.rect.y = y + item->window.rectClient.y;
+	item->window.rect.w = item->window.rectClient.w;
+	item->window.rect.h = item->window.rectClient.h;
+
+	// force the text rects to recompute
+	item->textRect.w = 0;
+	item->textRect.h = 0;
 }
 
 // FIXME: consolidate this with nearby stuff
 void Item_UpdatePosition(itemDef_t *item) {
-  float x, y;
-  menuDef_t *menu;
-  
-  if (item == NULL || item->parent == NULL) {
-    return;
-  }
+	float x, y;
+	menuDef_t *menu;
 
-  menu = item->parent;
+	if (item == NULL || item->parent == NULL) {
+		return;
+	}
 
-  x = menu->window.rect.x;
-  y = menu->window.rect.y;
-  
-  if (menu->window.border != 0) {
-    x += menu->window.borderSize;
-    y += menu->window.borderSize;
-  }
+	menu = item->parent;
 
-  Item_SetScreenCoords(item, x, y);
+	x = menu->window.rect.x;
+	y = menu->window.rect.y;
+
+	if (menu->window.border != 0) {
+		x += menu->window.borderSize;
+		y += menu->window.borderSize;
+	}
+
+	Item_SetScreenCoords(item, x, y);
 
 }
 
 // menus
 void Menu_UpdatePosition(menuDef_t *menu) {
-  int i;
-  float x, y;
+	int i;
+	float x, y;
 
-  if (menu == NULL) {
-    return;
-  }
-  
-  x = menu->window.rect.x;
-  y = menu->window.rect.y;
-  if (menu->window.border != 0) {
-    x += menu->window.borderSize;
-    y += menu->window.borderSize;
-  }
+	if (menu == NULL) {
+		return;
+	}
 
-  for (i = 0; i < menu->itemCount; i++) {
-    Item_SetScreenCoords(menu->items[i], x, y);
-  }
+	x = menu->window.rect.x;
+	y = menu->window.rect.y;
+	if (menu->window.border != 0) {
+		x += menu->window.borderSize;
+		y += menu->window.borderSize;
+	}
+
+	for (i = 0; i < menu->itemCount; i++) {
+		Item_SetScreenCoords(menu->items[i], x, y);
+	}
 }
 
 void Menu_PostParse(menuDef_t *menu) {
@@ -792,179 +784,179 @@ void Menu_PostParse(menuDef_t *menu) {
 }
 
 itemDef_t *Menu_ClearFocus(menuDef_t *menu) {
-  int i;
-  itemDef_t *ret = NULL;
+	int i;
+	itemDef_t *ret = NULL;
 
-  if (menu == NULL) {
-    return NULL;
-  }
+	if (menu == NULL) {
+		return NULL;
+	}
 
-  for (i = 0; i < menu->itemCount; i++) {
-    if (menu->items[i]->window.flags & WINDOW_HASFOCUS) {
-      ret = menu->items[i];
-    } 
-    menu->items[i]->window.flags &= ~WINDOW_HASFOCUS;
-    if (menu->items[i]->leaveFocus) {
-      Item_RunScript(menu->items[i], menu->items[i]->leaveFocus);
-    }
-  }
- 
-  return ret;
+	for (i = 0; i < menu->itemCount; i++) {
+		if (menu->items[i]->window.flags & WINDOW_HASFOCUS) {
+			ret = menu->items[i];
+		}
+		menu->items[i]->window.flags &= ~WINDOW_HASFOCUS;
+		if (menu->items[i]->leaveFocus) {
+			Item_RunScript(menu->items[i], menu->items[i]->leaveFocus);
+		}
+	}
+
+	return ret;
 }
 
 qboolean IsVisible(int flags) {
-  return (flags & WINDOW_VISIBLE && !(flags & WINDOW_FADINGOUT));
+	return (flags & WINDOW_VISIBLE && !(flags & WINDOW_FADINGOUT));
 }
 
 qboolean Rect_ContainsPoint(rectDef_t *rect, float x, float y) {
-  if (rect) {
-    if (x > rect->x && x < rect->x + rect->w && y > rect->y && y < rect->y + rect->h) {
-      return qtrue;
-    }
-  }
-  return qfalse;
+	if (rect) {
+		if (x > rect->x && x < rect->x + rect->w && y > rect->y && y < rect->y + rect->h) {
+			return qtrue;
+		}
+	}
+	return qfalse;
 }
 
 int Menu_ItemsMatchingGroup(menuDef_t *menu, const char *name) {
-  int i;
-  int count = 0;
-  for (i = 0; i < menu->itemCount; i++) {
-    if (Q_stricmp(menu->items[i]->window.name, name) == 0 || (menu->items[i]->window.group && Q_stricmp(menu->items[i]->window.group, name) == 0)) {
-      count++;
-    } 
-  }
-  return count;
+	int i;
+	int count = 0;
+	for (i = 0; i < menu->itemCount; i++) {
+		if (Q_stricmp(menu->items[i]->window.name, name) == 0 || (menu->items[i]->window.group && Q_stricmp(menu->items[i]->window.group, name) == 0)) {
+			count++;
+		}
+	}
+	return count;
 }
 
 itemDef_t *Menu_GetMatchingItemByNumber(menuDef_t *menu, int index, const char *name) {
-  int i;
-  int count = 0;
-  for (i = 0; i < menu->itemCount; i++) {
-    if (Q_stricmp(menu->items[i]->window.name, name) == 0 || (menu->items[i]->window.group && Q_stricmp(menu->items[i]->window.group, name) == 0)) {
-      if (count == index) {
-        return menu->items[i];
-      }
-      count++;
-    } 
-  }
-  return NULL;
+	int i;
+	int count = 0;
+	for (i = 0; i < menu->itemCount; i++) {
+		if (Q_stricmp(menu->items[i]->window.name, name) == 0 || (menu->items[i]->window.group && Q_stricmp(menu->items[i]->window.group, name) == 0)) {
+			if (count == index) {
+				return menu->items[i];
+			}
+			count++;
+		}
+	}
+	return NULL;
 }
 
 
 
 void Script_SetColor(itemDef_t *item, char **args) {
-  const char *name;
-  int i;
-  float f;
-  vec4_t *out;
-  // expecting type of color to set and 4 args for the color
-  if (String_Parse(args, &name)) {
-      out = NULL;
-      if (Q_stricmp(name, "backcolor") == 0) {
-        out = &item->window.backColor;
-        item->window.flags |= WINDOW_BACKCOLORSET;
-      } else if (Q_stricmp(name, "forecolor") == 0) {
-        out = &item->window.foreColor;
-        item->window.flags |= WINDOW_FORECOLORSET;
-      } else if (Q_stricmp(name, "bordercolor") == 0) {
-        out = &item->window.borderColor;
-      }
+	const char *name;
+	int i;
+	float f;
+	vec4_t *out;
+	// expecting type of color to set and 4 args for the color
+	if (String_Parse(args, &name)) {
+		out = NULL;
+		if (Q_stricmp(name, "backcolor") == 0) {
+			out = &item->window.backColor;
+			item->window.flags |= WINDOW_BACKCOLORSET;
+		} else if (Q_stricmp(name, "forecolor") == 0) {
+			out = &item->window.foreColor;
+			item->window.flags |= WINDOW_FORECOLORSET;
+		} else if (Q_stricmp(name, "bordercolor") == 0) {
+			out = &item->window.borderColor;
+		}
 
-      if (out) {
-        for (i = 0; i < 4; i++) {
-          if (!Float_Parse(args, &f)) {
-            return;
-          }
-          (*out)[i] = f;
-        }
-      }
-  }
+		if (out) {
+			for (i = 0; i < 4; i++) {
+				if (!Float_Parse(args, &f)) {
+					return;
+				}
+				(*out)[i] = f;
+			}
+		}
+	}
 }
 
 void Script_SetAsset(itemDef_t *item, char **args) {
-  const char *name;
-  // expecting name to set asset to
-  if (String_Parse(args, &name)) {
-    // check for a model 
-    if (item->type == ITEM_TYPE_MODEL) {
-    }
-  }
+	const char *name;
+	// expecting name to set asset to
+	if (String_Parse(args, &name)) {
+		// check for a model
+		if (item->type == ITEM_TYPE_MODEL) {
+		}
+	}
 }
 
 void Script_SetBackground(itemDef_t *item, char **args) {
-  const char *name;
-  // expecting name to set asset to
-  if (String_Parse(args, &name)) {
-    item->window.background = DC->registerShaderNoMip(name);
-  }
+	const char *name;
+	// expecting name to set asset to
+	if (String_Parse(args, &name)) {
+		item->window.background = DC->registerShaderNoMip(name);
+	}
 }
 
 
 
 
 itemDef_t *Menu_FindItemByName(menuDef_t *menu, const char *p) {
-  int i;
-  if (menu == NULL || p == NULL) {
-    return NULL;
-  }
+	int i;
+	if (menu == NULL || p == NULL) {
+		return NULL;
+	}
 
-  for (i = 0; i < menu->itemCount; i++) {
-    if (Q_stricmp(p, menu->items[i]->window.name) == 0) {
-      return menu->items[i];
-    }
-  }
+	for (i = 0; i < menu->itemCount; i++) {
+		if (Q_stricmp(p, menu->items[i]->window.name) == 0) {
+			return menu->items[i];
+		}
+	}
 
-  return NULL;
+	return NULL;
 }
 
 void Script_SetTeamColor(itemDef_t *item, char **args) {
-  if (DC->getTeamColor) {
-    int i;
-    vec4_t color;
-    DC->getTeamColor(&color);
-    for (i = 0; i < 4; i++) {
-      item->window.backColor[i] = color[i];
-    }
-  }
+	if (DC->getTeamColor) {
+		int i;
+		vec4_t color;
+		DC->getTeamColor(&color);
+		for (i = 0; i < 4; i++) {
+			item->window.backColor[i] = color[i];
+		}
+	}
 }
 
 void Script_SetItemColor(itemDef_t *item, char **args) {
-  const char *itemname;
-  const char *name;
-  vec4_t color;
-  int i;
-  vec4_t *out;
-  // expecting type of color to set and 4 args for the color
-  if (String_Parse(args, &itemname) && String_Parse(args, &name)) {
-    itemDef_t *item2;
-    int j;
-    int count = Menu_ItemsMatchingGroup(item->parent, itemname);
+	const char *itemname;
+	const char *name;
+	vec4_t color;
+	int i;
+	vec4_t *out;
+	// expecting type of color to set and 4 args for the color
+	if (String_Parse(args, &itemname) && String_Parse(args, &name)) {
+		itemDef_t *item2;
+		int j;
+		int count = Menu_ItemsMatchingGroup(item->parent, itemname);
 
-    if (!Color_Parse(args, &color)) {
-      return;
-    }
+		if (!Color_Parse(args, &color)) {
+			return;
+		}
 
-    for (j = 0; j < count; j++) {
-      item2 = Menu_GetMatchingItemByNumber(item->parent, j, itemname);
-      if (item2 != NULL) {
-        out = NULL;
-        if (Q_stricmp(name, "backcolor") == 0) {
-          out = &item2->window.backColor;
-        } else if (Q_stricmp(name, "forecolor") == 0) {
-          out = &item2->window.foreColor;
-          item2->window.flags |= WINDOW_FORECOLORSET;
-        } else if (Q_stricmp(name, "bordercolor") == 0) {
-          out = &item2->window.borderColor;
-        }
+		for (j = 0; j < count; j++) {
+			item2 = Menu_GetMatchingItemByNumber(item->parent, j, itemname);
+			if (item2 != NULL) {
+				out = NULL;
+				if (Q_stricmp(name, "backcolor") == 0) {
+					out = &item2->window.backColor;
+				} else if (Q_stricmp(name, "forecolor") == 0) {
+					out = &item2->window.foreColor;
+					item2->window.flags |= WINDOW_FORECOLORSET;
+				} else if (Q_stricmp(name, "bordercolor") == 0) {
+					out = &item2->window.borderColor;
+				}
 
-        if (out) {
-          for (i = 0; i < 4; i++) {
-            (*out)[i] = color[i];
-          }
-        }
-      }
-    }
-  }
+				if (out) {
+					for (i = 0; i < 4; i++) {
+						(*out)[i] = color[i];
+					}
+				}
+			}
+		}
+	}
 }
 
 
@@ -990,31 +982,31 @@ void Menu_ShowItemByName(menuDef_t *menu, const char *p, qboolean bShow) {
 }
 
 void Menu_FadeItemByName(menuDef_t *menu, const char *p, qboolean fadeOut) {
-  itemDef_t *item;
-  int i;
-  int count = Menu_ItemsMatchingGroup(menu, p);
-  for (i = 0; i < count; i++) {
-    item = Menu_GetMatchingItemByNumber(menu, i, p);
-    if (item != NULL) {
-      if (fadeOut) {
-        item->window.flags |= (WINDOW_FADINGOUT | WINDOW_VISIBLE);
-        item->window.flags &= ~WINDOW_FADINGIN;
-      } else {
-        item->window.flags |= (WINDOW_VISIBLE | WINDOW_FADINGIN);
-        item->window.flags &= ~WINDOW_FADINGOUT;
-      }
-    }
-  }
+	itemDef_t *item;
+	int i;
+	int count = Menu_ItemsMatchingGroup(menu, p);
+	for (i = 0; i < count; i++) {
+		item = Menu_GetMatchingItemByNumber(menu, i, p);
+		if (item != NULL) {
+			if (fadeOut) {
+				item->window.flags |= (WINDOW_FADINGOUT | WINDOW_VISIBLE);
+				item->window.flags &= ~WINDOW_FADINGIN;
+			} else {
+				item->window.flags |= (WINDOW_VISIBLE | WINDOW_FADINGIN);
+				item->window.flags &= ~WINDOW_FADINGOUT;
+			}
+		}
+	}
 }
 
 menuDef_t *Menus_FindByName(const char *p) {
-  int i;
-  for (i = 0; i < menuCount; i++) {
-    if (Q_stricmp(Menus[i].window.name, p) == 0) {
-      return &Menus[i];
-    } 
-  }
-  return NULL;
+	int i;
+	for (i = 0; i < menuCount; i++) {
+		if (Q_stricmp(Menus[i].window.name, p) == 0) {
+			return &Menus[i];
+		}
+	}
+	return NULL;
 }
 
 void Menus_ShowByName(const char *p) {
@@ -1025,76 +1017,76 @@ void Menus_ShowByName(const char *p) {
 }
 
 void Menus_OpenByName(const char *p) {
-  Menus_ActivateByName(p);
+	Menus_ActivateByName(p);
 }
 
 static void Menu_RunCloseScript(menuDef_t *menu) {
 	if (menu && menu->window.flags & WINDOW_VISIBLE && menu->onClose) {
 		itemDef_t item;
-    item.parent = menu;
-    Item_RunScript(&item, menu->onClose);
+		item.parent = menu;
+		Item_RunScript(&item, menu->onClose);
 	}
 }
 
 void Menus_CloseByName(const char *p) {
-  menuDef_t *menu = Menus_FindByName(p);
-  if (menu != NULL) {
+	menuDef_t *menu = Menus_FindByName(p);
+	if (menu != NULL) {
 		Menu_RunCloseScript(menu);
 		menu->window.flags &= ~(WINDOW_VISIBLE | WINDOW_HASFOCUS);
-  }
+	}
 }
 
 void Menus_CloseAll(void) {
-  int i;
-  for (i = 0; i < menuCount; i++) {
+	int i;
+	for (i = 0; i < menuCount; i++) {
 		Menu_RunCloseScript(&Menus[i]);
 		Menus[i].window.flags &= ~(WINDOW_HASFOCUS | WINDOW_VISIBLE);
-  }
+	}
 }
 
 
 void Script_Show(itemDef_t *item, char **args) {
-  const char *name;
-  if (String_Parse(args, &name)) {
-    Menu_ShowItemByName(item->parent, name, qtrue);
-  }
+	const char *name;
+	if (String_Parse(args, &name)) {
+		Menu_ShowItemByName(item->parent, name, qtrue);
+	}
 }
 
 void Script_Hide(itemDef_t *item, char **args) {
-  const char *name;
-  if (String_Parse(args, &name)) {
-    Menu_ShowItemByName(item->parent, name, qfalse);
-  }
+	const char *name;
+	if (String_Parse(args, &name)) {
+		Menu_ShowItemByName(item->parent, name, qfalse);
+	}
 }
 
 void Script_FadeIn(itemDef_t *item, char **args) {
-  const char *name;
-  if (String_Parse(args, &name)) {
-    Menu_FadeItemByName(item->parent, name, qfalse);
-  }
+	const char *name;
+	if (String_Parse(args, &name)) {
+		Menu_FadeItemByName(item->parent, name, qfalse);
+	}
 }
 
 void Script_FadeOut(itemDef_t *item, char **args) {
-  const char *name;
-  if (String_Parse(args, &name)) {
-    Menu_FadeItemByName(item->parent, name, qtrue);
-  }
+	const char *name;
+	if (String_Parse(args, &name)) {
+		Menu_FadeItemByName(item->parent, name, qtrue);
+	}
 }
 
 
 
 void Script_Open(itemDef_t *item, char **args) {
-  const char *name;
-  if (String_Parse(args, &name)) {
-    Menus_OpenByName(name);
-  }
+	const char *name;
+	if (String_Parse(args, &name)) {
+		Menus_OpenByName(name);
+	}
 }
 
 void Script_ConditionalOpen(itemDef_t *item, char **args) {
 	const char *cvar;
 	const char *name1;
 	const char *name2;
-	float           val;
+	float       val;
 
 	if ( String_Parse(args, &cvar) && String_Parse(args, &name1) && String_Parse(args, &name2) ) {
 		val = DC->getCVarValue( cvar );
@@ -1107,111 +1099,111 @@ void Script_ConditionalOpen(itemDef_t *item, char **args) {
 }
 
 void Script_Close(itemDef_t *item, char **args) {
-  const char *name;
-  if (String_Parse(args, &name)) {
-    Menus_CloseByName(name);
-  }
+	const char *name;
+	if (String_Parse(args, &name)) {
+		Menus_CloseByName(name);
+	}
 }
 
 void Menu_TransitionItemByName(menuDef_t *menu, const char *p, rectDef_t rectFrom, rectDef_t rectTo, int time, float amt) {
-  itemDef_t *item;
-  int i;
-  int count = Menu_ItemsMatchingGroup(menu, p);
-  for (i = 0; i < count; i++) {
-    item = Menu_GetMatchingItemByNumber(menu, i, p);
-    if (item != NULL) {
-      item->window.flags |= (WINDOW_INTRANSITION | WINDOW_VISIBLE);
-      item->window.offsetTime = time;
+	itemDef_t *item;
+	int i;
+	int count = Menu_ItemsMatchingGroup(menu, p);
+	for (i = 0; i < count; i++) {
+		item = Menu_GetMatchingItemByNumber(menu, i, p);
+		if (item != NULL) {
+			item->window.flags |= (WINDOW_INTRANSITION | WINDOW_VISIBLE);
+			item->window.offsetTime = time;
 			memcpy(&item->window.rectClient, &rectFrom, sizeof(rectDef_t));
 			memcpy(&item->window.rectEffects, &rectTo, sizeof(rectDef_t));
-			item->window.rectEffects2.x = fabs(rectTo.x - rectFrom.x) / amt;
-			item->window.rectEffects2.y = fabs(rectTo.y - rectFrom.y) / amt;
-			item->window.rectEffects2.w = fabs(rectTo.w - rectFrom.w) / amt;
-			item->window.rectEffects2.h = fabs(rectTo.h - rectFrom.h) / amt;
-      Item_UpdatePosition(item);
-    }
-  }
+			item->window.rectEffects2.x = abs(rectTo.x - rectFrom.x) / amt;
+			item->window.rectEffects2.y = abs(rectTo.y - rectFrom.y) / amt;
+			item->window.rectEffects2.w = abs(rectTo.w - rectFrom.w) / amt;
+			item->window.rectEffects2.h = abs(rectTo.h - rectFrom.h) / amt;
+			Item_UpdatePosition(item);
+		}
+	}
 }
 
 
 void Script_Transition(itemDef_t *item, char **args) {
-  const char *name;
+	const char *name;
 	rectDef_t rectFrom, rectTo;
-  int time;
+	int time;
 	float amt;
 
-  if (String_Parse(args, &name)) {
-    if ( Rect_Parse(args, &rectFrom) && Rect_Parse(args, &rectTo) && Int_Parse(args, &time) && Float_Parse(args, &amt)) {
-      Menu_TransitionItemByName(item->parent, name, rectFrom, rectTo, time, amt);
-    }
-  }
+	if (String_Parse(args, &name)) {
+		if ( Rect_Parse(args, &rectFrom) && Rect_Parse(args, &rectTo) && Int_Parse(args, &time) && Float_Parse(args, &amt)) {
+			Menu_TransitionItemByName(item->parent, name, rectFrom, rectTo, time, amt);
+		}
+	}
 }
 
 
 void Menu_OrbitItemByName(menuDef_t *menu, const char *p, float x, float y, float cx, float cy, int time) {
-  itemDef_t *item;
-  int i;
-  int count = Menu_ItemsMatchingGroup(menu, p);
-  for (i = 0; i < count; i++) {
-    item = Menu_GetMatchingItemByNumber(menu, i, p);
-    if (item != NULL) {
-      item->window.flags |= (WINDOW_ORBITING | WINDOW_VISIBLE);
-      item->window.offsetTime = time;
-      item->window.rectEffects.x = cx;
-      item->window.rectEffects.y = cy;
-      item->window.rectClient.x = x;
-      item->window.rectClient.y = y;
-      Item_UpdatePosition(item);
-    }
-  }
+	itemDef_t *item;
+	int i;
+	int count = Menu_ItemsMatchingGroup(menu, p);
+	for (i = 0; i < count; i++) {
+		item = Menu_GetMatchingItemByNumber(menu, i, p);
+		if (item != NULL) {
+			item->window.flags |= (WINDOW_ORBITING | WINDOW_VISIBLE);
+			item->window.offsetTime = time;
+			item->window.rectEffects.x = cx;
+			item->window.rectEffects.y = cy;
+			item->window.rectClient.x = x;
+			item->window.rectClient.y = y;
+			Item_UpdatePosition(item);
+		}
+	}
 }
 
 
 void Script_Orbit(itemDef_t *item, char **args) {
-  const char *name;
-  float cx, cy, x, y;
-  int time;
+	const char *name;
+	float cx, cy, x, y;
+	int time;
 
-  if (String_Parse(args, &name)) {
-    if ( Float_Parse(args, &x) && Float_Parse(args, &y) && Float_Parse(args, &cx) && Float_Parse(args, &cy) && Int_Parse(args, &time) ) {
-      Menu_OrbitItemByName(item->parent, name, x, y, cx, cy, time);
-    }
-  }
+	if (String_Parse(args, &name)) {
+		if ( Float_Parse(args, &x) && Float_Parse(args, &y) && Float_Parse(args, &cx) && Float_Parse(args, &cy) && Int_Parse(args, &time) ) {
+			Menu_OrbitItemByName(item->parent, name, x, y, cx, cy, time);
+		}
+	}
 }
 
 
 
 void Script_SetFocus(itemDef_t *item, char **args) {
-  const char *name;
-  itemDef_t *focusItem;
+	const char *name;
+	itemDef_t *focusItem;
 
-  if (String_Parse(args, &name)) {
-    focusItem = Menu_FindItemByName(item->parent, name);
-    if (focusItem && !(focusItem->window.flags & WINDOW_DECORATION) && !(focusItem->window.flags & WINDOW_HASFOCUS)) {
-      Menu_ClearFocus(item->parent);
-      focusItem->window.flags |= WINDOW_HASFOCUS;
-      if (focusItem->onFocus) {
-        Item_RunScript(focusItem, focusItem->onFocus);
-      }
-      if (DC->Assets.itemFocusSound) {
-        DC->startLocalSound( DC->Assets.itemFocusSound, CHAN_LOCAL_SOUND );
-      }
-    }
-  }
+	if (String_Parse(args, &name)) {
+		focusItem = Menu_FindItemByName(item->parent, name);
+		if (focusItem && !(focusItem->window.flags & WINDOW_DECORATION) && !(focusItem->window.flags & WINDOW_HASFOCUS)) {
+			Menu_ClearFocus(item->parent);
+			focusItem->window.flags |= WINDOW_HASFOCUS;
+			if (focusItem->onFocus) {
+				Item_RunScript(focusItem, focusItem->onFocus);
+			}
+			if (DC->Assets.itemFocusSound) {
+				DC->startLocalSound( DC->Assets.itemFocusSound, CHAN_LOCAL_SOUND );
+			}
+		}
+	}
 }
 
 void Script_SetPlayerModel(itemDef_t *item, char **args) {
-  const char *name;
-  if (String_Parse(args, &name)) {
-    DC->setCVar("team_model", name);
-  }
+	const char *name;
+	if (String_Parse(args, &name)) {
+		DC->setCVar("team_model", name);
+	}
 }
 
 void Script_SetPlayerHead(itemDef_t *item, char **args) {
-  const char *name;
-  if (String_Parse(args, &name)) {
-    DC->setCVar("team_headmodel", name);
-  }
+	const char *name;
+	if (String_Parse(args, &name)) {
+		DC->setCVar("team_headmodel", name);
+	}
 }
 
 void Script_SetCvar(itemDef_t *item, char **args) {
@@ -1219,7 +1211,7 @@ void Script_SetCvar(itemDef_t *item, char **args) {
 	if (String_Parse(args, &cvar) && String_Parse(args, &val)) {
 		DC->setCVar(cvar, val);
 	}
-	
+
 }
 
 void Script_Exec(itemDef_t *item, char **args) {
@@ -1247,108 +1239,108 @@ void Script_playLooped(itemDef_t *item, char **args) {
 
 commandDef_t commandList[] =
 {
-  {"fadein", &Script_FadeIn},                   // group/name
-  {"fadeout", &Script_FadeOut},                 // group/name
-  {"show", &Script_Show},                       // group/name
-  {"hide", &Script_Hide},                       // group/name
-  {"setcolor", &Script_SetColor},               // works on this
-  {"open", &Script_Open},                       // menu
+	{"fadein", &Script_FadeIn},						// group/name
+	{"fadeout", &Script_FadeOut},					// group/name
+	{"show", &Script_Show},							// group/name
+	{"hide", &Script_Hide},							// group/name
+	{"setcolor", &Script_SetColor},					// works on this
+	{"open", &Script_Open},							// menu
 	{"conditionalopen", &Script_ConditionalOpen},	// menu
-  {"close", &Script_Close},                     // menu
-  {"setasset", &Script_SetAsset},               // works on this
-  {"setbackground", &Script_SetBackground},     // works on this
-  {"setitemcolor", &Script_SetItemColor},       // group/name
-  {"setteamcolor", &Script_SetTeamColor},       // sets this background color to team color
-  {"setfocus", &Script_SetFocus},               // sets this background color to team color
-  {"setplayermodel", &Script_SetPlayerModel},   // sets this background color to team color
-  {"setplayerhead", &Script_SetPlayerHead},     // sets this background color to team color
-  {"transition", &Script_Transition},           // group/name
-  {"setcvar", &Script_SetCvar},           // group/name
-  {"exec", &Script_Exec},           // group/name
-  {"play", &Script_Play},           // group/name
-  {"playlooped", &Script_playLooped},           // group/name
-  {"orbit", &Script_Orbit}                      // group/name
+	{"close", &Script_Close},						// menu
+	{"setasset", &Script_SetAsset},					// works on this
+	{"setbackground", &Script_SetBackground},		// works on this
+	{"setitemcolor", &Script_SetItemColor},			// group/name
+	{"setteamcolor", &Script_SetTeamColor},			// sets this background color to team color
+	{"setfocus", &Script_SetFocus},					// sets this background color to team color
+	{"setplayermodel", &Script_SetPlayerModel},		// sets this background color to team color
+	{"setplayerhead", &Script_SetPlayerHead},		// sets this background color to team color
+	{"transition", &Script_Transition},				// group/name
+	{"setcvar", &Script_SetCvar},					// group/name
+	{"exec", &Script_Exec},							// group/name
+	{"play", &Script_Play},							// group/name
+	{"playlooped", &Script_playLooped},				// group/name
+	{"orbit", &Script_Orbit}						// group/name
 };
 
 int scriptCommandCount = ARRAY_LEN(commandList);
 
 
 void Item_RunScript(itemDef_t *item, const char *s) {
-  char script[1024], *p;
-  int i;
-  qboolean bRan;
-  memset(script, 0, sizeof(script));
-  if (item && s && s[0]) {
-    Q_strcat(script, 1024, s);
-    p = script;
-    while (1) {
-      const char *command;
-      // expect command then arguments, ; ends command, NULL ends script
-      if (!String_Parse(&p, &command)) {
-        return;
-      }
+	char script[1024], *p;
+	int i;
+	qboolean bRan;
+	memset(script, 0, sizeof(script));
+	if (item && s && s[0]) {
+		Q_strcat(script, 1024, s);
+		p = script;
+		while (1) {
+			const char *command;
+			// expect command then arguments, ; ends command, NULL ends script
+			if (!String_Parse(&p, &command)) {
+				return;
+			}
 
-      if (command[0] == ';' && command[1] == '\0') {
-        continue;
-      }
+			if (command[0] == ';' && command[1] == '\0') {
+				continue;
+			}
 
-      bRan = qfalse;
-      for (i = 0; i < scriptCommandCount; i++) {
-        if (Q_stricmp(command, commandList[i].name) == 0) {
-          (commandList[i].handler(item, &p));
-          bRan = qtrue;
-          break;
-        }
-      }
-      // not in our auto list, pass to handler
-      if (!bRan) {
-        DC->runScript(&p);
-      }
-    }
-  }
+			bRan = qfalse;
+			for (i = 0; i < scriptCommandCount; i++) {
+				if (Q_stricmp(command, commandList[i].name) == 0) {
+					(commandList[i].handler(item, &p));
+					bRan = qtrue;
+					break;
+				}
+			}
+			// not in our auto list, pass to handler
+			if (!bRan) {
+				DC->runScript(&p);
+			}
+		}
+	}
 }
 
 
 qboolean Item_EnableShowViaCvar(itemDef_t *item, int flag) {
-  char script[1024], *p;
-  memset(script, 0, sizeof(script));
-  if (item && item->enableCvar && *item->enableCvar && item->cvarTest && *item->cvarTest) {
+	char script[1024], *p;
+	memset(script, 0, sizeof(script));
+	if (item && item->enableCvar && *item->enableCvar && item->cvarTest && *item->cvarTest) {
 		char buff[1024];
-	  DC->getCVarString(item->cvarTest, buff, sizeof(buff));
+		DC->getCVarString(item->cvarTest, buff, sizeof(buff));
 
-    Q_strcat(script, 1024, item->enableCvar);
-    p = script;
-    while (1) {
-      const char *val;
-      // expect value then ; or NULL, NULL ends list
-      if (!String_Parse(&p, &val)) {
+		Q_strcat(script, 1024, item->enableCvar);
+		p = script;
+		while (1) {
+			const char *val;
+			// expect value then ; or NULL, NULL ends list
+			if (!String_Parse(&p, &val)) {
 				return (item->cvarFlags & flag) ? qfalse : qtrue;
-      }
+			}
 
-      if (val[0] == ';' && val[1] == '\0') {
-        continue;
-      }
+			if (val[0] == ';' && val[1] == '\0') {
+				continue;
+			}
 
 			// enable it if any of the values are true
 			if (item->cvarFlags & flag) {
-        if (Q_stricmp(buff, val) == 0) {
+				if (Q_stricmp(buff, val) == 0) {
 					return qtrue;
 				}
 			} else {
 				// disable it if any of the values are true
-        if (Q_stricmp(buff, val) == 0) {
+				if (Q_stricmp(buff, val) == 0) {
 					return qfalse;
 				}
 			}
 
-    }
+		}
 		return (item->cvarFlags & flag) ? qfalse : qtrue;
-  }
+	}
 	return qtrue;
 }
 
 
-// will optionaly set focus to this item 
+// will optionaly set focus to this item
 qboolean Item_SetFocus(itemDef_t *item, float x, float y) {
 	int i;
 	itemDef_t *oldFocus;
@@ -1361,8 +1353,8 @@ qboolean Item_SetFocus(itemDef_t *item, float x, float y) {
 	}
 
 	// this can be NULL
-	parent = (menuDef_t*)item->parent; 
-      
+	parent = (menuDef_t*)item->parent;
+
 	// items can be enabled and disabled based on cvars
 	if (item->cvarFlags & (CVAR_ENABLE | CVAR_DISABLE) && !Item_EnableShowViaCvar(item, CVAR_ENABLE)) {
 		return qfalse;
@@ -1393,7 +1385,7 @@ qboolean Item_SetFocus(itemDef_t *item, float x, float y) {
 			}
 		}
 	} else {
-	    item->window.flags |= WINDOW_HASFOCUS;
+		item->window.flags |= WINDOW_HASFOCUS;
 		if (item->onFocus) {
 			Item_RunScript(item, item->onFocus);
 		}
@@ -1501,7 +1493,7 @@ float Item_Slider_ThumbPosition(itemDef_t *item) {
 		x = item->window.rect.x;
 	}
 
-	if (!editDef || !item->cvar) {
+	if (editDef == NULL && item->cvar) {
 		return x;
 	}
 
@@ -1602,11 +1594,11 @@ int Item_ListBox_OverLB(itemDef_t *item, float x, float y) {
 }
 
 
-void Item_ListBox_MouseEnter(itemDef_t *item, float x, float y) 
+void Item_ListBox_MouseEnter(itemDef_t *item, float x, float y)
 {
 	rectDef_t r;
 	listBoxDef_t *listPtr = (listBoxDef_t*)item->typeData;
-        
+
 	item->window.flags &= ~(WINDOW_LB_LEFTARROW | WINDOW_LB_RIGHTARROW | WINDOW_LB_THUMB | WINDOW_LB_PGUP | WINDOW_LB_PGDN);
 	item->window.flags |= Item_ListBox_OverLB(item, x, y);
 
@@ -1619,13 +1611,13 @@ void Item_ListBox_MouseEnter(itemDef_t *item, float x, float y)
 				r.h = item->window.rect.h - SCROLLBAR_SIZE;
 				r.w = item->window.rect.w - listPtr->drawPadding;
 				if (Rect_ContainsPoint(&r, x, y)) {
-					listPtr->cursorPos =  (int)((x - r.x) / listPtr->elementWidth)  + listPtr->startPos;
+					listPtr->cursorPos = (int)((x - r.x) / listPtr->elementWidth) + listPtr->startPos;
 					if (listPtr->cursorPos >= listPtr->endPos) {
 						listPtr->cursorPos = listPtr->endPos;
 					}
 				}
 			} else {
-				// text hit.. 
+				// text hit..
 			}
 		}
 	} else if (!(item->window.flags & (WINDOW_LB_LEFTARROW | WINDOW_LB_RIGHTARROW | WINDOW_LB_THUMB | WINDOW_LB_PGUP | WINDOW_LB_PGDN))) {
@@ -1634,7 +1626,7 @@ void Item_ListBox_MouseEnter(itemDef_t *item, float x, float y)
 		r.w = item->window.rect.w - SCROLLBAR_SIZE;
 		r.h = item->window.rect.h - listPtr->drawPadding;
 		if (Rect_ContainsPoint(&r, x, y)) {
-			listPtr->cursorPos =  (int)((y - 2 - r.y) / listPtr->elementHeight)  + listPtr->startPos;
+			listPtr->cursorPos = (int)((y - 2 - r.y) / listPtr->elementHeight) + listPtr->startPos;
 			if (listPtr->cursorPos > listPtr->endPos) {
 				listPtr->cursorPos = listPtr->endPos;
 			}
@@ -1688,42 +1680,42 @@ void Item_MouseEnter(itemDef_t *item, float x, float y) {
 }
 
 void Item_MouseLeave(itemDef_t *item) {
-  if (item) {
-    if (item->window.flags & WINDOW_MOUSEOVERTEXT) {
-      Item_RunScript(item, item->mouseExitText);
-      item->window.flags &= ~WINDOW_MOUSEOVERTEXT;
-    }
-    Item_RunScript(item, item->mouseExit);
-    item->window.flags &= ~(WINDOW_LB_RIGHTARROW | WINDOW_LB_LEFTARROW);
-  }
+	if (item) {
+		if (item->window.flags & WINDOW_MOUSEOVERTEXT) {
+			Item_RunScript(item, item->mouseExitText);
+			item->window.flags &= ~WINDOW_MOUSEOVERTEXT;
+		}
+		Item_RunScript(item, item->mouseExit);
+		item->window.flags &= ~(WINDOW_LB_RIGHTARROW | WINDOW_LB_LEFTARROW);
+	}
 }
 
 itemDef_t *Menu_HitTest(menuDef_t *menu, float x, float y) {
-  int i;
-  for (i = 0; i < menu->itemCount; i++) {
-    if (Rect_ContainsPoint(&menu->items[i]->window.rect, x, y)) {
-      return menu->items[i];
-    }
-  }
-  return NULL;
+	int i;
+	for (i = 0; i < menu->itemCount; i++) {
+		if (Rect_ContainsPoint(&menu->items[i]->window.rect, x, y)) {
+			return menu->items[i];
+		}
+	}
+	return NULL;
 }
 
 void Item_SetMouseOver(itemDef_t *item, qboolean focus) {
-  if (item) {
-    if (focus) {
-      item->window.flags |= WINDOW_MOUSEOVER;
-    } else {
-      item->window.flags &= ~WINDOW_MOUSEOVER;
-    }
-  }
+	if (item) {
+		if (focus) {
+			item->window.flags |= WINDOW_MOUSEOVER;
+		} else {
+			item->window.flags &= ~WINDOW_MOUSEOVER;
+		}
+	}
 }
 
 
 qboolean Item_OwnerDraw_HandleKey(itemDef_t *item, int key) {
-  if (item && DC->ownerDrawHandleKey) {
-    return DC->ownerDrawHandleKey(item->window.ownerDraw, item->window.ownerDrawFlags, &item->special, key);
-  }
-  return qfalse;
+	if (item && DC->ownerDrawHandleKey) {
+		return DC->ownerDrawHandleKey(item->window.ownerDraw, item->window.ownerDrawFlags, &item->special, key);
+	}
+	return qfalse;
 }
 
 qboolean Item_ListBox_HandleKey(itemDef_t *item, int key, qboolean down, qboolean force) {
@@ -1735,7 +1727,7 @@ qboolean Item_ListBox_HandleKey(itemDef_t *item, int key, qboolean down, qboolea
 		max = Item_ListBox_MaxScroll(item);
 		if (item->window.flags & WINDOW_HORIZONTAL) {
 			viewmax = (item->window.rect.w / listPtr->elementWidth);
-			if ( key == K_LEFTARROW || key == K_KP_LEFTARROW ) 
+			if ( key == K_LEFTARROW || key == K_KP_LEFTARROW )
 			{
 				if (!listPtr->notselectable) {
 					listPtr->cursorPos--;
@@ -1758,7 +1750,7 @@ qboolean Item_ListBox_HandleKey(itemDef_t *item, int key, qboolean down, qboolea
 				}
 				return qtrue;
 			}
-			if ( key == K_RIGHTARROW || key == K_KP_RIGHTARROW ) 
+			if ( key == K_RIGHTARROW || key == K_KP_RIGHTARROW )
 			{
 				if (!listPtr->notselectable) {
 					listPtr->cursorPos++;
@@ -1784,7 +1776,7 @@ qboolean Item_ListBox_HandleKey(itemDef_t *item, int key, qboolean down, qboolea
 		}
 		else {
 			viewmax = (item->window.rect.h / listPtr->elementHeight);
-			if ( key == K_UPARROW || key == K_KP_UPARROW ) 
+			if ( key == K_UPARROW || key == K_KP_UPARROW )
 			{
 				if (!listPtr->notselectable) {
 					listPtr->cursorPos--;
@@ -1807,7 +1799,7 @@ qboolean Item_ListBox_HandleKey(itemDef_t *item, int key, qboolean down, qboolea
 				}
 				return qtrue;
 			}
-			if ( key == K_DOWNARROW || key == K_KP_DOWNARROW ) 
+			if ( key == K_DOWNARROW || key == K_KP_DOWNARROW )
 			{
 				if (!listPtr->notselectable) {
 					listPtr->cursorPos++;
@@ -1831,27 +1823,6 @@ qboolean Item_ListBox_HandleKey(itemDef_t *item, int key, qboolean down, qboolea
 				return qtrue;
 			}
 		}
-
-		// Use mouse wheel in vertical and horizontal menus.
-		// If scrolling 3 items would replace over half of the
-		// displayed items, only scroll 1 item at a time.
-		if ( key == K_MWHEELUP ) {
-			int scroll = viewmax < 6 ? 1 : 3;
-			listPtr->startPos -= scroll;
-			if (listPtr->startPos < 0) {
-				listPtr->startPos = 0;
-			}
-			return qtrue;
-		}
-		if ( key == K_MWHEELDOWN ) {
-			int scroll = viewmax < 6 ? 1 : 3;
-			listPtr->startPos += scroll;
-			if (listPtr->startPos > max) {
-				listPtr->startPos = max;
-			}
-			return qtrue;
-		}
-
 		// mouse hit
 		if (key == K_MOUSE1 || key == K_MOUSE2) {
 			if (item->window.flags & WINDOW_LB_LEFTARROW) {
@@ -1956,22 +1927,14 @@ qboolean Item_ListBox_HandleKey(itemDef_t *item, int key, qboolean down, qboolea
 
 qboolean Item_YesNo_HandleKey(itemDef_t *item, int key) {
 
-	if (item->cvar) {
-		qboolean action = qfalse;
-		if (key == K_MOUSE1 || key == K_MOUSE2 || key == K_MOUSE3) {
-			if (Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory) && item->window.flags & WINDOW_HASFOCUS) {
-				action = qtrue;
-			}
-		} else if (UI_SelectForKey(key) != 0) {
-			action = qtrue;
-		}
-		if (action) {
+	if (Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory) && item->window.flags & WINDOW_HASFOCUS && item->cvar) {
+		if (key == K_MOUSE1 || key == K_ENTER || key == K_MOUSE2 || key == K_MOUSE3) {
 			DC->setCVar(item->cvar, va("%i", !DC->getCVarValue(item->cvar)));
 			return qtrue;
 		}
 	}
 
-  return qfalse;
+	return qfalse;
 
 }
 
@@ -1990,7 +1953,7 @@ int Item_Multi_FindCvarByValue(itemDef_t *item) {
 	multiDef_t *multiPtr = (multiDef_t*)item->typeData;
 	if (multiPtr) {
 		if (multiPtr->strDef) {
-	    DC->getCVarString(item->cvar, buff, sizeof(buff));
+			DC->getCVarString(item->cvar, buff, sizeof(buff));
 		} else {
 			value = DC->getCVarValue(item->cvar);
 		}
@@ -2000,11 +1963,11 @@ int Item_Multi_FindCvarByValue(itemDef_t *item) {
 					return i;
 				}
 			} else {
- 				if (multiPtr->cvarValue[i] == value) {
- 					return i;
- 				}
- 			}
- 		}
+				if (multiPtr->cvarValue[i] == value) {
+					return i;
+				}
+			}
+		}
 	}
 	return 0;
 }
@@ -2016,7 +1979,7 @@ const char *Item_Multi_Setting(itemDef_t *item) {
 	multiDef_t *multiPtr = (multiDef_t*)item->typeData;
 	if (multiPtr) {
 		if (multiPtr->strDef) {
-	    DC->getCVarString(item->cvar, buff, sizeof(buff));
+			DC->getCVarString(item->cvar, buff, sizeof(buff));
 		} else {
 			value = DC->getCVarValue(item->cvar);
 		}
@@ -2026,11 +1989,11 @@ const char *Item_Multi_Setting(itemDef_t *item) {
 					return multiPtr->cvarList[i];
 				}
 			} else {
- 				if (multiPtr->cvarValue[i] == value) {
+				if (multiPtr->cvarValue[i] == value) {
 					return multiPtr->cvarList[i];
- 				}
- 			}
- 		}
+				}
+			}
+		}
 	}
 	return "";
 }
@@ -2038,43 +2001,13 @@ const char *Item_Multi_Setting(itemDef_t *item) {
 qboolean Item_Multi_HandleKey(itemDef_t *item, int key) {
 	multiDef_t *multiPtr = (multiDef_t*)item->typeData;
 	if (multiPtr) {
-		if (item->cvar) {
-			int select = 0;
-			if (key == K_MOUSE1 || key == K_MOUSE2 || key == K_MOUSE3) {
-				if (Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory) && item->window.flags & WINDOW_HASFOCUS) {
-					select = (key == K_MOUSE2) ? -1 : 1;
-				}
-			} else {
-				select = UI_SelectForKey(key);
-			}
-			if (select != 0) {
-				int current = Item_Multi_FindCvarByValue(item) + select;
+		if (Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory) && item->window.flags & WINDOW_HASFOCUS && item->cvar) {
+			if (key == K_MOUSE1 || key == K_ENTER || key == K_MOUSE2 || key == K_MOUSE3) {
+				int current = Item_Multi_FindCvarByValue(item) + 1;
 				int max = Item_Multi_CountSettings(item);
-				if ( current < 0 ) {
-					current = max-1;
-				} else if ( current >= max ) {
+				if ( current < 0 || current >= max ) {
 					current = 0;
 				}
-
-				if (multiPtr->videoMode) {
-					if (multiPtr->cvarValue[current] != -1) {
-						DC->setCVar("r_mode", va("%i", (int) multiPtr->cvarValue[current] ));
-					} else {
-						int w, h;
-						char *x;
-						char str[8];
-
-						x = strchr( multiPtr->cvarStr[current], 'x' ) + 1;
-						Q_strncpyz( str, multiPtr->cvarStr[current], MIN( x-multiPtr->cvarStr[current], sizeof( str ) ) );
-						w = atoi( str );
-						h = atoi( x );
-
-						DC->setCVar("r_mode", "-1");
-						DC->setCVar("r_customwidth", va("%i", w));
-						DC->setCVar("r_customheight", va("%i", h));
-					}
-				}
-
 				if (multiPtr->strDef) {
 					DC->setCVar(item->cvar, multiPtr->cvarStr[current]);
 				} else {
@@ -2090,7 +2023,7 @@ qboolean Item_Multi_HandleKey(itemDef_t *item, int key) {
 			}
 		}
 	}
-  return qfalse;
+	return qfalse;
 }
 
 qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
@@ -2120,7 +2053,7 @@ qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
 					}
 				}
 				DC->setCVar(item->cvar, buff);
-	    		return qtrue;
+				return qtrue;
 			}
 
 
@@ -2128,8 +2061,8 @@ qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
 			// ignore any non printable chars
 			//
 			if ( key < 32 || !item->cvar) {
-			    return qtrue;
-		    }
+				return qtrue;
+			}
 
 			if (item->type == ITEM_TYPE_NUMERICFIELD) {
 				if (key < '0' || key > '9') {
@@ -2169,7 +2102,7 @@ qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
 				return qtrue;
 			}
 
-			if ( key == K_RIGHTARROW || key == K_KP_RIGHTARROW ) 
+			if ( key == K_RIGHTARROW || key == K_KP_RIGHTARROW )
 			{
 				if (editPtr->maxPaintChars && item->cursorPos >= editPtr->maxPaintChars && item->cursorPos < len) {
 					item->cursorPos++;
@@ -2178,11 +2111,11 @@ qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
 				}
 				if (item->cursorPos < len) {
 					item->cursorPos++;
-				} 
+				}
 				return qtrue;
 			}
 
-			if ( key == K_LEFTARROW || key == K_KP_LEFTARROW ) 
+			if ( key == K_LEFTARROW || key == K_KP_LEFTARROW )
 			{
 				if ( item->cursorPos > 0 ) {
 					item->cursorPos--;
@@ -2199,7 +2132,7 @@ qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
 				return qtrue;
 			}
 
-			if ( key == K_END || key == K_KP_END)  {// ( tolower(key) == 'e' && trap_Key_IsDown( K_CTRL ) ) ) {
+			if ( key == K_END || key == K_KP_END) {// ( tolower(key) == 'e' && trap_Key_IsDown( K_CTRL ) ) ) {
 				item->cursorPos = len;
 				if(item->cursorPos > editPtr->maxPaintChars) {
 					editPtr->paintOffset = len - editPtr->maxPaintChars;
@@ -2227,7 +2160,7 @@ qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
 			}
 		}
 
-		if ( key == K_ENTER || key == K_KP_ENTER || key == K_ESCAPE)  {
+		if ( key == K_ENTER || key == K_KP_ENTER || key == K_ESCAPE) {
 			return qfalse;
 		}
 
@@ -2239,12 +2172,12 @@ qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
 
 static void Scroll_ListBox_AutoFunc(void *p) {
 	scrollInfo_t *si = (scrollInfo_t*)p;
-	if (DC->realTime > si->nextScrollTime) { 
+	if (DC->realTime > si->nextScrollTime) {
 		// need to scroll which is done by simulating a click to the item
 		// this is done a bit sideways as the autoscroll "knows" that the item is a listbox
 		// so it calls it directly
 		Item_ListBox_HandleKey(si->item, si->scrollKey, qtrue, qfalse);
-		si->nextScrollTime = DC->realTime + si->adjustValue; 
+		si->nextScrollTime = DC->realTime + si->adjustValue;
 	}
 
 	if (DC->realTime > si->nextAdjustTime) {
@@ -2300,12 +2233,12 @@ static void Scroll_ListBox_ThumbFunc(void *p) {
 		si->yStart = DC->cursory;
 	}
 
-	if (DC->realTime > si->nextScrollTime) { 
+	if (DC->realTime > si->nextScrollTime) {
 		// need to scroll which is done by simulating a click to the item
 		// this is done a bit sideways as the autoscroll "knows" that the item is a listbox
 		// so it calls it directly
 		Item_ListBox_HandleKey(si->item, si->scrollKey, qtrue, qfalse);
-		si->nextScrollTime = DC->realTime + si->adjustValue; 
+		si->nextScrollTime = DC->realTime + si->adjustValue;
 	}
 
 	if (DC->realTime > si->nextAdjustTime) {
@@ -2344,8 +2277,8 @@ static void Scroll_Slider_ThumbFunc(void *p) {
 void Item_StartCapture(itemDef_t *item, int key) {
 	int flags;
 	switch (item->type) {
-    case ITEM_TYPE_EDITFIELD:
-    case ITEM_TYPE_NUMERICFIELD:
+		case ITEM_TYPE_EDITFIELD:
+		case ITEM_TYPE_NUMERICFIELD:
 
 		case ITEM_TYPE_LISTBOX:
 		{
@@ -2396,10 +2329,15 @@ qboolean Item_Slider_HandleKey(itemDef_t *item, int key, qboolean down) {
 	float x, value, width, work;
 
 	//DC->Print("slider handle key\n");
-	if (item->cvar) {
-		if (key == K_MOUSE1 || key == K_MOUSE2 || key == K_MOUSE3) {
+	if (item->window.flags & WINDOW_HASFOCUS && item->cvar && Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory)) {
+#ifndef SMOKINGUNS
+		if (key == K_MOUSE1 || key == K_ENTER || key == K_MOUSE2 || key == K_MOUSE3) {
+#else
+		if (key == K_MOUSE1 || key == K_ENTER || key == K_MOUSE2 || key == K_MOUSE3
+		|| key == K_MWHEELUP || key == K_MWHEELDOWN) {
+#endif
 			editFieldDef_t *editDef = item->typeData;
-			if (editDef && Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory) && item->window.flags & WINDOW_HASFOCUS) {
+			if (editDef) {
 				rectDef_t testRect;
 				width = SLIDER_WIDTH;
 				if (item->text) {
@@ -2417,35 +2355,35 @@ qboolean Item_Slider_HandleKey(itemDef_t *item, int key, qboolean down) {
 				//DC->Print("slider w: %f\n", testRect.w);
 				if (Rect_ContainsPoint(&testRect, DC->cursorx, DC->cursory)) {
 					work = DC->cursorx - x;
+#ifndef SMOKINGUNS
 					value = work / width;
 					value *= (editDef->maxVal - editDef->minVal);
 					// vm fuckage
 					// value = (((float)(DC->cursorx - x)/ SLIDER_WIDTH) * (editDef->maxVal - editDef->minVal));
 					value += editDef->minVal;
-					DC->setCVar(item->cvar, va("%f", value));
-					return qtrue;
-				}
-			}
-		} else {
-			int select = UI_SelectForKey(key);
-			if (select != 0) {
-				editFieldDef_t *editDef = item->typeData;
-				if (editDef) {
-					// 20 is number of steps
-					value = DC->getCVarValue(item->cvar) + (((editDef->maxVal - editDef->minVal)/20) * select);
-
-					if (value < editDef->minVal)
-						value = editDef->minVal;
-					else if (value > editDef->maxVal)
-						value = editDef->maxVal;
-
+#else
+					if (key == K_MWHEELUP || key == K_MWHEELDOWN) {
+						float step = (editDef->maxVal - editDef->minVal)*0.01f ;
+						value = DC->getCVarValue(item->cvar);
+						if (key == K_MWHEELUP)
+							value += step ;
+						else
+							value -= step ;
+					} else {
+						value = work / width;
+						value *= (editDef->maxVal - editDef->minVal);
+						value += editDef->minVal;
+					}
+#endif
 					DC->setCVar(item->cvar, va("%f", value));
 					return qtrue;
 				}
 			}
 		}
 	}
+#ifndef SMOKINGUNS
 	DC->Print("slider handle key exit\n");
+#endif
 	return qfalse;
 }
 
@@ -2467,81 +2405,81 @@ qboolean Item_HandleKey(itemDef_t *item, int key, qboolean down) {
 		return qfalse;
 	}
 
-  switch (item->type) {
-    case ITEM_TYPE_BUTTON:
-      return qfalse;
-      break;
-    case ITEM_TYPE_RADIOBUTTON:
-      return qfalse;
-      break;
-    case ITEM_TYPE_CHECKBOX:
-      return qfalse;
-      break;
-    case ITEM_TYPE_EDITFIELD:
-    case ITEM_TYPE_NUMERICFIELD:
-      //return Item_TextField_HandleKey(item, key);
-      return qfalse;
-      break;
-    case ITEM_TYPE_COMBO:
-      return qfalse;
-      break;
-    case ITEM_TYPE_LISTBOX:
-      return Item_ListBox_HandleKey(item, key, down, qfalse);
-      break;
-    case ITEM_TYPE_YESNO:
-      return Item_YesNo_HandleKey(item, key);
-      break;
-    case ITEM_TYPE_MULTI:
-      return Item_Multi_HandleKey(item, key);
-      break;
-    case ITEM_TYPE_OWNERDRAW:
-      return Item_OwnerDraw_HandleKey(item, key);
-      break;
-    case ITEM_TYPE_BIND:
+	switch (item->type) {
+		case ITEM_TYPE_BUTTON:
+			return qfalse;
+			break;
+		case ITEM_TYPE_RADIOBUTTON:
+			return qfalse;
+			break;
+		case ITEM_TYPE_CHECKBOX:
+			return qfalse;
+			break;
+		case ITEM_TYPE_EDITFIELD:
+		case ITEM_TYPE_NUMERICFIELD:
+			//return Item_TextField_HandleKey(item, key);
+			return qfalse;
+			break;
+		case ITEM_TYPE_COMBO:
+			return qfalse;
+			break;
+		case ITEM_TYPE_LISTBOX:
+			return Item_ListBox_HandleKey(item, key, down, qfalse);
+			break;
+		case ITEM_TYPE_YESNO:
+			return Item_YesNo_HandleKey(item, key);
+			break;
+		case ITEM_TYPE_MULTI:
+			return Item_Multi_HandleKey(item, key);
+			break;
+		case ITEM_TYPE_OWNERDRAW:
+			return Item_OwnerDraw_HandleKey(item, key);
+			break;
+		case ITEM_TYPE_BIND:
 			return Item_Bind_HandleKey(item, key, down);
-      break;
-    case ITEM_TYPE_SLIDER:
-      return Item_Slider_HandleKey(item, key, down);
-      break;
-    //case ITEM_TYPE_IMAGE:
-    //  Item_Image_Paint(item);
-    //  break;
-    default:
-      return qfalse;
-      break;
-  }
+			break;
+		case ITEM_TYPE_SLIDER:
+			return Item_Slider_HandleKey(item, key, down);
+			break;
+		//case ITEM_TYPE_IMAGE:
+			//  Item_Image_Paint(item);
+			//  break;
+		default:
+			return qfalse;
+			break;
+	}
 
-  //return qfalse;
+	//return qfalse;
 }
 
 void Item_Action(itemDef_t *item) {
-  if (item) {
-    Item_RunScript(item, item->action);
-  }
+	if (item) {
+		Item_RunScript(item, item->action);
+	}
 }
 
 itemDef_t *Menu_SetPrevCursorItem(menuDef_t *menu) {
-  qboolean wrapped = qfalse;
+	qboolean wrapped = qfalse;
 	int oldCursor = menu->cursorItem;
-  
-  if (menu->cursorItem < 0) {
-    menu->cursorItem = menu->itemCount-1;
-    wrapped = qtrue;
-  } 
 
-  while (menu->cursorItem > -1) {
-    
-    menu->cursorItem--;
-    if (menu->cursorItem < 0 && !wrapped) {
-      wrapped = qtrue;
-      menu->cursorItem = menu->itemCount -1;
-    }
+	if (menu->cursorItem < 0) {
+		menu->cursorItem = menu->itemCount-1;
+		wrapped = qtrue;
+	}
+
+	while (menu->cursorItem > -1) {
+
+		menu->cursorItem--;
+		if (menu->cursorItem < 0 && !wrapped) {
+			wrapped = qtrue;
+			menu->cursorItem = menu->itemCount -1;
+		}
 
 		if (Item_SetFocus(menu->items[menu->cursorItem], DC->cursorx, DC->cursory)) {
 			Menu_HandleMouseMove(menu, menu->items[menu->cursorItem]->window.rect.x + 1, menu->items[menu->cursorItem]->window.rect.y + 1);
-      return menu->items[menu->cursorItem];
-    }
-  }
+			return menu->items[menu->cursorItem];
+		}
+	}
 	menu->cursorItem = oldCursor;
 	return NULL;
 
@@ -2549,28 +2487,28 @@ itemDef_t *Menu_SetPrevCursorItem(menuDef_t *menu) {
 
 itemDef_t *Menu_SetNextCursorItem(menuDef_t *menu) {
 
-  qboolean wrapped = qfalse;
+	qboolean wrapped = qfalse;
 	int oldCursor = menu->cursorItem;
 
 
-  if (menu->cursorItem == -1) {
-    menu->cursorItem = 0;
-    wrapped = qtrue;
-  }
+	if (menu->cursorItem == -1) {
+		menu->cursorItem = 0;
+		wrapped = qtrue;
+	}
 
-  while (menu->cursorItem < menu->itemCount) {
+	while (menu->cursorItem < menu->itemCount) {
 
-    menu->cursorItem++;
-    if (menu->cursorItem >= menu->itemCount && !wrapped) {
-      wrapped = qtrue;
-      menu->cursorItem = 0;
-    }
+		menu->cursorItem++;
+		if (menu->cursorItem >= menu->itemCount && !wrapped) {
+			wrapped = qtrue;
+			menu->cursorItem = 0;
+		}
 		if (Item_SetFocus(menu->items[menu->cursorItem], DC->cursorx, DC->cursory)) {
 			Menu_HandleMouseMove(menu, menu->items[menu->cursorItem]->window.rect.x + 1, menu->items[menu->cursorItem]->window.rect.y + 1);
-      return menu->items[menu->cursorItem];
-    }
-    
-  }
+			return menu->items[menu->cursorItem];
+		}
+
+	}
 
 	menu->cursorItem = oldCursor;
 	return NULL;
@@ -2587,12 +2525,12 @@ static void Menu_CloseCinematics(menuDef_t *menu) {
 	if (menu) {
 		int i;
 		Window_CloseCinematic(&menu->window);
-	  for (i = 0; i < menu->itemCount; i++) {
-		  Window_CloseCinematic(&menu->items[i]->window);
+		for (i = 0; i < menu->itemCount; i++) {
+			Window_CloseCinematic(&menu->items[i]->window);
 			if (menu->items[i]->type == ITEM_TYPE_OWNERDRAW) {
 				DC->stopCinematic(0-menu->items[i]->window.ownerDraw);
 			}
-	  }
+		}
 	}
 }
 
@@ -2603,7 +2541,7 @@ static void Display_CloseCinematics( void ) {
 	}
 }
 
-void  Menus_Activate(menuDef_t *menu) {
+void Menus_Activate(menuDef_t *menu) {
 	menu->window.flags |= (WINDOW_HASFOCUS | WINDOW_VISIBLE);
 	if (menu->onOpen) {
 		itemDef_t item;
@@ -2634,9 +2572,9 @@ int Display_VisibleMenuCount( void ) {
 void Menus_HandleOOBClick(menuDef_t *menu, int key, qboolean down) {
 	if (menu) {
 		int i;
-		// basically the behaviour we are looking for is if there are windows in the stack.. see if 
-		// the cursor is within any of them.. if not close them otherwise activate them and pass the 
-		// key on.. force a mouse move to activate focus and script stuff 
+		// basically the behaviour we are looking for is if there are windows in the stack.. see if
+		// the cursor is within any of them.. if not close them otherwise activate them and pass the
+		// key on.. force a mouse move to activate focus and script stuff
 		if (down && menu->window.flags & WINDOW_OOB_CLICK) {
 			Menu_RunCloseScript(menu);
 			menu->window.flags &= ~(WINDOW_HASFOCUS | WINDOW_VISIBLE);
@@ -2671,32 +2609,6 @@ static rectDef_t *Item_CorrectedTextRect(itemDef_t *item) {
 		}
 	}
 	return &rect;
-}
-
-// menu item key horizontal action: -1 = previous value, 1 = next value, 0 = no change
-int UI_SelectForKey(int key)
-{
-	switch (key) {
-		case K_MOUSE1:
-		case K_MOUSE3:
-		case K_ENTER:
-		case K_KP_ENTER:
-		case K_RIGHTARROW:
-		case K_KP_RIGHTARROW:
-		case K_JOY1:
-		case K_JOY2:
-		case K_JOY3:
-		case K_JOY4:
-			return 1; // next
-
-		case K_MOUSE2:
-		case K_LEFTARROW:
-		case K_KP_LEFTARROW:
-			return -1; // previous
-	}
-
-	// no change
-	return 0;
 }
 
 void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
@@ -2777,8 +2689,8 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 		case K_ESCAPE:
 			if (!g_waitingForKey && menu->onESC) {
 				itemDef_t it;
-		    it.parent = menu;
-		    Item_RunScript(&it, menu->onESC);
+				it.parent = menu;
+				Item_RunScript(&it, menu->onESC);
 			}
 			break;
 		case K_TAB:
@@ -2789,6 +2701,10 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 
 		case K_MOUSE1:
 		case K_MOUSE2:
+#ifdef SMOKINGUNS
+		case K_MWHEELUP:
+		case K_MWHEELDOWN:
+#endif
 			if (item) {
 				if (item->type == ITEM_TYPE_TEXT) {
 					if (Rect_ContainsPoint(Item_CorrectedTextRect(item), DC->cursorx, DC->cursory)) {
@@ -2828,6 +2744,7 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 		case K_AUX14:
 		case K_AUX15:
 		case K_AUX16:
+			break;
 		case K_KP_ENTER:
 		case K_ENTER:
 			if (item) {
@@ -2847,7 +2764,7 @@ void ToWindowCoords(float *x, float *y, windowDef_t *window) {
 	if (window->border != 0) {
 		*x += window->borderSize;
 		*y += window->borderSize;
-	} 
+	}
 	*x += window->rect.x;
 	*y += window->rect.y;
 }
@@ -2900,17 +2817,25 @@ void Item_TextColor(itemDef_t *item, vec4_t *newColor) {
 
 	Fade(&item->window.flags, &item->window.foreColor[3], parent->fadeClamp, &item->window.nextTime, parent->fadeCycle, qtrue, parent->fadeAmount);
 
+#ifndef SMOKINGUNS
 	if (item->window.flags & WINDOW_HASFOCUS) {
-		lowLight[0] = 0.8 * parent->focusColor[0]; 
-		lowLight[1] = 0.8 * parent->focusColor[1]; 
-		lowLight[2] = 0.8 * parent->focusColor[2]; 
-		lowLight[3] = 0.8 * parent->focusColor[3]; 
+#else
+	if ((item->window.flags & WINDOW_HASFOCUS) && !(item->window.flags & WINDOW_NOFOCUS)) {
+#endif
+		lowLight[0] = 0.8 * parent->focusColor[0];
+		lowLight[1] = 0.8 * parent->focusColor[1];
+		lowLight[2] = 0.8 * parent->focusColor[2];
+		lowLight[3] = 0.8 * parent->focusColor[3];
+#ifndef SMOKINGUNS
 		LerpColor(parent->focusColor,lowLight,*newColor,0.5+0.5*sin(DC->realTime / PULSE_DIVISOR));
+#else
+		LerpColor(parent->focusColor,lowLight,*newColor,0.5f);
+#endif
 	} else if (item->textStyle == ITEM_TEXTSTYLE_BLINK && !((DC->realTime/BLINK_DIVISOR) & 1)) {
-		lowLight[0] = 0.8 * item->window.foreColor[0]; 
-		lowLight[1] = 0.8 * item->window.foreColor[1]; 
-		lowLight[2] = 0.8 * item->window.foreColor[2]; 
-		lowLight[3] = 0.8 * item->window.foreColor[3]; 
+		lowLight[0] = 0.8 * item->window.foreColor[0];
+		lowLight[1] = 0.8 * item->window.foreColor[1];
+		lowLight[2] = 0.8 * item->window.foreColor[2];
+		lowLight[3] = 0.8 * item->window.foreColor[3];
 		LerpColor(item->window.foreColor,lowLight,*newColor,0.5+0.5*sin(DC->realTime / PULSE_DIVISOR));
 	} else {
 		memcpy(newColor, &item->window.foreColor, sizeof(vec4_t));
@@ -3001,7 +2926,6 @@ void Item_Text_Wrapped_Paint(itemDef_t *item) {
 	char text[1024];
 	const char *p, *start, *textPtr;
 	char buff[1024];
-	int length;
 	int width, height;
 	float x, y;
 	vec4_t color;
@@ -3033,14 +2957,11 @@ void Item_Text_Wrapped_Paint(itemDef_t *item) {
 	start = textPtr;
 	p = strchr(textPtr, '\r');
 	while (p && *p) {
-		length = p-start+1;
-		if (length > sizeof(buff)) {
-			length = sizeof(buff);
-		}
-		Q_strncpyz(buff, start, length);
+		strncpy(buff, start, p-start+1);
+		buff[p-start] = '\0';
 		DC->drawText(x, y, item->textscale, color, buff, 0, 0, item->textStyle);
 		y += height + 5;
-		start += length;
+		start += p - start + 1;
 		p = strchr(p+1, '\r');
 	}
 	DC->drawText(x, y, item->textscale, color, start, 0, 0, item->textStyle);
@@ -3134,14 +3055,19 @@ void Item_TextField_Paint(itemDef_t *item) {
 
 	if (item->cvar) {
 		DC->getCVarString(item->cvar, buff, sizeof(buff));
-	} 
+	}
 
 	if (item->window.flags & WINDOW_HASFOCUS) {
-		lowLight[0] = 0.8 * parent->focusColor[0]; 
-		lowLight[1] = 0.8 * parent->focusColor[1]; 
-		lowLight[2] = 0.8 * parent->focusColor[2]; 
-		lowLight[3] = 0.8 * parent->focusColor[3]; 
+		lowLight[0] = 0.8 * parent->focusColor[0];
+		lowLight[1] = 0.8 * parent->focusColor[1];
+		lowLight[2] = 0.8 * parent->focusColor[2];
+		lowLight[3] = 0.8 * parent->focusColor[3];
+#ifndef SMOKINGUNS
 		LerpColor(parent->focusColor,lowLight,newColor,0.5+0.5*sin(DC->realTime / PULSE_DIVISOR));
+#else
+		// do not pulse in SG
+		LerpColor(parent->focusColor,lowLight,newColor,0.5f);
+#endif
 	} else {
 		memcpy(&newColor, &item->window.foreColor, sizeof(vec4_t));
 	}
@@ -3164,11 +3090,15 @@ void Item_YesNo_Paint(itemDef_t *item) {
 	value = (item->cvar) ? DC->getCVarValue(item->cvar) : 0;
 
 	if (item->window.flags & WINDOW_HASFOCUS) {
-		lowLight[0] = 0.8 * parent->focusColor[0]; 
-		lowLight[1] = 0.8 * parent->focusColor[1]; 
-		lowLight[2] = 0.8 * parent->focusColor[2]; 
-		lowLight[3] = 0.8 * parent->focusColor[3]; 
+		lowLight[0] = 0.8 * parent->focusColor[0];
+		lowLight[1] = 0.8 * parent->focusColor[1];
+		lowLight[2] = 0.8 * parent->focusColor[2];
+		lowLight[3] = 0.8 * parent->focusColor[3];
+#ifndef SMOKINGUNS
 		LerpColor(parent->focusColor,lowLight,newColor,0.5+0.5*sin(DC->realTime / PULSE_DIVISOR));
+#else
+		LerpColor(parent->focusColor,lowLight,newColor,0.5f);
+#endif
 	} else {
 		memcpy(&newColor, &item->window.foreColor, sizeof(vec4_t));
 	}
@@ -3187,11 +3117,15 @@ void Item_Multi_Paint(itemDef_t *item) {
 	menuDef_t *parent = (menuDef_t*)item->parent;
 
 	if (item->window.flags & WINDOW_HASFOCUS) {
-		lowLight[0] = 0.8 * parent->focusColor[0]; 
-		lowLight[1] = 0.8 * parent->focusColor[1]; 
-		lowLight[2] = 0.8 * parent->focusColor[2]; 
-		lowLight[3] = 0.8 * parent->focusColor[3]; 
+		lowLight[0] = 0.8 * parent->focusColor[0];
+		lowLight[1] = 0.8 * parent->focusColor[1];
+		lowLight[2] = 0.8 * parent->focusColor[2];
+		lowLight[3] = 0.8 * parent->focusColor[3];
+#ifndef SMOKINGUNS
 		LerpColor(parent->focusColor,lowLight,newColor,0.5+0.5*sin(DC->realTime / PULSE_DIVISOR));
+#else
+		LerpColor(parent->focusColor,lowLight,newColor,0.5f);
+#endif
 	} else {
 		memcpy(&newColor, &item->window.foreColor, sizeof(vec4_t));
 	}
@@ -3219,78 +3153,122 @@ typedef struct
 {
 	char*	name;
 	float	defaultvalue;
-	float	value;	
+	float	value;
 } configcvar_t;
 
 
-static bind_t g_bindings[] = 
+static bind_t g_bindings[] =
 {
-	{"+scores",			 K_TAB,				-1,		-1, -1},
-	{"+button2",		 K_ENTER,			-1,		-1, -1},
-	{"+speed", 			 K_SHIFT,			-1,		-1,	-1},
-	{"+forward", 		 K_UPARROW,		-1,		-1, -1},
-	{"+back", 			 K_DOWNARROW,	-1,		-1, -1},
-	{"+moveleft", 	 ',',					-1,		-1, -1},
-	{"+moveright", 	 '.',					-1,		-1, -1},
-	{"+moveup",			 K_SPACE,			-1,		-1, -1},
-	{"+movedown",		 'c',					-1,		-1, -1},
-	{"+left", 			 K_LEFTARROW,	-1,		-1, -1},
-	{"+right", 			 K_RIGHTARROW,	-1,		-1, -1},
-	{"+strafe", 		 K_ALT,				-1,		-1, -1},
-	{"+lookup", 		 K_PGDN,				-1,		-1, -1},
-	{"+lookdown", 	 K_DEL,				-1,		-1, -1},
-	{"+mlook", 			 '/',					-1,		-1, -1},
-	{"centerview", 	 K_END,				-1,		-1, -1},
-	{"+zoom", 			 -1,						-1,		-1, -1},
-	{"weapon 1",		 '1',					-1,		-1, -1},
-	{"weapon 2",		 '2',					-1,		-1, -1},
-	{"weapon 3",		 '3',					-1,		-1, -1},
-	{"weapon 4",		 '4',					-1,		-1, -1},
-	{"weapon 5",		 '5',					-1,		-1, -1},
-	{"weapon 6",		 '6',					-1,		-1, -1},
-	{"weapon 7",		 '7',					-1,		-1, -1},
-	{"weapon 8",		 '8',					-1,		-1, -1},
-	{"weapon 9",		 '9',					-1,		-1, -1},
-	{"weapon 10",		 '0',					-1,		-1, -1},
-	{"weapon 11",		 -1,					-1,		-1, -1},
-	{"weapon 12",		 -1,					-1,		-1, -1},
-	{"weapon 13",		 -1,					-1,		-1, -1},
-	{"+attack", 		 K_CTRL,				-1,		-1, -1},
-	{"weapprev",		 '[',					-1,		-1, -1},
-	{"weapnext", 		 ']',					-1,		-1, -1},
-	{"+button3", 		 K_MOUSE3,			-1,		-1, -1},
-	{"+button4", 		 K_MOUSE4,			-1,		-1, -1},
-	{"prevTeamMember", 'w',					-1,		-1, -1},
-	{"nextTeamMember", 'r',					-1,		-1, -1},
-	{"nextOrder", 't',					-1,		-1, -1},
-	{"confirmOrder", 'y',					-1,		-1, -1},
-	{"denyOrder", 'n',					-1,		-1, -1},
-	{"taskOffense", 'o',					-1,		-1, -1},
-	{"taskDefense", 'd',					-1,		-1, -1},
-	{"taskPatrol", 'p',					-1,		-1, -1},
-	{"taskCamp", 'c',					-1,		-1, -1},
-	{"taskFollow", 'f',					-1,		-1, -1},
-	{"taskRetrieve", 'v',					-1,		-1, -1},
-	{"taskEscort", 'e',					-1,		-1, -1},
-	{"taskOwnFlag", 'i',					-1,		-1, -1},
-	{"taskSuicide", 'k',					-1,		-1, -1},
-	{"tauntKillInsult", K_F1,			-1,		-1, -1},
-	{"tauntPraise", K_F2,			-1,		-1, -1},
-	{"tauntTaunt", K_F3,			-1,		-1, -1},
-	{"tauntDeathInsult", K_F4,			-1,		-1, -1},
-	{"tauntGauntlet", K_F5,			-1,		-1, -1},
-	{"scoresUp", K_KP_PGUP,			-1,		-1, -1},
-	{"scoresDown", K_KP_PGDN,			-1,		-1, -1},
-	{"messagemode",  -1,					-1,		-1, -1},
-	{"messagemode2", -1,						-1,		-1, -1},
-	{"messagemode3", -1,						-1,		-1, -1},
-	{"messagemode4", -1,						-1,		-1, -1}
+	{"+scores",			K_TAB,				-1,		-1, -1},
+#ifndef SMOKINGUNS
+	{"+button2",		K_ENTER,			-1,		-1, -1},
+#else
+	{"+button2",		'e',				-1,		-1, -1},
+#endif
+	{"+speed",			K_SHIFT,			-1,		-1,	-1},
+	{"+forward",		K_UPARROW,			-1,		-1, -1},
+	{"+back",			K_DOWNARROW,		-1,		-1, -1},
+	{"+moveleft",		',',				-1,		-1, -1},
+	{"+moveright",		'.',				-1,		-1, -1},
+	{"+moveup",			K_SPACE,			-1,		-1, -1},
+#ifndef SMOKINGUNS
+	{"+movedown",		'c',				-1,		-1, -1},
+#else
+	{"+movedown",		K_CTRL,				-1,		-1, -1},
+#endif
+	{"+left",			K_LEFTARROW,		-1,		-1, -1},
+	{"+right",			K_RIGHTARROW,		-1,		-1, -1},
+	{"+strafe",			K_ALT,				-1,		-1, -1},
+	{"+lookup",			K_PGDN,				-1,		-1, -1},
+	{"+lookdown",		K_DEL,				-1,		-1, -1},
+	{"+mlook",			'/',				-1,		-1, -1},
+	{"centerview",		K_END,				-1,		-1, -1},
+#ifndef SMOKINGUNS
+	{"+zoom",			-1,					-1,		-1, -1},
+#endif
+	{"weapon 1",		'1',				-1,		-1, -1},
+	{"weapon 2",		'2',				-1,		-1, -1},
+	{"weapon 3",		'3',				-1,		-1, -1},
+	{"weapon 4",		'4',				-1,		-1, -1},
+#ifndef SMOKINGUNS
+	{"weapon 5",		'5',				-1,		-1, -1},
+	{"weapon 6",		'6',				-1,		-1, -1},
+	{"weapon 7",		'7',				-1,		-1, -1},
+	{"weapon 8",		'8',				-1,		-1, -1},
+	{"weapon 9",		'9',				-1,		-1, -1},
+	{"weapon 10",		'0',				-1,		-1, -1},
+	{"weapon 11",		-1,					-1,		-1, -1},
+	{"weapon 12",		-1,					-1,		-1, -1},
+	{"weapon 13",		-1,					-1,		-1, -1},
+	{"+attack",			K_CTRL,				-1,		-1, -1},
+#else
+	{"+attack",			K_MOUSE1,			-1,		-1, -1},
+#endif
+	{"weapprev",		'[',				-1,		-1, -1},
+	{"weapnext",		']',				-1,		-1, -1},
+#ifndef SMOKINGUNS
+	{"+button3",		K_MOUSE3,			-1,		-1, -1},
+	{"+button4",		K_MOUSE4,			-1,		-1, -1},
+	{"prevTeamMember",	'w',				-1,		-1, -1},
+	{"nextTeamMember",	'r',				-1,		-1, -1},
+	{"nextOrder",		't',				-1,		-1, -1},
+	{"confirmOrder",	'y',				-1,		-1, -1},
+	{"denyOrder",		'n',				-1,		-1, -1},
+	{"taskOffense",		'o',				-1,		-1, -1},
+	{"taskDefense",		'd',				-1,		-1, -1},
+	{"taskPatrol",		'p',				-1,		-1, -1},
+	{"taskCamp",		'c',				-1,		-1, -1},
+	{"taskFollow",		'f',				-1,		-1, -1},
+	{"taskRetrieve",	'v',				-1,		-1, -1},
+	{"taskEscort",		'e',				-1,		-1, -1},
+	{"taskOwnFlag",		'i',				-1,		-1, -1},
+	{"taskSuicide",		'k',				-1,		-1, -1},
+#else
+	{"lastusedweapon",	'q',				-1,		-1, -1},
+	{"+button3",		'f',				-1,		-1, -1},
+	{"+button5",		'r',				-1,		-1, -1},
+	{"+button6",		K_MOUSE2,			-1,		-1, -1},
+	{"+button7",		K_MOUSE3,			-1,		-1, -1},
+	{"wq_buy",			'b',				-1,		-1, -1},
+	{"dropweapon",		'x',				-1,		-1, -1},
+	{"prevTeamMember",	-1,					-1,		-1, -1},
+	{"nextTeamMember",	-1,					-1,		-1, -1},
+	{"nextOrder",		-1,					-1,		-1, -1},
+	{"confirmOrder",	-1,					-1,		-1, -1},
+	{"denyOrder",		-1,					-1,		-1, -1},
+	{"taskOffense",		-1,					-1,		-1, -1},
+	{"taskDefense",		-1,					-1,		-1, -1},
+	{"taskPatrol",		-1,					-1,		-1, -1},
+	{"taskCamp",		-1,					-1,		-1, -1},
+	{"taskFollow",		-1,					-1,		-1, -1},
+	{"taskRetrieve",	-1,					-1,		-1, -1},
+	{"taskEscort",		-1,					-1,		-1, -1},
+	{"taskOwnFlag",		-1,					-1,		-1, -1},
+	{"taskSuicide",		-1,					-1,		-1, -1},
+#endif
+	{"tauntKillInsult",	K_F1,				-1,		-1, -1},
+	{"tauntPraise",		K_F2,				-1,		-1, -1},
+	{"tauntTaunt",		K_F3,				-1,		-1, -1},
+	{"tauntDeathInsult",	K_F4,			-1,		-1, -1},
+	{"tauntGauntlet",	K_F5,				-1,		-1, -1},
+	{"scoresUp",		K_KP_PGUP,			-1,		-1, -1},
+	{"scoresDown",		K_KP_PGDN,			-1,		-1, -1},
+	{"messagemode",		-1,					-1,		-1, -1},
+	{"messagemode2",	-1,					-1,		-1, -1},
+	{"messagemode3",	-1,					-1,		-1, -1},
+#ifndef SMOKINGUNS
+	{"messagemode4",	-1,					-1,		-1, -1}
+#else
+	{"messagemode4",	-1,					-1,		-1, -1},
+	{"+voiprecord",		-1,					-1,		-1, -1},
+	{"minimize",		-1,					-1,		-1, -1}
+#endif
 };
 
 
 static const int g_bindCount = ARRAY_LEN(g_bindings);
 
-#ifndef MISSIONPACK
+#ifndef SMOKINGUNS
 static configcvar_t g_configcvars[] =
 {
 	{"cl_run",			0,					0},
@@ -3379,7 +3357,7 @@ void Controls_SetConfig(qboolean restart)
 	{
 
 		if (g_bindings[i].bind1 != -1)
-		{	
+		{
 			DC->setBinding( g_bindings[i].bind1, g_bindings[i].command );
 
 			if (g_bindings[i].bind2 != -1)
@@ -3413,7 +3391,7 @@ void Controls_SetDefaults( void )
 	int	i;
 
 	// iterate each command, set its default binding
-  for (i=0; i < g_bindCount; i++)
+	for (i=0; i < g_bindCount; i++)
 	{
 		g_bindings[i].bind1 = g_bindings[i].defaultbind1;
 		g_bindings[i].bind2 = g_bindings[i].defaultbind2;
@@ -3431,7 +3409,7 @@ void Controls_SetDefaults( void )
 
 int BindingIDFromName(const char *name) {
 	int i;
-  for (i=0; i < g_bindCount; i++)
+	for (i=0; i < g_bindCount; i++)
 	{
 		if (Q_stricmp(name, g_bindings[i].command) == 0) {
 			return i;
@@ -3472,19 +3450,28 @@ void BindingFromName(const char *cvar) {
 }
 
 void Item_Slider_Paint(itemDef_t *item) {
+#ifndef SMOKINGUNS
 	vec4_t newColor, lowLight;
 	float x, y;
 	menuDef_t *parent = (menuDef_t*)item->parent;
+#else
+	vec4_t newColor;
+	float x, y, value;
+#endif
 
+#ifndef SMOKINGUNS
 	if (item->window.flags & WINDOW_HASFOCUS) {
-		lowLight[0] = 0.8 * parent->focusColor[0]; 
-		lowLight[1] = 0.8 * parent->focusColor[1]; 
-		lowLight[2] = 0.8 * parent->focusColor[2]; 
-		lowLight[3] = 0.8 * parent->focusColor[3]; 
+		lowLight[0] = 0.8 * parent->focusColor[0];
+		lowLight[1] = 0.8 * parent->focusColor[1];
+		lowLight[2] = 0.8 * parent->focusColor[2];
+		lowLight[3] = 0.8 * parent->focusColor[3];
 		LerpColor(parent->focusColor,lowLight,newColor,0.5+0.5*sin(DC->realTime / PULSE_DIVISOR));
 	} else {
 		memcpy(&newColor, &item->window.foreColor, sizeof(vec4_t));
 	}
+#else
+	memcpy(&newColor, &item->window.foreColor, sizeof(vec4_t));
+#endif
 
 	y = item->window.rect.y;
 	if (item->text) {
@@ -3516,12 +3503,16 @@ void Item_Bind_Paint(itemDef_t *item) {
 			lowLight[2] = 0.8f * 0.0f;
 			lowLight[3] = 0.8f * 1.0f;
 		} else {
-			lowLight[0] = 0.8f * parent->focusColor[0]; 
-			lowLight[1] = 0.8f * parent->focusColor[1]; 
-			lowLight[2] = 0.8f * parent->focusColor[2]; 
-			lowLight[3] = 0.8f * parent->focusColor[3]; 
+			lowLight[0] = 0.8f * parent->focusColor[0];
+			lowLight[1] = 0.8f * parent->focusColor[1];
+			lowLight[2] = 0.8f * parent->focusColor[2];
+			lowLight[3] = 0.8f * parent->focusColor[3];
 		}
+#ifndef SMOKINGUNS
 		LerpColor(parent->focusColor,lowLight,newColor,0.5+0.5*sin(DC->realTime / PULSE_DIVISOR));
+#else
+		LerpColor(parent->focusColor,lowLight,newColor,0.5f);
+#endif
 	} else {
 		memcpy(&newColor, &item->window.foreColor, sizeof(vec4_t));
 	}
@@ -3543,10 +3534,9 @@ qboolean Item_Bind_HandleKey(itemDef_t *item, int key, qboolean down) {
 	int			id;
 	int			i;
 
-	if (!g_waitingForKey)
+	if (Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory) && !g_waitingForKey)
 	{
-		if (down && ((key == K_MOUSE1 && Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory))
-				|| key == K_ENTER || key == K_KP_ENTER || key == K_JOY1 || key == K_JOY2 || key == K_JOY3 || key == K_JOY4)) {
+		if (down && (key == K_MOUSE1 || key == K_ENTER)) {
 			g_waitingForKey = qtrue;
 			g_bindItem = item;
 		}
@@ -3554,7 +3544,7 @@ qboolean Item_Bind_HandleKey(itemDef_t *item, int key, qboolean down) {
 	}
 	else
 	{
-		if (g_bindItem == NULL) {
+		if (!g_waitingForKey || g_bindItem == NULL) {
 			return qtrue;
 		}
 
@@ -3567,18 +3557,12 @@ qboolean Item_Bind_HandleKey(itemDef_t *item, int key, qboolean down) {
 			case K_ESCAPE:
 				g_waitingForKey = qfalse;
 				return qtrue;
-	
+
 			case K_BACKSPACE:
 				id = BindingIDFromName(item->cvar);
 				if (id != -1) {
-					if( g_bindings[id].bind1 != -1 ) {
-						DC->setBinding( g_bindings[id].bind1, "" );
-						g_bindings[id].bind1 = -1;
-					}
-					if( g_bindings[id].bind2 != -1 ) {
-						DC->setBinding( g_bindings[id].bind2, "" );
-						g_bindings[id].bind2 = -1;
-					}
+					g_bindings[id].bind1 = -1;
+					g_bindings[id].bind2 = -1;
 				}
 				Controls_SetConfig(qtrue);
 				g_waitingForKey = qfalse;
@@ -3633,10 +3617,10 @@ qboolean Item_Bind_HandleKey(itemDef_t *item, int key, qboolean down) {
 			DC->setBinding( g_bindings[id].bind2, "" );
 			g_bindings[id].bind1 = key;
 			g_bindings[id].bind2 = -1;
-		}						
+		}
 	}
 
-	Controls_SetConfig(qtrue);	
+	Controls_SetConfig(qtrue);
 	g_waitingForKey = qfalse;
 
 	return qtrue;
@@ -3687,7 +3671,7 @@ void Item_Model_Paint(itemDef_t *item) {
 
 	// calculate distance so the model nearly fills the box
 	if (qtrue) {
-		float len = 0.5 * ( maxs[2] - mins[2] );		
+		float len = 0.5 * ( maxs[2] - mins[2] );
 		origin[0] = len / 0.268;	// len / tan( fov/2 )
 		//origin[0] = len / tan(w/2);
 	} else {
@@ -3763,7 +3747,11 @@ void Item_ListBox_Paint(itemDef_t *item) {
 		DC->drawHandlePic(x, y, SCROLLBAR_SIZE, SCROLLBAR_SIZE, DC->Assets.scrollBarArrowLeft);
 		x += SCROLLBAR_SIZE - 1;
 		size = item->window.rect.w - (SCROLLBAR_SIZE * 2);
+#ifndef SMOKINGUNS
 		DC->drawHandlePic(x, y, size+1, SCROLLBAR_SIZE, DC->Assets.scrollBar);
+#else
+		DC->drawHandlePic(x, y, size+1, SCROLLBAR_SIZE, DC->Assets.scrollBar_horz);
+#endif
 		x += size - 1;
 		DC->drawHandlePic(x, y, SCROLLBAR_SIZE, SCROLLBAR_SIZE, DC->Assets.scrollBarArrowRight);
 		// thumb
@@ -3919,76 +3907,80 @@ void Item_OwnerDraw_Paint(itemDef_t *item) {
 		}
 
 		if (item->window.flags & WINDOW_HASFOCUS) {
-			lowLight[0] = 0.8 * parent->focusColor[0]; 
-			lowLight[1] = 0.8 * parent->focusColor[1]; 
-			lowLight[2] = 0.8 * parent->focusColor[2]; 
-			lowLight[3] = 0.8 * parent->focusColor[3]; 
+			lowLight[0] = 0.8 * parent->focusColor[0];
+			lowLight[1] = 0.8 * parent->focusColor[1];
+			lowLight[2] = 0.8 * parent->focusColor[2];
+			lowLight[3] = 0.8 * parent->focusColor[3];
+#ifndef SMOKINGUNS
 			LerpColor(parent->focusColor,lowLight,color,0.5+0.5*sin(DC->realTime / PULSE_DIVISOR));
+#else
+			LerpColor(parent->focusColor,lowLight,color,0.5f);
+#endif
 		} else if (item->textStyle == ITEM_TEXTSTYLE_BLINK && !((DC->realTime/BLINK_DIVISOR) & 1)) {
-			lowLight[0] = 0.8 * item->window.foreColor[0]; 
-			lowLight[1] = 0.8 * item->window.foreColor[1]; 
-			lowLight[2] = 0.8 * item->window.foreColor[2]; 
-			lowLight[3] = 0.8 * item->window.foreColor[3]; 
+			lowLight[0] = 0.8 * item->window.foreColor[0];
+			lowLight[1] = 0.8 * item->window.foreColor[1];
+			lowLight[2] = 0.8 * item->window.foreColor[2];
+			lowLight[3] = 0.8 * item->window.foreColor[3];
 			LerpColor(item->window.foreColor,lowLight,color,0.5+0.5*sin(DC->realTime / PULSE_DIVISOR));
 		}
 
 		if (item->cvarFlags & (CVAR_ENABLE | CVAR_DISABLE) && !Item_EnableShowViaCvar(item, CVAR_ENABLE)) {
-		  Com_Memcpy(color, parent->disableColor, sizeof(vec4_t));
+			Com_Memcpy(color, parent->disableColor, sizeof(vec4_t));
 		}
-	
+
 		if (item->text) {
 			Item_Text_Paint(item);
-				if (item->text[0]) {
-					// +8 is an offset kludge to properly align owner draw items that have text combined with them
-					DC->ownerDrawItem(item->textRect.x + item->textRect.w + 8, item->window.rect.y, item->window.rect.w, item->window.rect.h, 0, item->textaligny, item->window.ownerDraw, item->window.ownerDrawFlags, item->alignment, item->special, item->textscale, color, item->window.background, item->textStyle );
-				} else {
-					DC->ownerDrawItem(item->textRect.x + item->textRect.w, item->window.rect.y, item->window.rect.w, item->window.rect.h, 0, item->textaligny, item->window.ownerDraw, item->window.ownerDrawFlags, item->alignment, item->special, item->textscale, color, item->window.background, item->textStyle );
-				}
+			if (item->text[0]) {
+				// +8 is an offset kludge to properly align owner draw items that have text combined with them
+				DC->ownerDrawItem(item,item->textRect.x + item->textRect.w + 8, item->window.rect.y, item->window.rect.w, item->window.rect.h, 0, item->textaligny, item->window.ownerDraw, item->window.ownerDrawFlags, item->alignment, item->special, item->textscale, color, item->window.background, item->textStyle );
 			} else {
-			DC->ownerDrawItem(item->window.rect.x, item->window.rect.y, item->window.rect.w, item->window.rect.h, item->textalignx, item->textaligny, item->window.ownerDraw, item->window.ownerDrawFlags, item->alignment, item->special, item->textscale, color, item->window.background, item->textStyle );
+				DC->ownerDrawItem(item,item->textRect.x + item->textRect.w, item->window.rect.y, item->window.rect.w, item->window.rect.h, 0, item->textaligny, item->window.ownerDraw, item->window.ownerDrawFlags, item->alignment, item->special, item->textscale, color, item->window.background, item->textStyle );
+			}
+		} else {
+			DC->ownerDrawItem(item,item->window.rect.x, item->window.rect.y, item->window.rect.w, item->window.rect.h, item->textalignx, item->textaligny, item->window.ownerDraw, item->window.ownerDrawFlags, item->alignment, item->special, item->textscale, color, item->window.background, item->textStyle );
 		}
 	}
 }
 
 
 void Item_Paint(itemDef_t *item) {
-  vec4_t red;
-  menuDef_t *parent;
+	vec4_t red;
+	menuDef_t *parent;
 
-  red[0] = red[3] = 1;
-  red[1] = red[2] = 0;
+	red[0] = red[3] = 1;
+	red[1] = red[2] = 0;
 
-  if (item == NULL) {
-    return;
-  }
+	if (item == NULL) {
+		return;
+	}
 
-  parent = (menuDef_t*)item->parent;
+	parent = (menuDef_t*)item->parent;
 
-  if (item->window.flags & WINDOW_ORBITING) {
-    if (DC->realTime > item->window.nextTime) {
-      float rx, ry, a, c, s, w, h;
-      
-      item->window.nextTime = DC->realTime + item->window.offsetTime;
-      // translate
-      w = item->window.rectClient.w / 2;
-      h = item->window.rectClient.h / 2;
-      rx = item->window.rectClient.x + w - item->window.rectEffects.x;
-      ry = item->window.rectClient.y + h - item->window.rectEffects.y;
-      a = 3 * M_PI / 180;
-  	  c = cos(a);
-      s = sin(a);
-      item->window.rectClient.x = (rx * c - ry * s) + item->window.rectEffects.x - w;
-      item->window.rectClient.y = (rx * s + ry * c) + item->window.rectEffects.y - h;
-      Item_UpdatePosition(item);
+	if (item->window.flags & WINDOW_ORBITING) {
+		if (DC->realTime > item->window.nextTime) {
+			float rx, ry, a, c, s, w, h;
 
-    }
-  }
+			item->window.nextTime = DC->realTime + item->window.offsetTime;
+			// translate
+			w = item->window.rectClient.w / 2;
+			h = item->window.rectClient.h / 2;
+			rx = item->window.rectClient.x + w - item->window.rectEffects.x;
+			ry = item->window.rectClient.y + h - item->window.rectEffects.y;
+			a = 3 * M_PI / 180;
+			c = cos(a);
+			s = sin(a);
+			item->window.rectClient.x = (rx * c - ry * s) + item->window.rectEffects.x - w;
+			item->window.rectClient.y = (rx * s + ry * c) + item->window.rectEffects.y - h;
+			Item_UpdatePosition(item);
+
+		}
+	}
 
 
-  if (item->window.flags & WINDOW_INTRANSITION) {
-    if (DC->realTime > item->window.nextTime) {
-      int done = 0;
-      item->window.nextTime = DC->realTime + item->window.offsetTime;
+	if (item->window.flags & WINDOW_INTRANSITION) {
+		if (DC->realTime > item->window.nextTime) {
+			int done = 0;
+			item->window.nextTime = DC->realTime + item->window.offsetTime;
 			// transition the x,y
 			if (item->window.rectClient.x == item->window.rectEffects.x) {
 				done++;
@@ -4059,14 +4051,14 @@ void Item_Paint(itemDef_t *item) {
 				}
 			}
 
-      Item_UpdatePosition(item);
+			Item_UpdatePosition(item);
 
-      if (done == 4) {
-        item->window.flags &= ~WINDOW_INTRANSITION;
-      }
+			if (done == 4) {
+				item->window.flags &= ~WINDOW_INTRANSITION;
+			}
 
-    }
-  }
+		}
+	}
 
 	if (item->window.ownerDrawFlags && DC->ownerDrawVisible) {
 		if (!DC->ownerDrawVisible(item->window.ownerDrawFlags)) {
@@ -4082,69 +4074,69 @@ void Item_Paint(itemDef_t *item) {
 		}
 	}
 
-  if (item->window.flags & WINDOW_TIMEDVISIBLE) {
+	if (item->window.flags & WINDOW_TIMEDVISIBLE) {
 
 	}
 
-  if (!(item->window.flags & WINDOW_VISIBLE)) {
-    return;
-  }
+	if (!(item->window.flags & WINDOW_VISIBLE)) {
+		return;
+	}
 
-  // paint the rect first.. 
-  Window_Paint(&item->window, parent->fadeAmount , parent->fadeClamp, parent->fadeCycle);
+	// paint the rect first..
+	Window_Paint(&item->window, parent->fadeAmount , parent->fadeClamp, parent->fadeCycle);
 
-  if (debugMode) {
+	if (debugMode) {
 		vec4_t color;
 		rectDef_t *r = Item_CorrectedTextRect(item);
-    color[1] = color[3] = 1;
-    color[0] = color[2] = 0;
-    DC->drawRect(r->x, r->y, r->w, r->h, 1, color);
-  }
+		color[1] = color[3] = 1;
+		color[0] = color[2] = 0;
+		DC->drawRect(r->x, r->y, r->w, r->h, 1, color);
+	}
 
-  //DC->drawRect(item->window.rect.x, item->window.rect.y, item->window.rect.w, item->window.rect.h, 1, red);
+	//DC->drawRect(item->window.rect.x, item->window.rect.y, item->window.rect.w, item->window.rect.h, 1, red);
 
-  switch (item->type) {
-    case ITEM_TYPE_OWNERDRAW:
-      Item_OwnerDraw_Paint(item);
-      break;
-    case ITEM_TYPE_TEXT:
-    case ITEM_TYPE_BUTTON:
-      Item_Text_Paint(item);
-      break;
-    case ITEM_TYPE_RADIOBUTTON:
-      break;
-    case ITEM_TYPE_CHECKBOX:
-      break;
-    case ITEM_TYPE_EDITFIELD:
-    case ITEM_TYPE_NUMERICFIELD:
-      Item_TextField_Paint(item);
-      break;
-    case ITEM_TYPE_COMBO:
-      break;
-    case ITEM_TYPE_LISTBOX:
-      Item_ListBox_Paint(item);
-      break;
-    //case ITEM_TYPE_IMAGE:
-    //  Item_Image_Paint(item);
-    //  break;
-    case ITEM_TYPE_MODEL:
-      Item_Model_Paint(item);
-      break;
-    case ITEM_TYPE_YESNO:
-      Item_YesNo_Paint(item);
-      break;
-    case ITEM_TYPE_MULTI:
-      Item_Multi_Paint(item);
-      break;
-    case ITEM_TYPE_BIND:
-      Item_Bind_Paint(item);
-      break;
-    case ITEM_TYPE_SLIDER:
-      Item_Slider_Paint(item);
-      break;
-    default:
-      break;
-  }
+	switch (item->type) {
+		case ITEM_TYPE_OWNERDRAW:
+			Item_OwnerDraw_Paint(item);
+			break;
+		case ITEM_TYPE_TEXT:
+		case ITEM_TYPE_BUTTON:
+			Item_Text_Paint(item);
+			break;
+		case ITEM_TYPE_RADIOBUTTON:
+			break;
+		case ITEM_TYPE_CHECKBOX:
+			break;
+		case ITEM_TYPE_EDITFIELD:
+		case ITEM_TYPE_NUMERICFIELD:
+			Item_TextField_Paint(item);
+			break;
+		case ITEM_TYPE_COMBO:
+			break;
+		case ITEM_TYPE_LISTBOX:
+			Item_ListBox_Paint(item);
+			break;
+		//case ITEM_TYPE_IMAGE:
+		//	Item_Image_Paint(item);
+		//	break;
+		case ITEM_TYPE_MODEL:
+			Item_Model_Paint(item);
+			break;
+		case ITEM_TYPE_YESNO:
+			Item_YesNo_Paint(item);
+			break;
+		case ITEM_TYPE_MULTI:
+			Item_Multi_Paint(item);
+			break;
+		case ITEM_TYPE_BIND:
+			Item_Bind_Paint(item);
+			break;
+		case ITEM_TYPE_SLIDER:
+			Item_Slider_Paint(item);
+			break;
+		default:
+			break;
+	}
 
 }
 
@@ -4158,31 +4150,31 @@ void Menu_Init(menuDef_t *menu) {
 }
 
 itemDef_t *Menu_GetFocusedItem(menuDef_t *menu) {
-  int i;
-  if (menu) {
-    for (i = 0; i < menu->itemCount; i++) {
-      if (menu->items[i]->window.flags & WINDOW_HASFOCUS) {
-        return menu->items[i];
-      }
-    }
-  }
-  return NULL;
+	int i;
+	if (menu) {
+		for (i = 0; i < menu->itemCount; i++) {
+			if (menu->items[i]->window.flags & WINDOW_HASFOCUS) {
+				return menu->items[i];
+			}
+		}
+	}
+	return NULL;
 }
 
 menuDef_t *Menu_GetFocused(void) {
-  int i;
-  for (i = 0; i < menuCount; i++) {
-    if (Menus[i].window.flags & WINDOW_HASFOCUS && Menus[i].window.flags & WINDOW_VISIBLE) {
-      return &Menus[i];
-    }
-  }
-  return NULL;
+	int i;
+	for (i = 0; i < menuCount; i++) {
+		if (Menus[i].window.flags & WINDOW_HASFOCUS && Menus[i].window.flags & WINDOW_VISIBLE) {
+			return &Menus[i];
+		}
+	}
+	return NULL;
 }
 
 void Menu_ScrollFeeder(menuDef_t *menu, int feeder, qboolean down) {
 	if (menu) {
 		int i;
-    for (i = 0; i < menu->itemCount; i++) {
+		for (i = 0; i < menu->itemCount; i++) {
 			if (menu->items[i]->special == feeder) {
 				Item_ListBox_HandleKey(menu->items[i], (down) ? K_DOWNARROW : K_UPARROW, qtrue, qtrue);
 				return;
@@ -4204,7 +4196,7 @@ void Menu_SetFeederSelection(menuDef_t *menu, int feeder, int index, const char 
 
 	if (menu) {
 		int i;
-    for (i = 0; i < menu->itemCount; i++) {
+		for (i = 0; i < menu->itemCount; i++) {
 			if (menu->items[i]->special == feeder) {
 				if (index == 0) {
 					listBoxDef_t *listPtr = (listBoxDef_t*)menu->items[i]->typeData;
@@ -4213,6 +4205,24 @@ void Menu_SetFeederSelection(menuDef_t *menu, int feeder, int index, const char 
 				}
 				menu->items[i]->cursorPos = index;
 				DC->feederSelection(menu->items[i]->special, menu->items[i]->cursorPos);
+#ifdef SMOKINGUNS
+				//Com_Printf("Setting feeder to index %d\n",index);
+				// Tequila comment: Update map list positions to show the selected item
+				if ( feeder == FEEDER_ALLMAPS || feeder == FEEDER_MAPS ) {
+					listBoxDef_t *listPtr = (listBoxDef_t*)menu->items[i]->typeData;
+					int count = DC->feederCount(feeder);
+					int max = Item_ListBox_MaxScroll(menu->items[i]);
+					int pad = (count - max) >> 1 ;
+					//Com_Printf("Focusing list on index %d (max for startPos %d, count %d, computed pad %d)\n",index,max,count,pad);
+					if ( index >= max )
+						listPtr->startPos = max ;
+					else if ( index > pad )
+						listPtr->startPos = index - pad ;
+					else
+						listPtr->startPos = 0 ;
+					//Com_Printf("startPos set to %d\n",listPtr->startPos);
+				}
+#endif
 				return;
 			}
 		}
@@ -4220,57 +4230,53 @@ void Menu_SetFeederSelection(menuDef_t *menu, int feeder, int index, const char 
 }
 
 qboolean Menus_AnyFullScreenVisible(void) {
-  int i;
-  for (i = 0; i < menuCount; i++) {
-    if (Menus[i].window.flags & WINDOW_VISIBLE && Menus[i].fullScreen) {
+	int i;
+	for (i = 0; i < menuCount; i++) {
+		if (Menus[i].window.flags & WINDOW_VISIBLE && Menus[i].fullScreen) {
 			return qtrue;
-    }
-  }
-  return qfalse;
+		}
+	}
+	return qfalse;
 }
 
 menuDef_t *Menus_ActivateByName(const char *p) {
-  int i;
-  menuDef_t *m = NULL;
+	int i;
+	menuDef_t *m = NULL;
 	menuDef_t *focus = Menu_GetFocused();
-  for (i = 0; i < menuCount; i++) {
-    if (Q_stricmp(Menus[i].window.name, p) == 0) {
-	    m = &Menus[i];
+	for (i = 0; i < menuCount; i++) {
+		if (Q_stricmp(Menus[i].window.name, p) == 0) {
+			m = &Menus[i];
 			Menus_Activate(m);
 			if (openMenuCount < MAX_OPEN_MENUS && focus != NULL) {
 				menuStack[openMenuCount++] = focus;
 			}
-    } else {
-      Menus[i].window.flags &= ~WINDOW_HASFOCUS;
-    }
-  }
+		} else {
+			Menus[i].window.flags &= ~WINDOW_HASFOCUS;
+		}
+	}
 	Display_CloseCinematics();
-  return m;
+	return m;
 }
 
 
 void Item_Init(itemDef_t *item) {
-	if (item == NULL) {
-		return;
-	}
-
 	memset(item, 0, sizeof(itemDef_t));
 	item->textscale = 0.55f;
 	Window_Init(&item->window);
 }
 
 void Menu_HandleMouseMove(menuDef_t *menu, float x, float y) {
-  int i, pass;
-  qboolean focusSet = qfalse;
+	int i, pass;
+	qboolean focusSet = qfalse;
 
-  itemDef_t *overItem;
-  if (menu == NULL) {
-    return;
-  }
+	itemDef_t *overItem;
+	if (menu == NULL) {
+		return;
+	}
 
-  if (!(menu->window.flags & (WINDOW_VISIBLE | WINDOW_FORCED))) {
-    return;
-  }
+	if (!(menu->window.flags & (WINDOW_VISIBLE | WINDOW_FORCED))) {
+		return;
+	}
 
 	if (itemCapture) {
 		//Item_MouseMove(itemCapture, x, y);
@@ -4281,16 +4287,16 @@ void Menu_HandleMouseMove(menuDef_t *menu, float x, float y) {
 		return;
 	}
 
-  // FIXME: this is the whole issue of focus vs. mouse over.. 
-  // need a better overall solution as i don't like going through everything twice
-  for (pass = 0; pass < 2; pass++) {
-    for (i = 0; i < menu->itemCount; i++) {
-      // turn off focus each item
-      // menu->items[i].window.flags &= ~WINDOW_HASFOCUS;
+	// FIXME: this is the whole issue of focus vs. mouse over..
+	// need a better overall solution as i don't like going through everything twice
+	for (pass = 0; pass < 2; pass++) {
+		for (i = 0; i < menu->itemCount; i++) {
+			// turn off focus each item
+			// menu->items[i].window.flags &= ~WINDOW_HASFOCUS;
 
-      if (!(menu->items[i]->window.flags & (WINDOW_VISIBLE | WINDOW_FORCED))) {
-        continue;
-      }
+			if (!(menu->items[i]->window.flags & (WINDOW_VISIBLE | WINDOW_FORCED))) {
+				continue;
+			}
 
 			// items can be enabled and disabled based on cvars
 			if (menu->items[i]->cvarFlags & (CVAR_ENABLE | CVAR_DISABLE) && !Item_EnableShowViaCvar(menu->items[i], CVAR_ENABLE)) {
@@ -4303,7 +4309,7 @@ void Menu_HandleMouseMove(menuDef_t *menu, float x, float y) {
 
 
 
-      if (Rect_ContainsPoint(&menu->items[i]->window.rect, x, y)) {
+			if (Rect_ContainsPoint(&menu->items[i]->window.rect, x, y)) {
 				if (pass == 1) {
 					overItem = menu->items[i];
 					if (overItem->type == ITEM_TYPE_TEXT && overItem->text) {
@@ -4323,7 +4329,7 @@ void Menu_HandleMouseMove(menuDef_t *menu, float x, float y) {
 						}
 					}
 				}
-			} else if (menu->items[i] && menu->items[i]->window.flags & WINDOW_MOUSEOVER) {
+			} else if (menu->items[i]->window.flags & WINDOW_MOUSEOVER) {
 				Item_MouseLeave(menu->items[i]);
 				Item_SetMouseOver(menu->items[i], qfalse);
 			}
@@ -4339,14 +4345,14 @@ void Menu_Paint(menuDef_t *menu, qboolean forcePaint) {
 		return;
 	}
 
-	if (!(menu->window.flags & WINDOW_VISIBLE) &&  !forcePaint) {
+	if (!(menu->window.flags & WINDOW_VISIBLE) && !forcePaint) {
 		return;
 	}
 
 	if (menu->window.ownerDrawFlags && DC->ownerDrawVisible && !DC->ownerDrawVisible(menu->window.ownerDrawFlags)) {
 		return;
 	}
-	
+
 	if (forcePaint) {
 		menu->window.flags |= WINDOW_FORCED;
 	}
@@ -4420,7 +4426,7 @@ typedef struct keywordHash_s
 } keywordHash_t;
 
 int KeywordHash_Key(char *keyword) {
-	int hash, i;
+	int register hash, i;
 
 	hash = 0;
 	for (i = 0; keyword[i] != '\0'; i++) {
@@ -4700,7 +4706,7 @@ qboolean ItemParse_elementtype( itemDef_t *item, int handle ) {
 	return qtrue;
 }
 
-// columns sets a number of columns and an x pos and width per.. 
+// columns sets a number of columns and an x pos and width per..
 qboolean ItemParse_columns( itemDef_t *item, int handle ) {
 	int num, i;
 	listBoxDef_t *listPtr;
@@ -4756,6 +4762,21 @@ qboolean ItemParse_visible( itemDef_t *item, int handle ) {
 	}
 	return qtrue;
 }
+
+#ifdef SMOKINGUNS
+// Used for buy menu
+qboolean ItemParse_nofocusdraw( itemDef_t *item, int handle ) {
+	int i;
+
+	if (!PC_Int_Parse(handle, &i)) {
+		return qfalse;
+	}
+	if (i) {
+		item->window.flags |= WINDOW_NOFOCUS;
+	}
+	return qtrue;
+}
+#endif
 
 qboolean ItemParse_ownerdraw( itemDef_t *item, int handle ) {
 	if (!PC_Int_Parse(handle, &item->window.ownerDraw)) {
@@ -4815,7 +4836,7 @@ qboolean ItemParse_backcolor( itemDef_t *item, int handle ) {
 		if (!PC_Float_Parse(handle, &f)) {
 			return qfalse;
 		}
-		item->window.backColor[i]  = f;
+		item->window.backColor[i] = f;
 	}
 	return qtrue;
 }
@@ -4828,7 +4849,7 @@ qboolean ItemParse_forecolor( itemDef_t *item, int handle ) {
 		if (!PC_Float_Parse(handle, &f)) {
 			return qfalse;
 		}
-		item->window.foreColor[i]  = f;
+		item->window.foreColor[i] = f;
 		item->window.flags |= WINDOW_FORECOLORSET;
 	}
 	return qtrue;
@@ -4842,7 +4863,7 @@ qboolean ItemParse_bordercolor( itemDef_t *item, int handle ) {
 		if (!PC_Float_Parse(handle, &f)) {
 			return qfalse;
 		}
-		item->window.borderColor[i]  = f;
+		item->window.borderColor[i] = f;
 	}
 	return qtrue;
 }
@@ -5016,18 +5037,60 @@ qboolean ItemParse_cvarFloat( itemDef_t *item, int handle ) {
 	return qfalse;
 }
 
-qboolean ItemParse_cvarStrList( itemDef_t *item, int handle ) {
-	pc_token_t token;
+#ifdef SMOKINGUNS
+void trap_Cvar_VariableStringBuffer( const char *var_name, char *buffer, int bufsize );
+
+qboolean ItemParse_alAvailableDevicesList( itemDef_t *item, int handle ) {
+	char *token, *text_p;
+	char device[MAX_STRING_CHARS];
+	char devices[MAX_STRING_CHARS];
 	multiDef_t *multiPtr;
-	int pass;
-	
+	int words = 0;
+
 	Item_ValidateTypeData(item);
 	if (!item->typeData)
 		return qfalse;
 	multiPtr = (multiDef_t*)item->typeData;
 	multiPtr->count = 0;
 	multiPtr->strDef = qtrue;
-	multiPtr->videoMode = qfalse;
+
+	trap_Cvar_VariableStringBuffer("s_alAvailableDevices", devices, sizeof(devices));
+	text_p = devices ;
+
+	while ( 1 ) {
+		token = COM_ParseExt( &text_p, qfalse );
+		if (!token[0]) {
+			multiPtr->cvarList[multiPtr->count] = multiPtr->cvarStr[multiPtr->count] = String_Alloc(device);
+			multiPtr->count++;
+			if (multiPtr->count >= MAX_MULTI_CVARS) {
+				return qfalse;
+			}
+			if ( !text_p ) {
+				break;
+			}
+			device[0] = '\0';
+			words = 0 ;
+			continue;
+		}
+		if (words++)
+			Q_strcat(device,sizeof(device)," ");
+		Q_strcat(device,sizeof(device),token);
+	}
+	return qtrue;
+}
+#endif
+
+qboolean ItemParse_cvarStrList( itemDef_t *item, int handle ) {
+	pc_token_t token;
+	multiDef_t *multiPtr;
+	int pass;
+
+	Item_ValidateTypeData(item);
+	if (!item->typeData)
+		return qfalse;
+	multiPtr = (multiDef_t*)item->typeData;
+	multiPtr->count = 0;
+	multiPtr->strDef = qtrue;
 
 	if (!trap_PC_ReadToken(handle, &token))
 		return qfalse;
@@ -5069,14 +5132,13 @@ qboolean ItemParse_cvarStrList( itemDef_t *item, int handle ) {
 qboolean ItemParse_cvarFloatList( itemDef_t *item, int handle ) {
 	pc_token_t token;
 	multiDef_t *multiPtr;
-	
+
 	Item_ValidateTypeData(item);
 	if (!item->typeData)
 		return qfalse;
 	multiPtr = (multiDef_t*)item->typeData;
 	multiPtr->count = 0;
 	multiPtr->strDef = qfalse;
-	multiPtr->videoMode = qfalse;
 
 	if (!trap_PC_ReadToken(handle, &token))
 		return qfalse;
@@ -5198,6 +5260,10 @@ keywordHash_t itemParseKeywords[] = {
 	{"border", ItemParse_border, NULL},
 	{"bordersize", ItemParse_bordersize, NULL},
 	{"visible", ItemParse_visible, NULL},
+	// new keyword
+#ifdef SMOKINGUNS
+	{"nofocusdraw", ItemParse_nofocusdraw, NULL},
+#endif
 	{"ownerdraw", ItemParse_ownerdraw, NULL},
 	{"align", ItemParse_align, NULL},
 	{"textalign", ItemParse_textalign, NULL},
@@ -5223,6 +5289,9 @@ keywordHash_t itemParseKeywords[] = {
 	{"maxPaintChars", ItemParse_maxPaintChars, NULL},
 	{"focusSound", ItemParse_focusSound, NULL},
 	{"cvarFloat", ItemParse_cvarFloat, NULL},
+#ifdef SMOKINGUNS
+	{"alAvailableDevicesList", ItemParse_alAvailableDevicesList, NULL},
+#endif
 	{"cvarStrList", ItemParse_cvarStrList, NULL},
 	{"cvarFloatList", ItemParse_cvarFloatList, NULL},
 	{"addColorRange", ItemParse_addColorRange, NULL},
@@ -5250,61 +5319,6 @@ void Item_SetupKeywordHash(void) {
 	memset(itemParseKeywordHash, 0, sizeof(itemParseKeywordHash));
 	for (i = 0; itemParseKeywords[i].keyword; i++) {
 		KeywordHash_Add(itemParseKeywordHash, &itemParseKeywords[i]);
-	}
-}
-
-static const char *builtinResolutions[ ] =
-{
-	"320x240",
-	"400x300",
-	"512x384",
-	"640x480",
-	"800x600",
-	"960x720",
-	"1024x768",
-	"1152x864",
-	"1280x1024",
-	"1600x1200",
-	"2048x1536",
-	"856x480",
-	NULL
-};
-
-static const char *knownRatios[ ][2] =
-{
-	{ "1.25:1", "5:4"   },
-	{ "1.33:1", "4:3"   },
-	{ "1.50:1", "3:2"   },
-	{ "1.56:1", "14:9"  },
-	{ "1.60:1", "16:10" },
-	{ "1.67:1", "5:3"   },
-	{ "1.78:1", "16:9"  },
-	{ NULL    , NULL    }
-};
-
-/*
-===============
-UI_ResolutionToAspect
-===============
-*/
-static void UI_ResolutionToAspect( const char *resolution, char *aspect, size_t aspectLength ) {
-	int i, w, h;
-	char *x;
-	char str[8];
-
-	// calculate resolution's aspect ratio
-	x = strchr( resolution, 'x' ) + 1;
-	Q_strncpyz( str, resolution, MIN( x-resolution, sizeof( str ) ) );
-	w = atoi( str );
-	h = atoi( x );
-	Com_sprintf( aspect, aspectLength, "%.2f:1", (float)w / (float)h );
-
-	// rename common ratios ("1.33:1" -> "4:3")
-	for( i = 0; knownRatios[i][0]; i++ ) {
-		if( !Q_stricmp( aspect, knownRatios[i][0] ) ) {
-			Q_strncpyz( aspect, knownRatios[i][1], aspectLength );
-			break;
-		}
 	}
 }
 
@@ -5340,89 +5354,6 @@ static void Item_ApplyHacks( itemDef_t *item ) {
 			Com_Printf( "Extended player name field using cvar %s to %d characters\n", item->cvar, MAX_NAME_LENGTH );
 			editField->maxChars = MAX_NAME_LENGTH;
 		}
-	}
-
-	// Replace mode list and use a temporary ui_videomode cvar for handling custom modes
-	if ( item->type == ITEM_TYPE_MULTI && item->cvar && !Q_stricmp( item->cvar, "r_mode" ) ) {
-		multiDef_t *multiPtr = (multiDef_t*)item->typeData;
-		int i, oldCount;
-		char resbuf[MAX_STRING_CHARS];
-		char modeName[32], aspect[8];
-
-		item->cvar = "ui_videomode";
-		multiPtr->strDef = qtrue;
-		multiPtr->videoMode = qtrue;
-
-		oldCount = multiPtr->count;
-		multiPtr->count = 0;
-
-		DC->getCVarString( "r_availableModes", resbuf, sizeof( resbuf ) );
-
-		if ( *resbuf ) {
-			char *s = resbuf, *mode;
-
-			while ( s && multiPtr->count < MAX_MULTI_CVARS ) {
-				mode = s;
-
-				s = strchr(s, ' ');
-				if( s )
-					*s++ = '\0';
-
-				UI_ResolutionToAspect( mode, aspect, sizeof( aspect ) );
-				Com_sprintf( modeName, sizeof( modeName ), "%s (%s)", mode, aspect );
-
-				multiPtr->cvarList[multiPtr->count] = String_Alloc( modeName );
-
-				for ( i = 0; builtinResolutions[i]; i++ ) {
-					if( !Q_stricmp( builtinResolutions[i], mode ) ) {
-						multiPtr->cvarStr[multiPtr->count] = builtinResolutions[i];
-						multiPtr->cvarValue[multiPtr->count] = i;
-						break;
-					}
-				}
-
-				if ( builtinResolutions[i] == NULL ) {
-					multiPtr->cvarStr[multiPtr->count] = String_Alloc( mode );
-					multiPtr->cvarValue[multiPtr->count] = -1;
-				}
-
-				multiPtr->count++;
-			}
-		} else {
-			for ( i = 0; builtinResolutions[i] && multiPtr->count < MAX_MULTI_CVARS; i++ ) {
-				UI_ResolutionToAspect( builtinResolutions[i], aspect, sizeof( aspect ) );
-				Com_sprintf( modeName, sizeof( modeName ), "%s (%s)", builtinResolutions[i], aspect );
-
-				multiPtr->cvarList[multiPtr->count] = String_Alloc( modeName );
-				multiPtr->cvarStr[multiPtr->count] = builtinResolutions[i];
-				multiPtr->cvarValue[multiPtr->count] = i;
-				multiPtr->count++;
-			}
-		}
-
-		// Add custom resolution if not in mode list
-		if ( multiPtr->count < MAX_MULTI_CVARS ) {
-			char currentResolution[20];
-
-			Com_sprintf( currentResolution, sizeof ( currentResolution ), "%dx%d", DC->glconfig.vidWidth, DC->glconfig.vidHeight );
-			for ( i = 0; i < multiPtr->count; i++ ) {
-				if ( !Q_stricmp( multiPtr->cvarStr[i], currentResolution ) ) {
-					break;
-				}
-			}
-
-			if ( i == multiPtr->count ) {
-				UI_ResolutionToAspect( currentResolution, aspect, sizeof( aspect ) );
-				Com_sprintf( modeName, sizeof( modeName ), "%s (%s)", currentResolution, aspect );
-
-				multiPtr->cvarList[multiPtr->count] = String_Alloc( modeName );
-				multiPtr->cvarStr[multiPtr->count] = String_Alloc( currentResolution );
-				multiPtr->cvarValue[multiPtr->count] = -1;
-				multiPtr->count++;
-			}
-		}
-
-		Com_Printf( "Found video mode list with %d modes, replaced list with %d modes\n", oldCount, multiPtr->count );
 	}
 
 }
@@ -5610,7 +5541,7 @@ qboolean MenuParse_backcolor( itemDef_t *item, int handle ) {
 		if (!PC_Float_Parse(handle, &f)) {
 			return qfalse;
 		}
-		menu->window.backColor[i]  = f;
+		menu->window.backColor[i] = f;
 	}
 	return qtrue;
 }
@@ -5624,7 +5555,7 @@ qboolean MenuParse_forecolor( itemDef_t *item, int handle ) {
 		if (!PC_Float_Parse(handle, &f)) {
 			return qfalse;
 		}
-		menu->window.foreColor[i]  = f;
+		menu->window.foreColor[i] = f;
 		menu->window.flags |= WINDOW_FORECOLORSET;
 	}
 	return qtrue;
@@ -5639,7 +5570,7 @@ qboolean MenuParse_bordercolor( itemDef_t *item, int handle ) {
 		if (!PC_Float_Parse(handle, &f)) {
 			return qfalse;
 		}
-		menu->window.borderColor[i]  = f;
+		menu->window.borderColor[i] = f;
 	}
 	return qtrue;
 }
@@ -5653,7 +5584,7 @@ qboolean MenuParse_focuscolor( itemDef_t *item, int handle ) {
 		if (!PC_Float_Parse(handle, &f)) {
 			return qfalse;
 		}
-		menu->focusColor[i]  = f;
+		menu->focusColor[i] = f;
 	}
 	return qtrue;
 }
@@ -5666,7 +5597,7 @@ qboolean MenuParse_disablecolor( itemDef_t *item, int handle ) {
 		if (!PC_Float_Parse(handle, &f)) {
 			return qfalse;
 		}
-		menu->disableColor[i]  = f;
+		menu->disableColor[i] = f;
 	}
 	return qtrue;
 }
@@ -5778,9 +5709,6 @@ qboolean MenuParse_itemDef( itemDef_t *item, int handle ) {
 	menuDef_t *menu = (menuDef_t*)item;
 	if (menu->itemCount < MAX_MENUITEMS) {
 		menu->items[menu->itemCount] = UI_Alloc(sizeof(itemDef_t));
-		if (!menu->items[menu->itemCount]) {
-			return qfalse;
-		}
 		Item_Init(menu->items[menu->itemCount]);
 		if (!Item_Parse(handle, menu->items[menu->itemCount])) {
 			return qfalse;
@@ -5788,6 +5716,11 @@ qboolean MenuParse_itemDef( itemDef_t *item, int handle ) {
 		Item_InitControls(menu->items[menu->itemCount]);
 		menu->items[menu->itemCount++]->parent = menu;
 	}
+#ifdef SMOKINGUNS
+	else
+		PC_SourceError(handle,"itemDef exceeds the MAX_MENUITEMS (=" XSTRING(MAX_MENUITEMS)
+			") maximum menu item definition");
+#endif
 	return qtrue;
 }
 
@@ -5853,7 +5786,7 @@ qboolean Menu_Parse(int handle, menuDef_t *menu) {
 	if (*token.string != '{') {
 		return qfalse;
 	}
-    
+
 	while ( 1 ) {
 
 		memset(&token, 0, sizeof(pc_token_t));
@@ -5923,8 +5856,8 @@ void Menu_Reset(void) {
 displayContextDef_t *Display_GetContext(void) {
 	return DC;
 }
- 
-#ifndef MISSIONPACK
+
+#ifndef SMOKINGUNS
 static float captureX;
 static float captureY;
 #endif
@@ -5943,13 +5876,13 @@ void *Display_CaptureItem(int x, int y) {
 }
 
 
-// FIXME: 
+// FIXME:
 qboolean Display_MouseMove(void *p, int x, int y) {
 	int i;
 	menuDef_t *menu = p;
 
 	if (menu == NULL) {
-    menu = Menu_GetFocused();
+		menu = Menu_GetFocused();
 		if (menu) {
 			if (menu->window.flags & WINDOW_POPUP) {
 				Menu_HandleMouseMove(menu, x, y);
@@ -5964,7 +5897,7 @@ qboolean Display_MouseMove(void *p, int x, int y) {
 		menu->window.rect.y += y;
 		Menu_UpdatePosition(menu);
 	}
- 	return qtrue;
+	return qtrue;
 
 }
 
@@ -5985,7 +5918,7 @@ int Display_CursorType(int x, int y) {
 
 void Display_HandleKey(int key, qboolean down, int x, int y) {
 	menuDef_t *menu = Display_CaptureItem(x, y);
-	if (menu == NULL) {  
+	if (menu == NULL) {
 		menu = Menu_GetFocused();
 	}
 	if (menu) {
@@ -6034,7 +5967,7 @@ void Display_CacheAll(void) {
 
 
 static qboolean Menu_OverActiveItem(menuDef_t *menu, float x, float y) {
- 	if (menu && menu->window.flags & (WINDOW_VISIBLE | WINDOW_FORCED)) {
+	if (menu && menu->window.flags & (WINDOW_VISIBLE | WINDOW_FORCED)) {
 		if (Rect_ContainsPoint(&menu->window.rect, x, y)) {
 			int i;
 			for (i = 0; i < menu->itemCount; i++) {

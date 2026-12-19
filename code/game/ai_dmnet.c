@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2012 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -47,6 +49,54 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ai_cmd.h"
 #include "ai_dmnet.h"
 #include "ai_team.h"
+
+/*
+=============================================================================
+DEUTSCHE ORIENTIERUNG ZU DEN BR-ERWEITERUNGEN (v20)
+
+Diese Datei steuert die Zustandswechsel und die Navigation der Bots. Die
+wichtigsten von uns bearbeiteten Bereiche sind:
+
+  BotAI_FindNearestNode
+    Sucht einen erreichbaren Sicherheitsknoten. Bei Dynamit/Feuer wird die
+    gewuenschte Fluchtrichtung stark gewichtet; die Entfernung entscheidet
+    nur noch zwischen aehnlich guten Richtungen.
+
+  BotBRRouteRole / BotAI_FindNode
+    Vergibt pro Bot und Runde eine stabile taktische Route (direkt, links,
+    rechts oder Unterstuetzung). Der erste Knoten ist bewusst der naechste
+    erreichbare Routeneinstieg; spaetere Knoten duerfen mehr Strecke
+    ueberspringen. Dadurch bleiben Bots weder am Spawn stehen noch wechseln
+    sie an jedem Knoten nervoes die Seite.
+
+  BotBRMoneyVaultOpen / BotBRHasUsableDynamite
+    Trennen die Zustaende "Bank noch geschlossen", "Bank gesprengt" und
+    "Angreifer besitzt noch Dynamit". Ohne diese Trennung warteten beide
+    Teams teilweise endlos auf ein unmoegliches Ereignis.
+
+  BotGetItemLongTermGoal
+    Zentrale BR-Entscheidung: Bankverteilung, offene Bank, Geldtraeger,
+    Verteidiger, Unterstuetzer und Feindjagd. Direkte BR-Ziele liegen in
+    bs->teamgoal und nicht auf dem normalen Item-Goal-Stack.
+
+  BotClearPath
+    Erkennt brennendes Dynamit, Molotow-Flugkoerper, Spritzer und dauerhaft
+    brennende whiskey_pool-Entitaeten. Dynamit erzeugt einen Rueckzug vom
+    eigenen Sprengsatz; Feuer sperrt betroffene Routenknoten und erzwingt
+    eine alternative Route.
+
+  AINode_Seek_NBG
+    Fuehrt direkte BR-Wegpunkte aus. Angreifer bauen nach erreichtem Knoten
+    den naechsten Routenabschnitt. Lawmen am Bank-Wartepunkt bleiben stehen,
+    behalten ihre Waffe und blicken von der Bank weg in den Raum. Gegner
+    duerfen diesen Wartezustand jederzeit durch den normalen Kampfzustand
+    unterbrechen.
+
+Alle Zeitwerte mit level.time sind Millisekunden; Werte mit FloatTime() sind
+Sekunden. AAS-Areas stammen aus der zur Map gehoerenden .aas-Datei, waehrend
+ai_nodes aus der .ai-Datei geladen werden.
+=============================================================================
+*/
 //data file headers
 #include "chars.h"			//characteristics
 #include "inv.h"			//indexes into the inventory
@@ -193,10 +243,15 @@ int BotNearbyGoal(bot_state_t *bs, int tfl, bot_goal_t *ltg, float range) {
 
 	//check if the bot should go for air
 	if (BotGoForAir(bs, tfl, ltg, range)) return qtrue;
+#ifndef SMOKINGUNS
 	// if the bot is carrying a flag or cubes
 	if (BotCTFCarryingFlag(bs)
 #ifdef MISSIONPACK
 		|| Bot1FCTFCarryingFlag(bs) || BotHarvesterCarryingCubes(bs)
+#endif
+#else
+	// Tequila: Handle case bot has the money bag in BR mode
+	if (BotBRCarryingMoneyBag(bs)
 #endif
 		) {
 		//if the bot is just a few secs away from the base 
@@ -269,10 +324,630 @@ int BotReachedGoal(bot_state_t *bs, bot_goal_t *goal) {
 	}
 	else {
 		//if touching the goal
+#ifndef SMOKINGUNS
 		if (trap_BotTouchingGoal(bs->origin, goal)) return qtrue;
+#else
+		if ((bs->flags & BFL_SEEK) && Distance(bs->origin, goal->origin) < (200+(rand()%100-50))) return qtrue;
+		else if(trap_BotTouchingGoal(bs->origin, goal)) return qtrue;
+#endif
 	}
 	return qfalse;
 }
+
+/////////////////////////////
+/*
+=============================
+WAYPOINT SYSTEM
+=============================
+*/
+/////////////////////////////
+#ifdef SMOKINGUNS
+#define SIZE 50
+qboolean ValidNode(vec3_t start, vec3_t end){
+	int area1, area2;
+	int time;
+
+	area1 = BotPointAreaNum(start);
+	area2 = BotPointAreaNum(end);
+
+	time = trap_AAS_AreaTravelTimeToGoalArea(area2, end, area1, TFL_DEFAULT);
+
+	if(time == 0)
+		return qfalse;
+
+	return qtrue;
+}
+
+void BotAI_GetForcePoint(bot_state_t *bs, vec3_t p){
+	//if(bs->flags & BFL_AVOID){
+		VectorCopy(bs->escape_point, p);
+	/*} else if(bs->flags & BFL_ESCAPE){
+		VectorCopy(bs->escape_point, p);
+	} else
+		VectorCopy(bs->force_point, p);*/
+}
+
+qboolean BotAI_FindNearestNode(qboolean valid, bot_state_t *bs, vec3_t org, vec3_t node, float mindist, vec3_t avoid){
+	int i, mark = -1;
+	float bestscore = 99999999.0f;
+
+	VectorClear(node);
+
+	if(!ai_nodecount){
+		return qfalse;
+	}
+
+	//if(avoid == NULL)
+	//	valid = qtrue;
+
+	for(i=0; i<ai_nodecount; i++){
+		float distance, score;
+
+		if(valid && !ValidNode(bs->origin, ai_nodes[i]))
+			continue;
+		distance = Distance(org, ai_nodes[i]);
+		if(distance < mindist || distance >= 4000.0f)
+			continue;
+
+		if(avoid != NULL){
+			vec3_t direction;
+			VectorSubtract(ai_nodes[i], org, direction);
+			VectorNormalize(direction);
+			/* Direction dominates; distance only breaks similar directions. */
+			score = Distance(avoid, direction) * 1000.0f + distance * 0.1f;
+		}
+		else {
+			score = distance;
+		}
+		if(score < bestscore){
+			bestscore = score;
+			mark = i;
+		}
+	}
+
+	if(mark < 0)
+		return qfalse;
+
+	VectorCopy(ai_nodes[mark], node);
+	return qtrue;
+}
+
+static void BotAI_GoTo(vec3_t target, bot_state_t *bs, bot_goal_t *goal){
+	VectorCopy(target, goal->origin);
+	goal->areanum = BotPointAreaNum(goal->origin);
+	VectorSet(goal->mins, -SIZE, -SIZE, -SIZE);
+	VectorSet(goal->maxs, SIZE, SIZE, SIZE);
+	goal->entitynum = -1;
+	bs->flags |= BFL_SEEK;
+	goal->iteminfo = 0;
+	goal->number = 0;
+
+	bs->nbg_time = FloatTime() + 60;
+	AIEnter_Seek_NBG(bs, "seeking nbg: looking for enemys");
+
+	memcpy(&bs->teamgoal, goal, sizeof(bot_goal_t));
+}
+
+static void BotAI_ClearUsedNodes(bot_state_t *bs){
+	int i;
+
+	for(i=0; i<MAX_AINODES;i++){
+		bs->orientation.nodes[i] = qfalse;
+	}
+}
+
+static int vec_money[2];
+
+#define MONEYBAG_DIST 2000
+static void BotAI_SetRoute(bot_state_t *bs){
+	int i, j, node, alt_node, num;
+
+	if(Distance(bs->teamgoal.origin, bs->orientation.endpos) < 200 ||
+		!bs->orientation.count){
+		// find a new routes
+
+		// clear used nodes
+		BotAI_ClearUsedNodes(bs);
+
+		// calculate old midpoint
+		if(bs->orientation.count){
+			VectorScale(bs->orientation.midpoint[bs->orientation.bit],
+				(float)(1/(bs->orientation.count+1)),
+				bs->orientation.midpoint[bs->orientation.bit]);
+		}
+
+		// find a new endpoint
+		for(i=0,node=0,alt_node=-1; i<ai_nodecount; i++){
+			vec3_t dir1, dir2, dir3;
+			vec3_t angles1, angles2, angles3;
+			float diff1, diff2;
+
+			// not reachable
+			if(!ValidNode(bs->origin, ai_nodes[i]))
+				continue;
+
+			// if we're playing br, they shouldn't move too far away from the moneybags
+			/*if(g_gametype.integer == GT_BR && !bs->cur_ps.persistant[PERS_ROBBER]){
+				vec3_t org;
+
+				if(VectorLength(g_entities[vec_money[0]].r.currentOrigin)){
+					VectorCopy(g_entities[vec_money[0]].r.currentOrigin, org);
+					if(Distance(ai_nodes[i], org) > MONEYBAG_DIST)
+						continue;
+				}
+				if(VectorLength(g_entities[vec_money[1]].r.currentOrigin)){
+					VectorCopy(g_entities[vec_money[1]].r.currentOrigin, org);
+					if(Distance(ai_nodes[i], org) > MONEYBAG_DIST)
+						continue;
+				}
+			}*/
+
+			// calculate the directions
+			VectorSubtract(bs->origin, bs->orientation.startpos, dir1);
+			vectoangles(dir1, angles1);
+
+			VectorSubtract(ai_nodes[i], bs->origin, dir2);
+			vectoangles(dir2, angles2);
+
+			VectorSubtract(ai_nodes[node], bs->origin, dir3);
+			vectoangles(dir3, angles3);
+
+			// calculate differences
+			diff1 = angles2[1] - angles1[1];
+			diff2 = angles3[1] - angles1[1];
+			diff1 = AngleNormalize180(diff1);
+			diff2 = AngleNormalize180(diff2);
+
+			// now calculate the midpoint differences
+			for(j=0; j<2; j++){
+				VectorSubtract(bs->orientation.midpoint[j], ai_nodes[i], dir2);
+				vectoangles(dir2, angles2);
+				AnglesNormalize180(angles2);
+
+				VectorSubtract(bs->orientation.midpoint[j], ai_nodes[node], dir3);
+				vectoangles(dir3, angles3);
+				AnglesNormalize180(angles3);
+
+				diff1 += fabs(angles2[1]);
+				diff2 += fabs(angles3[1]);
+			}
+
+			if(fabs(diff1) > fabs(diff2) &&
+				(Distance(bs->origin, ai_nodes[i]) > Distance(bs->origin, ai_nodes[node]) ||
+				Distance(bs->origin, ai_nodes[i]) > 1000) ){
+				//Com_Printf("working: %f\n", diff1);
+				alt_node = node;
+				node = i;
+			}
+		}
+
+		// do a bit random work
+		if(rand()%2 || alt_node == -1) num = node;
+		else num = alt_node;
+
+		// set the route
+		VectorCopy(ai_nodes[num], bs->orientation.endpos);
+		VectorCopy(bs->origin, bs->orientation.startpos);
+		VectorCopy(bs->origin, bs->orientation.lastpos);
+
+		bs->orientation.count = 0;
+		bs->orientation.bit = !bs->orientation.bit;
+
+		VectorCopy(bs->orientation.startpos, bs->orientation.midpoint[bs->orientation.bit]);
+
+		//G_Printf("\nnew endpoint: %f %f %f\n", bs->orientation.endpos[0], bs->orientation.endpos[1],
+		//	bs->orientation.endpos[2]);
+	}
+}
+
+static void BotAI_SetMoneyRoute(bot_state_t *bs, int money1, int money2){
+	int *pmoney, *pmoney2;
+
+	if(g_round%2){
+		pmoney = &bs->orientation.money1;
+		pmoney2 = &bs->orientation.money2;
+	} else {
+		pmoney = &bs->orientation.money2;
+		pmoney2 = &bs->orientation.money1;
+	}
+
+	// check if moneybag is still there, otherwise search for a new bag
+	if(*pmoney){
+		// look if the bag is a goal that is still there
+		if(*pmoney != money1 && *pmoney != money2)
+			*pmoney = 0;
+		else if(Q_stricmp("item_money", g_entities[*pmoney].classname) ||
+			(g_entities[*pmoney].r.svFlags & SVF_NOCLIENT))
+			*pmoney = 0;
+	}
+
+	// if route to the moneybag has to be set
+	if(*pmoney == 0){
+
+		// assign new tresory
+		// if one of the tresorys is very near -> go to that one
+		if(Distance(g_entities[money1].r.currentOrigin, bs->origin) < 1000) *pmoney = money1;
+		else if(money2 && Distance(g_entities[money2].r.currentOrigin, bs->origin) < 1000) *pmoney = money2;
+		else if(rand()%2 || !money2) *pmoney = money1;
+		else *pmoney = money2;
+		*pmoney2 = 0;
+
+		BotAI_ClearUsedNodes(bs);
+
+		// calculate old midpoint
+		if(bs->orientation.count){
+			VectorScale(bs->orientation.midpoint[bs->orientation.bit],
+				(float)(1/(bs->orientation.count+1)),
+				bs->orientation.midpoint[bs->orientation.bit]);
+		}
+
+		// find the nearest node next to the moneybag
+		VectorCopy(g_entities[*pmoney].r.currentOrigin, bs->orientation.endpos);
+
+		VectorCopy(bs->origin, bs->orientation.startpos);
+		VectorCopy(bs->origin, bs->orientation.lastpos);
+
+		bs->orientation.count = 0;
+		bs->orientation.bit = !bs->orientation.bit;
+
+		VectorCopy(bs->orientation.startpos, bs->orientation.midpoint[bs->orientation.bit]);
+
+		bs->flags &= ~BFL_MONEY;
+		//G_Printf("\nI'm going to the tresory %f %f %f\n", bs->orientation.endpos[0],
+		//	bs->orientation.endpos[1], bs->orientation.endpos[2]);
+	}
+}
+
+int TravelTime(vec3_t p1, vec3_t p2){
+	int area1, area2;
+	int time;
+
+	area1 = BotPointAreaNum(p1);
+	area2 = BotPointAreaNum(p2);
+
+	time = trap_AAS_AreaTravelTimeToGoalArea(area2, p2, area1, TFL_DEFAULT);
+
+	if(time == 0){
+		time = Distance(p1, p2) * 0.23f;
+	}
+
+	return time;
+}
+
+#define NUM_NODES 3
+
+#define BR_ROUTE_DIRECT  0
+#define BR_ROUTE_LEFT    1
+#define BR_ROUTE_RIGHT   2
+#define BR_ROUTE_SUPPORT 3
+
+/* Assign once per round; never change the route style at every waypoint. */
+static int BotBRRouteRole(bot_state_t *bs){
+	int i, ordinal = 0;
+	int level = bot_br_teamplan.integer;
+
+	if(bs->orientation.route_role_round == g_round)
+		return bs->orientation.route_role;
+	for(i = 0; i < bs->client; i++){
+		if(g_entities[i].client &&
+			g_entities[i].client->pers.connected == CON_CONNECTED &&
+			g_entities[i].client->ps.persistant[PERS_ROBBER])
+			ordinal++;
+	}
+	if(level < 3)
+		bs->orientation.route_role = BR_ROUTE_DIRECT;
+	else if(level == 3)
+		bs->orientation.route_role = ordinal % 3;
+	else if(level == 4)
+		bs->orientation.route_role =
+			(ordinal == 0) ? BR_ROUTE_DIRECT : 1 + ((ordinal - 1) % 3);
+	else
+		bs->orientation.route_role = (ordinal + g_round) % 4;
+	bs->orientation.route_role_round = g_round;
+	return bs->orientation.route_role;
+}
+
+static qboolean BotAI_FindNode(bot_state_t *bs, vec3_t waypoint){
+	int i, j, k, count;
+	int nodes[NUM_NODES];
+	int firstnode = -1;
+	int firsttime = 0x7fffffff;
+
+	for(i = 0; i<NUM_NODES; i++){
+		nodes[i] = -1;
+	}
+	// find next waypoint on the route
+
+	// look for "NUM_NODES" options to go to
+	for(i=0, count=0; i<ai_nodecount; i++){
+		int mark;
+		int time, time2;
+		float factor = 1.8f;
+
+		// if the node has already been used
+		if(bs->orientation.nodes[i])
+			continue;
+
+		/* Never create another NBG for a node the bot is already touching. */
+		if(Distance(ai_nodes[i], bs->origin) < 80.0f){
+			bs->orientation.nodes[i] = qtrue;
+			continue;
+		}
+
+		if(Distance(ai_nodes[i], bs->orientation.endpos) >=
+			Distance(bs->orientation.lastpos, bs->orientation.endpos))
+			continue;
+
+		// not reachable
+		if(!ValidNode(bs->origin, ai_nodes[i])) continue;
+
+		// in br the robbers have a more direct route
+		/*if(g_gametype.integer == GT_BR && bs->cur_ps.persistant[PERS_ROBBER])
+			factor = 1.4f;*/
+
+		// calculate the times
+		time = TravelTime(bs->origin, bs->orientation.endpos);
+		time2 = TravelTime(bs->origin, ai_nodes[i])+TravelTime(ai_nodes[i], bs->orientation.endpos);
+
+		//Com_Printf("%i, %i\n", time, time2);
+
+		// if the time2 is much bigger
+		if(time2 > time*factor)
+			continue;
+
+		/*
+		 * At a spawn point the first job is to enter the route reliably,
+		 * not to skip as far forward as possible.  Remember the closest
+		 * reachable node that still makes progress towards the objective.
+		 * This prevents isolated BR spawn areas (notably br_farm area 3586)
+		 * from receiving a succession of distant, unusable first goals.
+		 */
+		if(bs->orientation.count == 0){
+			int entrytime = TravelTime(bs->origin, ai_nodes[i]);
+			if(entrytime < firsttime){
+				firsttime = entrytime;
+				firstnode = i;
+			}
+		}
+
+		if(count == 0){
+			nodes[0] = i;
+			count++;
+			continue;
+		}
+
+		// compare with the other points
+		for(j=count-1, mark=-1; j>=0 ; j--){
+			if(Distance(ai_nodes[i], bs->orientation.endpos) >
+				Distance(ai_nodes[nodes[j]], bs->orientation.endpos)){
+				mark = j;
+			}
+		}
+
+		if(mark!=-1){
+			// set in the new node
+			for(k=NUM_NODES-1; k>mark; k--){
+				nodes[k] = nodes[k-1];
+			}
+			nodes[mark] = i;
+
+			count++;
+		} else { // look if there are nodes free
+			for(k=0; k<NUM_NODES; k++){
+				if(nodes[k] == -1){
+					nodes[k] = i;
+					count++;
+					goto end;
+				}
+			}
+		}
+end:
+		if(count > NUM_NODES)
+			count = NUM_NODES;
+	}
+
+	// now decide which node to use
+	if(!count) {
+		VectorCopy(bs->orientation.endpos, waypoint);
+	} else if(bs->orientation.count == 0 && firstnode >= 0){
+		bs->orientation.nodes[firstnode] = qtrue;
+		VectorCopy(ai_nodes[firstnode], waypoint);
+	} else {
+		int selected = nodes[count-1];
+		int role = (g_gametype.integer == GT_BR &&
+			bs->cur_ps.persistant[PERS_ROBBER]) ?
+			BotBRRouteRole(bs) : BR_ROUTE_DIRECT;
+
+		// set the nodes as used
+		for(i=0; i<NUM_NODES; i++){
+			if(nodes[i] != -1)
+				bs->orientation.nodes[nodes[i]] = qtrue;
+		}
+		/*
+		 * Pick a stable tactical variant. Left/right use the signed side of
+		 * the spawn-to-bank line; support deliberately takes the least
+		 * advanced of the safe candidates and therefore trails the breacher.
+		 */
+		if(role == BR_ROUTE_LEFT || role == BR_ROUTE_RIGHT){
+			vec3_t route, candidate;
+			float bestside = (role == BR_ROUTE_LEFT) ? -99999999.0f : 99999999.0f;
+			VectorSubtract(bs->orientation.endpos,
+				bs->orientation.startpos, route);
+			for(i = 0; i < count; i++){
+				float side;
+				VectorSubtract(ai_nodes[nodes[i]],
+					bs->orientation.startpos, candidate);
+				side = route[0] * candidate[1] - route[1] * candidate[0];
+				if((role == BR_ROUTE_LEFT && side > bestside) ||
+					(role == BR_ROUTE_RIGHT && side < bestside)){
+					bestside = side;
+					selected = nodes[i];
+				}
+			}
+		}
+		else if(role == BR_ROUTE_SUPPORT)
+			selected = nodes[0];
+		VectorCopy(ai_nodes[selected], waypoint);
+	}
+
+	VectorCopy(waypoint, bs->orientation.lastpos);
+
+	// add to the midpoint
+	bs->orientation.count++;
+	VectorAdd(bs->orientation.midpoint[bs->orientation.bit],
+		waypoint, bs->orientation.midpoint[bs->orientation.bit]);
+
+	//G_Printf("waypoint %i: %f %f %f\n", bs->orientation.count, waypoint[0], waypoint[1],
+	//		waypoint[2]);
+
+	return qtrue;
+}
+
+static void BotAI_LookForNodes(bot_state_t *bs, bot_goal_t *goal, int money1, int money2){
+
+	if(!ai_nodecount)
+		return;
+
+	// set the route
+	if(!money1)
+		BotAI_SetRoute(bs);
+	else
+		BotAI_SetMoneyRoute(bs, money1, money2);
+
+	// find a node
+	if(!BotAI_FindNode(bs, goal->origin)){
+		bs->ltg_time = 0;
+		return;
+	}
+
+	// goto the node
+	BotAI_GoTo(goal->origin, bs, goal);
+}
+
+/*
+ * Returns qtrue when the money entity belongs to a dynamite vault and every
+ * nearby dynamite-only breakable has already been destroyed.
+ */
+static qboolean BotBRMoneyVaultOpen(int moneyEntity){
+	int i;
+	qboolean foundDoor = qfalse;
+
+	if(moneyEntity <= 0 || moneyEntity >= MAX_GENTITIES)
+		return qfalse;
+
+	for(i = 0; i < MAX_GENTITIES; i++){
+		gentity_t *door = &g_entities[i];
+		vec3_t center;
+
+		if(!door->inuse || !door->classname ||
+			Q_stricmp(door->classname, "func_breakable") ||
+			door->s.weapon != WP_DYNAMITE)
+			continue;
+		VectorAdd(door->r.absmin, door->r.absmax, center);
+		VectorScale(center, 0.5f, center);
+		if(Distance(center, g_entities[moneyEntity].r.currentOrigin) >= 350.0f)
+			continue;
+		foundDoor = qtrue;
+		if(door->health > 0 && !(door->s.eFlags & EF_BROKEN))
+			return qfalse;
+	}
+
+	return foundDoor;
+}
+
+static qboolean BotBRPlayerHasUsableDynamite(playerState_t *ps){
+	return (ps->stats[STAT_WEAPONS] & (1 << WP_DYNAMITE)) &&
+		(ps->ammo[WP_DYNAMITE] > 0 ||
+		 (bg_weaponlist[WP_DYNAMITE].clip &&
+		  ps->ammo[bg_weaponlist[WP_DYNAMITE].clip] > 0));
+}
+
+static qboolean BotBRHasUsableDynamite(bot_state_t *bs){
+	return BotBRPlayerHasUsableDynamite(&bs->cur_ps);
+}
+
+/* Clamp the public cvar so invalid configuration cannot create odd roles. */
+static int BotBRTeamPlanLevel(void){
+	if(bot_br_teamplan.integer < 0)
+		return 0;
+	if(bot_br_teamplan.integer > 5)
+		return 5;
+	return bot_br_teamplan.integer;
+}
+
+/* Stable position of this bot within its BR team; used to distribute work. */
+static int BotBRTeamOrdinal(bot_state_t *bs){
+	int i, ordinal = 0;
+	for(i = 0; i < bs->client; i++){
+		if(g_entities[i].client &&
+			g_entities[i].client->pers.connected == CON_CONNECTED &&
+			g_entities[i].client->ps.stats[STAT_HEALTH] > 0 &&
+			g_entities[i].client->ps.persistant[PERS_ROBBER] ==
+				bs->cur_ps.persistant[PERS_ROBBER])
+			ordinal++;
+	}
+	return ordinal;
+}
+
+/* Find the closest living Outlaw who can still perform the breach. */
+static int BotBRDynamiteTeammate(bot_state_t *bs){
+	int i, teammate = -1;
+	float bestDistance = 99999999.0f;
+	for(i = 0; i < level.maxclients; i++){
+		float distance;
+		if(i == bs->client || !g_entities[i].client ||
+			g_entities[i].client->pers.connected != CON_CONNECTED ||
+			g_entities[i].client->ps.stats[STAT_HEALTH] <= 0 ||
+			!g_entities[i].client->ps.persistant[PERS_ROBBER])
+			continue;
+		if(!BotBRPlayerHasUsableDynamite(&g_entities[i].client->ps))
+			continue;
+		distance = Distance(bs->origin, g_entities[i].client->ps.origin);
+		if(distance < bestDistance){
+			bestDistance = distance;
+			teammate = i;
+		}
+	}
+	return teammate;
+}
+
+/* Route to the last known position of the nearest living opposing client. */
+static qboolean BotBRHuntNearestEnemy(bot_state_t *bs, bot_goal_t *goal){
+	int i, target = -1, enemyCount = 0;
+	int enemies[MAX_CLIENTS];
+	float bestDistance = 99999999.0f;
+
+	for(i = 0; i < level.maxclients; i++){
+		gentity_t *ent = &g_entities[i];
+		float distance;
+		if(i == bs->client || !ent->client ||
+			ent->client->pers.connected != CON_CONNECTED ||
+			ent->client->ps.stats[STAT_HEALTH] <= 0 ||
+			ent->client->ps.persistant[PERS_ROBBER] ==
+				bs->cur_ps.persistant[PERS_ROBBER] ||
+			!BotPointAreaNum(ent->client->ps.origin))
+			continue;
+		enemies[enemyCount++] = i;
+		distance = Distance(bs->origin, ent->client->ps.origin);
+		if(distance < bestDistance){
+			bestDistance = distance;
+			target = i;
+		}
+	}
+	/* Highest coordination spreads teammates deterministically over enemies. */
+	if(BotBRTeamPlanLevel() >= 5 && enemyCount > 0)
+		target = enemies[BotBRTeamOrdinal(bs) % enemyCount];
+	if(target < 0)
+		return qfalse;
+
+	bs->flags &= ~(BFL_MONEY|BFL_AVOID|BFL_ESCAPE);
+	BotAI_GoTo(g_entities[target].client->ps.origin, bs, goal);
+	goal->entitynum = target;
+	bs->teamgoal.entitynum = target;
+	bs->ltg_time = FloatTime() + 5.0f;
+	return qtrue;
+}
+#endif
 
 /*
 ==================
@@ -280,6 +955,21 @@ BotGetItemLongTermGoal
 ==================
 */
 int BotGetItemLongTermGoal(bot_state_t *bs, int tfl, bot_goal_t *goal) {
+#ifdef SMOKINGUNS
+	/*
+	 * A BR money route is intentionally not stored on the botlib item-goal
+	 * stack.  Keep using the direct team goal instead of rebuilding the route
+	 * every think frame (which resets movement at the spawn point).
+	 */
+	if(g_gametype.integer == GT_BR &&
+		bs->cur_ps.persistant[PERS_ROBBER] &&
+		!bs->cur_ps.powerups[PW_GOLD] &&
+		(bs->flags & BFL_MONEY) && bs->teamgoal.areanum &&
+		bs->ltg_time >= FloatTime()){
+		memcpy(goal, &bs->teamgoal, sizeof(*goal));
+		return qtrue;
+	}
+#endif
 	//if the bot has no goal
 	if (!trap_BotGetTopGoal(bs->gs, goal)) {
 		//BotAI_Print(PRT_MESSAGE, "no ltg on stack\n");
@@ -290,8 +980,27 @@ int BotGetItemLongTermGoal(bot_state_t *bs, int tfl, bot_goal_t *goal) {
 		BotChooseWeapon(bs);
 		bs->ltg_time = 0;
 	}
+
+#ifdef SMOKINGUNS
+	if((bs->flags & BFL_AVOID) || (bs->flags & BFL_ESCAPE)){
+		bs->waypointtime = level.time;
+		return qtrue;
+	}
+
+	// if the bot can't make it to get the money
+	if((bs->flags & BFL_MONEY) && bs->waypointtime + 15000 < level.time){
+		bs->flags &= ~BFL_MONEY;
+		bs->ltg_time = 0;
+		bs->orientation.count = 0;
+		bs->orientation.money1 = 0;
+		bs->orientation.money2 = 0;
+		bs->waypointtime = level.time;
+	}
+#endif
+
 	//if it is time to find a new long term goal
 	if (bs->ltg_time < FloatTime()) {
+#ifndef SMOKINGUNS
 		//pop the current goal from the stack
 		trap_BotPopGoal(bs->gs);
 		//BotAI_Print(PRT_MESSAGE, "%s: choosing new ltg\n", ClientName(bs->client, netname, sizeof(netname)));
@@ -322,6 +1031,361 @@ int BotGetItemLongTermGoal(bot_state_t *bs, int tfl, bot_goal_t *goal) {
 		//get the goal at the top of the stack
 		return trap_BotGetTopGoal(bs->gs, goal);
 	}
+#else
+		int return_value;
+		int count = 0;
+		qboolean valid;
+		int i;
+		vec3_t m1, m2;
+		VectorClear(m1);
+		VectorClear(m2);
+
+		vec_money[0] = vec_money[1] = 0;
+
+		/*
+		 * Bank Robbery:
+		 * Keep the currently visible money entities for both teams.
+		 *
+		 * Robbers use them as their robbery target. Lawmen use the same
+		 * positions as defensive anchors when they have no better goal.
+		 */
+		if(g_gametype.integer == GT_BR){
+
+			for(i=0; i<MAX_GENTITIES; i++){
+
+				if(Q_stricmp("item_money", g_entities[i].classname) ||
+					(g_entities[i].r.svFlags & SVF_NOCLIENT))
+					continue;
+
+				if(!count) {
+					VectorCopy(g_entities[i].r.currentOrigin, m1);
+					vec_money[0] = i;
+				} else {
+					VectorCopy(g_entities[i].r.currentOrigin, m2);
+					vec_money[1] = i;
+					break;
+				}
+				count++;
+			}
+		}
+
+		/*
+		 * No dynamite: prefer a vault which a team-mate already opened. If no
+		 * such bank exists, stop waiting at an impossible objective and hunt a
+		 * living defender instead.
+		 */
+		/* Level 4: Outlaws rally around and protect their gold carrier. */
+		if(g_gametype.integer == GT_BR && BotBRTeamPlanLevel() >= 4 &&
+			bs->cur_ps.persistant[PERS_ROBBER] &&
+			!bs->cur_ps.powerups[PW_GOLD]){
+			int carrier = -1;
+			for(i = 0; i < level.maxclients; i++){
+				if(i != bs->client && g_entities[i].client &&
+					g_entities[i].client->pers.connected == CON_CONNECTED &&
+					g_entities[i].client->ps.stats[STAT_HEALTH] > 0 &&
+					g_entities[i].client->ps.persistant[PERS_ROBBER] &&
+					g_entities[i].client->ps.powerups[PW_GOLD]){
+					carrier = i;
+					break;
+				}
+			}
+			if(carrier >= 0){
+				BotAI_GoTo(g_entities[carrier].client->ps.origin, bs, goal);
+				goal->entitynum = carrier;
+				bs->teamgoal.entitynum = carrier;
+				return qtrue;
+			}
+		}
+
+		if(g_gametype.integer == GT_BR && BotBRTeamPlanLevel() >= 1 &&
+			bs->cur_ps.persistant[PERS_ROBBER] &&
+			!bs->cur_ps.powerups[PW_GOLD] && !BotBRHasUsableDynamite(bs)){
+			int openMoney = 0;
+			if(vec_money[0] && BotBRMoneyVaultOpen(vec_money[0]))
+				openMoney = vec_money[0];
+			else if(vec_money[1] && BotBRMoneyVaultOpen(vec_money[1]))
+				openMoney = vec_money[1];
+
+			if(openMoney){
+				memset(goal, 0, sizeof(*goal));
+				BotAI_LookForNodes(bs, goal, openMoney, 0);
+				if(goal->areanum){
+					bs->flags |= BFL_MONEY;
+					bs->waypointtime = level.time;
+					bs->ltg_time = FloatTime() + 20.0f;
+					memcpy(&bs->teamgoal, goal, sizeof(*goal));
+					trap_BotEmptyGoalStack(bs->gs);
+					return qtrue;
+				}
+			}
+			/* Level 3: cover the closest living team-mate who can breach. */
+			if(BotBRTeamPlanLevel() >= 3){
+				int breacher = BotBRDynamiteTeammate(bs);
+				if(breacher >= 0){
+					BotAI_GoTo(g_entities[breacher].client->ps.origin, bs, goal);
+					goal->entitynum = breacher;
+					bs->teamgoal.entitynum = breacher;
+					return qtrue;
+				}
+			}
+			if(BotBRHuntNearestEnemy(bs, goal)){
+				trap_BotEmptyGoalStack(bs->gs);
+				return qtrue;
+			}
+		}
+
+		/*
+		 * Lawmen: if an Outlaw is already carrying the gold, make the
+		 * carrier the immediate goal instead of continuing to guard the bank.
+		 */
+		if(g_gametype.integer == GT_BR && BotBRTeamPlanLevel() >= 1 &&
+			!bs->cur_ps.persistant[PERS_ROBBER]){
+			int carrier = -1;
+			float bestdist = 99999999.0f;
+
+			for(i=0; i<level.maxclients; i++){
+				float dist;
+
+				if(i == bs->client)
+					continue;
+				if(level.clients[i].pers.connected != CON_CONNECTED)
+					continue;
+				if(!level.clients[i].ps.powerups[PW_GOLD])
+					continue;
+
+				dist = Distance(level.clients[i].ps.origin, bs->origin);
+				if(dist < bestdist){
+					bestdist = dist;
+					carrier = i;
+				}
+			}
+
+			if(carrier >= 0){
+				bot_state_t *carrierBot = BotAI_GetBotState(carrier);
+				/*
+				 * A bot carrier already has a sequence of AAS waypoints leading
+				 * to the escape trigger.  Following only its current player
+				 * position leaves Lawmen chasing an obsolete point whenever the
+				 * carrier disappears around a corner.  Reuse the carrier's next
+				 * escape waypoint so defenders stay on the same route and can
+				 * intercept it.  Human carriers have no bot route, so retain the
+				 * direct-position fallback for them.
+				 */
+				if(carrierBot && (carrierBot->flags & BFL_ESCAPE) &&
+					carrierBot->teamgoal.areanum &&
+					ValidNode(bs->origin,
+						carrierBot->teamgoal.origin)){
+					BotAI_GoTo(carrierBot->teamgoal.origin, bs, goal);
+				}
+				else{
+					BotAI_GoTo(level.clients[carrier].ps.origin, bs, goal);
+				}
+				goal->entitynum = carrier;
+				bs->teamgoal.entitynum = carrier;
+				return qtrue;
+			}
+
+			/*
+			 * No gold carrier exists yet.  A breached bank with money still
+			 * present is evidence that attackers are operating there.  Lawmen
+			 * abandon an obsolete waiting position and move to that bank.
+			 */
+			{
+				int breachedMoney = 0;
+				if(vec_money[0] && BotBRMoneyVaultOpen(vec_money[0]))
+					breachedMoney = vec_money[0];
+				else if(vec_money[1] && BotBRMoneyVaultOpen(vec_money[1]))
+					breachedMoney = vec_money[1];
+				if(breachedMoney){
+					memset(goal, 0, sizeof(*goal));
+					BotAI_LookForNodes(bs, goal, breachedMoney, 0);
+					if(goal->areanum){
+						bs->flags |= BFL_MONEY;
+						bs->waypointtime = level.time;
+						bs->ltg_time = FloatTime() + 20.0f;
+						memcpy(&bs->teamgoal, goal, sizeof(*goal));
+						trap_BotEmptyGoalStack(bs->gs);
+						return qtrue;
+					}
+				}
+			}
+		}
+
+		/* Level 2: defenders split predictably over intact banks. */
+		if(g_gametype.integer == GT_BR && BotBRTeamPlanLevel() >= 2 &&
+			!bs->cur_ps.persistant[PERS_ROBBER] && vec_money[0]){
+			int assignedMoney = vec_money[0];
+			if(vec_money[1] && (BotBRTeamOrdinal(bs) & 1))
+				assignedMoney = vec_money[1];
+			memset(goal, 0, sizeof(*goal));
+			BotAI_LookForNodes(bs, goal, assignedMoney, 0);
+			if(goal->areanum){
+				bs->flags |= BFL_MONEY;
+				bs->waypointtime = level.time;
+				bs->ltg_time = FloatTime() + 20.0f;
+				memcpy(&bs->teamgoal, goal, sizeof(*goal));
+				trap_BotEmptyGoalStack(bs->gs);
+				return qtrue;
+			}
+		}
+
+		/*
+		 * Give robbers the existing BR money-node route immediately.  The old
+		 * code first tried up to ten ordinary item goals, which made a whole
+		 * team run for ammunition before it ever considered the bank.
+		 */
+		if(g_gametype.integer == GT_BR &&
+			bs->cur_ps.persistant[PERS_ROBBER] &&
+			!bs->cur_ps.powerups[PW_GOLD] && vec_money[0]){
+			int assignedMoney = vec_money[0];
+			/* Support keeps formation behind a living breacher. */
+			if(BotBRRouteRole(bs) == BR_ROUTE_SUPPORT){
+				int breacher = BotBRDynamiteTeammate(bs);
+				if(breacher >= 0 &&
+					Distance(bs->origin,
+						g_entities[breacher].client->ps.origin) > 350.0f){
+					BotAI_GoTo(g_entities[breacher].client->ps.origin, bs, goal);
+					goal->entitynum = breacher;
+					bs->teamgoal.entitynum = breacher;
+					return qtrue;
+				}
+			}
+			if(BotBRTeamPlanLevel() >= 2 && vec_money[1] &&
+				(BotBRTeamOrdinal(bs) & 1))
+				assignedMoney = vec_money[1];
+			memset(goal, 0, sizeof(*goal));
+			BotAI_LookForNodes(bs, goal, assignedMoney,
+				BotBRTeamPlanLevel() >= 2 ? 0 : vec_money[1]);
+			if(goal->areanum){
+				bs->flags |= BFL_MONEY;
+				bs->flags &= ~(BFL_AVOID | BFL_ESCAPE);
+				bs->waypointtime = level.time;
+				bs->ltg_time = FloatTime() + 20.0f;
+				memcpy(&bs->teamgoal, goal, sizeof(*goal));
+				trap_BotEmptyGoalStack(bs->gs);
+				return qtrue;
+			}
+		}
+
+		count = 0;
+		//pop the current goal from the stack
+		do {
+
+			trap_BotPopGoal(bs->gs);
+
+			// break the loop if there is no real goal
+			if(count >= 10){
+				// bot "needs" time to buy something
+				if(bs->buytime > level.time) {
+#ifdef DEBUG
+					BotAI_Print(PRT_MESSAGE, "wait buy %d>%d.", bs->buytime, level.time);
+#endif
+					return qfalse;
+				}
+
+				BotAI_LookForNodes(bs, goal, vec_money[0], vec_money[1]);
+				trap_BotEmptyGoalStack(bs->gs);
+				return qtrue;
+			}
+
+			//choose a new goal
+			if (trap_BotChooseLTGItem(bs->gs, bs->origin, bs->inventory, tfl)) {
+				bs->ltg_time = FloatTime() + 20;
+#ifdef DEBUG
+				BotAI_Print(PRT_MESSAGE, "new goal.");
+#endif
+			}
+			else {//the bot gets sorta stuck with all the avoid timings, shouldn't happen though
+#ifdef DEBUG
+				BotAI_Print(PRT_MESSAGE, "avoid stuck.");
+#endif
+				//reset the avoid goals and the avoid reach
+				trap_BotResetAvoidGoals(bs->gs);
+				trap_BotResetAvoidReach(bs->ms);
+			}
+			return_value = trap_BotGetTopGoal(bs->gs, goal);
+			count++;
+
+			valid = (goal->entitynum >= 0 && goal->entitynum < MAX_GENTITIES);
+
+			if(!valid) {
+#ifdef DEBUG
+				BotAI_Print(PRT_MESSAGE, "invalid.");
+#endif
+				continue;
+			}
+			if(valid){
+#ifdef DEBUG
+				BotAI_Print(PRT_MESSAGE, "valid.");
+#endif
+				if(g_gametype.integer == GT_BR && bs->cur_ps.persistant[PERS_ROBBER] &&
+					!Q_stricmp(g_entities[goal->entitynum].classname, "item_money") &&
+					!(g_entities[goal->entitynum].r.svFlags & SVF_NOCLIENT)){
+					int *pmoney;
+
+					if(g_round%2) pmoney = &bs->orientation.money1;
+					else pmoney = &bs->orientation.money2;
+
+					if(!vec_money[0]) {
+						vec_money[0] = goal->entitynum;
+					} else if(vec_money[0] != goal->entitynum) {
+						vec_money[1] = goal->entitynum;
+						count = 10;
+					}
+
+					// a tresory is in the near environment -> get it
+					if( (bs->flags & BFL_MONEY) && *pmoney == goal->entitynum){
+						break;
+					} else if( Distance(goal->origin, bs->origin) < 1000 &&
+						bs->waypointtime + 5000 < level.time){
+						*pmoney = goal->entitynum;
+						bs->flags |= BFL_MONEY;
+						bs->waypointtime = level.time;
+						break;
+					}
+				}
+
+				// chase him
+				/*if(!Q_stricmp(g_entities[goal->entitynum].classname, "player")){
+
+					if(Distance(level.clients[goal->entitynum].ps.origin, bs->eye) < 800 ||
+						(Distance(level.clients[goal->entitynum].ps.origin, bs->eye) < 6000 &&
+						level.clients[goal->entitynum].ps.powerups[PW_GOLD])) {
+						int num = goal->entitynum;
+						BotAI_GoTo(level.clients[goal->entitynum].ps.origin,
+							bs, goal);
+
+						goal->entitynum = num;
+						bs->teamgoal.entitynum = num;
+						//trap_BotEmptyGoalStack(bs->gs);
+						return qtrue;
+					}
+					continue;
+				}*/
+			}
+#ifdef DEBUG
+			BotAI_Print(PRT_MESSAGE, "grabbable %d.", BG_CanItemBeGrabbed(g_gametype.integer, &g_entities[goal->entitynum].s, &bs->cur_ps));
+#endif
+		} while (!valid || (bs->flags & BFL_AVOID) ||
+			!Q_stricmp(g_entities[goal->entitynum].classname, "freed") ||
+			!Q_stricmp(g_entities[goal->entitynum].classname, "player") ||
+			!Q_stricmp(g_entities[goal->entitynum].classname, "item_money") ||
+			(g_entities[goal->entitynum].s.eType == ET_ITEM && !BG_CanItemBeGrabbed(g_gametype.integer, &g_entities[goal->entitynum].s, &bs->cur_ps)));
+
+
+		/*Com_Printf("yes %i %i %s %i return: %i\n", goal->iteminfo, goal->entitynum,
+			g_entities[goal->entitynum].classname,
+			g_entities[goal->entitynum].s.eType,
+			return_value);*/
+
+		bs->orientation.count = 0;
+		bs->flags &= ~BFL_SEEK;
+		bs->flags &= ~BFL_AVOID;
+		bs->flags &= ~BFL_ESCAPE;
+
+		return return_value;
+	}
+#endif
 	return qtrue;
 }
 
@@ -329,7 +1393,7 @@ int BotGetItemLongTermGoal(bot_state_t *bs, int tfl, bot_goal_t *goal) {
 ==================
 BotGetLongTermGoal
 
-we could also create a separate AI node for every long term goal type
+we could also create a seperate AI node for every long term goal type
 however this saves us a lot of code
 ==================
 */
@@ -433,7 +1497,7 @@ int BotGetLongTermGoal(bot_state_t *bs, int tfl, int retreat, bot_goal_t *goal) 
 								if (DotProduct(dir, dir2) > 0.7) {
 									// back up
 									BotSetupForMovement(bs);
-									trap_BotMoveInDirection(bs->ms, dir2, 400, MOVE_WALK);
+									//trap_BotMoveInDirection(bs->ms, dir2, 400, MOVE_WALK);
 								}
 							}
 						}
@@ -554,12 +1618,16 @@ int BotGetLongTermGoal(bot_state_t *bs, int tfl, int retreat, bot_goal_t *goal) 
 		if (VectorLengthSquared(dir) < Square(70)) {
 			trap_BotResetAvoidReach(bs->ms);
 			bs->defendaway_time = FloatTime() + 3 + 3 * random();
+#ifndef SMOKINGUNS
 			if (BotHasPersistantPowerupAndWeapon(bs)) {
 				bs->defendaway_range = 100;
 			}
 			else {
 				bs->defendaway_range = 350;
 			}
+#else
+			bs->defendaway_range = 350;
+#endif
 		}
 		return qtrue;
 	}
@@ -573,10 +1641,11 @@ int BotGetLongTermGoal(bot_state_t *bs, int tfl, int retreat, bot_goal_t *goal) 
 			bs->teammessage_time = 0;
 		}
 		//
-		if (bs->killedenemy_time > bs->teamgoal_time - TEAM_KILL_SOMEONE && bs->lastkilledplayer == bs->teamgoal.entitynum) {
+		if (bs->lastkilledplayer == bs->teamgoal.entitynum) {
 			EasyClientName(bs->teamgoal.entitynum, buf, sizeof(buf));
 			BotAI_BotInitialChat(bs, "kill_done", buf, NULL);
 			trap_BotEnterChat(bs->cs, bs->decisionmaker, CHAT_TELL);
+			bs->lastkilledplayer = -1;
 			bs->ltgtype = 0;
 		}
 		//
@@ -664,7 +1733,11 @@ int BotGetLongTermGoal(bot_state_t *bs, int tfl, int retreat, bot_goal_t *goal) 
 			//don't crouch if crouched less than 5 seconds ago
 			if (bs->attackcrouch_time < FloatTime() - 5) {
 				croucher = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CROUCHER, 0, 1);
+#ifndef SMOKINGUNS
 				if (random() < bs->thinktime * croucher) {
+#else
+				if (random() < bs->thinktime * croucher * 2) {
+#endif
 					bs->attackcrouch_time = FloatTime() + 5 + croucher * 15;
 				}
 			}
@@ -748,6 +1821,7 @@ int BotGetLongTermGoal(bot_state_t *bs, int tfl, int retreat, bot_goal_t *goal) 
 		memcpy(goal, &bs->curpatrolpoint->goal, sizeof(bot_goal_t));
 		return qtrue;
 	}
+#ifndef SMOKINGUNS
 #ifdef CTF
 	if (gametype == GT_CTF) {
 		//if going for enemy flag
@@ -1030,6 +2104,9 @@ int BotGetLongTermGoal(bot_state_t *bs, int tfl, int retreat, bot_goal_t *goal) 
 			return qtrue;
 		}
 	}
+#else
+	// Smokin'Guns TODO: Handle BR mode here
+#endif
 #endif
 	//normal goal stuff
 	return BotGetItemLongTermGoal(bs, tfl, goal);
@@ -1259,6 +2336,12 @@ AINode_Respawn
 ==================
 */
 int AINode_Respawn(bot_state_t *bs) {
+#ifdef SMOKINGUNS
+	bs->flags &= ~BFL_MONEY;
+	bs->flags &= ~BFL_AVOID;
+	bs->flags &= ~BFL_ESCAPE;
+#endif
+
 	// if waiting for the actual respawn
 	if (bs->respawn_wait) {
 		if (!BotIsDead(bs)) {
@@ -1292,6 +2375,7 @@ BotSelectActivateWeapon
 ==================
 */
 int BotSelectActivateWeapon(bot_state_t *bs) {
+#ifndef SMOKINGUNS
 	//
 	if (bs->inventory[INVENTORY_MACHINEGUN] > 0 && bs->inventory[INVENTORY_BULLETS] > 0)
 		return WEAPONINDEX_MACHINEGUN;
@@ -1317,6 +2401,37 @@ int BotSelectActivateWeapon(bot_state_t *bs) {
 		return WEAPONINDEX_ROCKET_LAUNCHER;
 	else if (bs->inventory[INVENTORY_BFG10K] > 0 && bs->inventory[INVENTORY_BFGAMMO] > 0)
 		return WEAPONINDEX_BFG;
+#else
+	if(bs->activatestack->weapon > 0)
+		return bs->activatestack->weapon;
+	//
+	if (bs->inventory[INVENTORY_SHARPS] > 0)
+		return WP_SHARPS;
+	if (bs->inventory[INVENTORY_GATLING] > 0)
+		return WP_GATLING;
+	else if (bs->inventory[INVENTORY_LIGHTNING] > 0)
+		return WP_LIGHTNING;
+	else if (bs->inventory[INVENTORY_WINCH97] > 0)
+		return WP_WINCH97;
+	if (bs->inventory[INVENTORY_PEACEMAKER] > 0)
+		return WP_PEACEMAKER;
+	else if (bs->inventory[INVENTORY_WINCHESTER66] > 0)
+		return WP_WINCHESTER66;
+	else if (bs->inventory[INVENTORY_REMGAUGE] > 0)
+		return WP_REMINGTON_GAUGE;
+	else if (bs->inventory[INVENTORY_SCHOFIELD] > 0)
+		return WP_SCHOFIELD;
+	else if (bs->inventory[INVENTORY_REM58] > 0)
+		return WP_REM58;
+	else if (bs->inventory[INVENTORY_SAWEDOFF] > 0)
+		return WP_SAWEDOFF;
+	else if (bs->inventory[INVENTORY_DYNAMITE] > 0)
+		return WP_DYNAMITE;
+	else if (bs->inventory[INVENTORY_MOLOTOV] > 0)
+		return WP_MOLOTOV;
+	else if (bs->inventory[INVENTORY_KNIFE] > 0)
+		return WP_KNIFE;
+#endif
 	else {
 		return -1;
 	}
@@ -1329,14 +2444,23 @@ BotClearPath
  try to deactivate obstacles like proximity mines on the bot's path
 ==================
 */
+#ifdef SMOKINGUNS
+extern bot_state_t	*botstates[MAX_CLIENTS];
+#endif
 void BotClearPath(bot_state_t *bs, bot_moveresult_t *moveresult) {
+#ifndef SMOKINGUNS
 	int i, bestmine;
 	float dist, bestdist;
 	vec3_t target, dir;
 	bsp_trace_t bsptrace;
+#else
+	int mark = -1;
+	qboolean fireHazard = qfalse;
+#endif
 	entityState_t state;
 
 	// if there is a dead body wearing kamikze nearby
+#ifndef SMOKINGUNS
 	if (bs->kamikazebody) {
 		// if the bot's view angles and weapon are not used for movement
 		if ( !(moveresult->flags & (MOVERESULT_MOVEMENTVIEW | MOVERESULT_MOVEMENTWEAPON)) ) {
@@ -1374,7 +2498,58 @@ void BotClearPath(bot_state_t *bs, bot_moveresult_t *moveresult) {
 	if (moveresult->flags & MOVERESULT_BLOCKEDBYAVOIDSPOT) {
 		bs->blockedbyavoidspot_time = FloatTime() + 5;
 	}
+#else
+#define BOX 300
+	{
+		vec3_t mins, maxs;
+		int			i, num;
+		int			touch[MAX_GENTITIES];
+
+		VectorSet(mins, -BOX, -BOX, -BOX);
+		VectorSet(maxs, BOX, BOX, BOX);
+
+		VectorAdd( bs->origin, mins, mins );
+		VectorAdd( bs->origin, maxs, maxs );
+		num = trap_EntitiesInBox( mins, maxs, touch, MAX_GENTITIES );
+
+		for (i=0 ; i<num ; i++) {
+			entityState_t *state;
+
+			state = &g_entities[touch[i]].s;
+
+			// if there's a grenade or a molotov in the near environment->avoid it
+			if (state->eType == ET_MISSILE && state->weapon == WP_DYNAMITE && state->apos.trDelta[0]){
+			} else if ((state->eType == ET_MISSILE ||
+				!Q_stricmp(g_entities[state->number].classname, "sprotz"))
+				&& state->apos.trDelta[0] && state->weapon == WP_MOLOTOV){
+				fireHazard = qtrue;
+			} else if (!Q_stricmp(g_entities[state->number].classname,
+				"whiskey_pool") && state->apos.trDelta[0]){
+				/* Burning pools remain after the Molotov missile is gone. */
+				fireHazard = qtrue;
+			} else continue;
+
+			bs->blockedbyavoidspot_time = level.time +
+				(fireHazard ? 4000 : 2000);
+			mark = touch[i];
+			if(fireHazard && bs->cur_ps.persistant[PERS_ROBBER]){
+				int node;
+				/* Exclude the burning corridor and rebuild a different route. */
+				for(node = 0; node < ai_nodecount; node++){
+					if(Distance(ai_nodes[node], state->pos.trBase) < 450.0f)
+						bs->orientation.nodes[node] = qtrue;
+				}
+				bs->flags &= ~BFL_SEEK;
+				bs->teamgoal.areanum = 0;
+				bs->ltg_time = 0;
+			}
+			break;
+		}
+	}
+#endif
+
 	// if blocked by an avoid spot and the view angles and weapon are used for movement
+#ifndef SMOKINGUNS
 	if (bs->blockedbyavoidspot_time > FloatTime() &&
 		!(moveresult->flags & (MOVERESULT_MOVEMENTVIEW | MOVERESULT_MOVEMENTWEAPON)) ) {
 		bestdist = 300;
@@ -1428,6 +2603,57 @@ void BotClearPath(bot_state_t *bs, bot_moveresult_t *moveresult) {
 			}
 		}
 	}
+#else
+	if (bs->blockedbyavoidspot_time > level.time &&
+		!(bs->flags & BFL_AVOID)) {
+
+		// avoid the spot by walking away
+		if(mark!=-1){
+			qboolean haveAvoidGoal;
+			BotAI_GetEntityState(mark, &state);
+
+			/*
+			 * Always calculate this bot's retreat direction from the
+			 * explosive that actually triggered its avoid state.  Copying
+			 * avoid_point from an arbitrary activating teammate is wrong when
+			 * two outlaws attack different banks at the same time: the second
+			 * bot can otherwise inherit the first bank's retreat direction and
+			 * remain beside its own dynamite.
+			 */
+			VectorSubtract(bs->origin, state.pos.trBase, bs->avoid_point);
+			bs->avoid_point[2] = 0;
+			if(VectorNormalize(bs->avoid_point) > 0.01f){
+				haveAvoidGoal = BotAI_FindNearestNode(qtrue, bs,
+					state.pos.trBase, bs->escape_point, 650, bs->avoid_point);
+			}
+			else{
+				haveAvoidGoal = BotAI_FindNearestNode(qtrue, bs,
+					state.pos.trBase, bs->escape_point, 650, NULL);
+			}
+			if(!haveAvoidGoal){
+				bs->flags &= ~BFL_ACTIVATE;
+				return;
+			}
+
+			bs->flags |= BFL_AVOID;
+			bs->flags &= ~BFL_ESCAPE;
+			bs->flags &= ~BFL_ACTIVATE;
+
+			trap_BotResetLastAvoidReach(bs->ms);
+			trap_BotEmptyGoalStack(bs->gs);
+			BotClearActivateGoalStack(bs);
+
+			AIEnter_Seek_NBG(bs, "found explosive: avoiding");
+		}
+	} else if(!(bs->blockedbyavoidspot_time > level.time)){
+		if(bs->flags & BFL_AVOID){
+			bs->ltg_time = 0;
+			AIEnter_Seek_LTG(bs, "avoiding finsihed: LTG");
+		}
+		bs->flags &= ~BFL_AVOID;
+		//AIEnter_Seek_LTG(bs, "avoiding finished: seeking LTG");
+	}
+#endif
 }
 
 /*
@@ -1452,6 +2678,10 @@ int AINode_Seek_ActivateEntity(bot_state_t *bs) {
 	int targetvisible;
 	bsp_trace_t bsptrace;
 	aas_entityinfo_t entinfo;
+
+#ifdef DEBUG
+	BotAI_Print(PRT_MESSAGE, "Seek_ActivateEntity\n");
+#endif
 
 	if (BotIsObserver(bs)) {
 		BotClearActivateGoalStack(bs);
@@ -1501,9 +2731,31 @@ int AINode_Seek_ActivateEntity(bot_state_t *bs) {
 				VectorSubtract(bs->activatestack->target, bs->eye, dir);
 				vectoangles(dir, ideal_viewangles);
 				// if the bot is pretty close with its aim
+#ifndef SMOKINGUNS
 				if (InFieldOfVision(bs->viewangles, 20, ideal_viewangles)) {
 					trap_EA_Attack(bs->client);
 				}
+#else
+				if (InFieldOfVision(bs->viewangles, 20, ideal_viewangles, bs->client)) {
+					bs->flags |= BFL_ATTACK;
+
+					if(bs->activatestack->weapon == WP_DYNAMITE ||
+						bs->activatestack->weapon == WP_MOLOTOV){
+						bs->flags |= BFL_ATTACK2;
+
+						if(bs->cur_ps.weaponstate == WEAPON_FIRING &&
+							bs->cur_ps.stats[STAT_DELAY_TIME] <= 0){
+							BotChooseWeapon(bs);
+
+							trap_BotResetLastAvoidReach(bs->ms);
+							trap_BotEmptyGoalStack(bs->gs);
+							BotClearActivateGoalStack(bs);
+							AIEnter_Seek_LTG(bs, "activate entity: done");
+							return qtrue;
+						}
+					}
+				}
+#endif
 			}
 		}
 	}
@@ -1516,6 +2768,17 @@ int AINode_Seek_ActivateEntity(bot_state_t *bs) {
 #ifdef DEBUG
 			BotAI_Print(PRT_MESSAGE, "hit shootable button or trigger\n");
 #endif //DEBUG
+#ifdef SMOKINGUNS
+			if(g_entities[bs->activatestack->goal.entitynum].health <= 0 ||
+				Q_stricmp(g_entities[bs->activatestack->goal.entitynum].classname,
+				"func_breakable"))
+				bs->activatestack->time = 0;
+		}
+
+		if(g_entities[bs->activatestack->goal.entitynum].health <= 0 &&
+			!Q_stricmp(g_entities[bs->activatestack->goal.entitynum].classname,
+			"func_breakable")) {
+#endif
 			bs->activatestack->time = 0;
 		}
 		// if the activate goal has been activated or the bot takes too long
@@ -1542,7 +2805,7 @@ int AINode_Seek_ActivateEntity(bot_state_t *bs) {
 			if (trap_BotTouchingGoal(bs->origin, goal)) {
 #ifdef DEBUG
 				BotAI_Print(PRT_MESSAGE, "touched button or trigger\n");
-#endif //DEBUG
+#endif
 				bs->activatestack->time = 0;
 			}
 		}
@@ -1577,7 +2840,12 @@ int AINode_Seek_ActivateEntity(bot_state_t *bs) {
 	//
 	BotClearPath(bs, &moveresult);
 	// if the bot has to shoot to activate
+#ifndef SMOKINGUNS
 	if (bs->activatestack->shoot) {
+#else
+	// Tequila: Avoid using a NULL pointer as activatestack may have been clear in modified BotClearPath() API
+	if (bs->activatestack && bs->activatestack->shoot) {
+#endif
 		// if the view angles aren't yet used for the movement
 		if (!(moveresult.flags & MOVERESULT_MOVEMENTVIEW)) {
 			VectorSubtract(bs->activatestack->target, bs->eye, dir);
@@ -1624,11 +2892,15 @@ int AINode_Seek_ActivateEntity(bot_state_t *bs) {
 		bs->weaponnum = moveresult.weapon;
 	// if there is an enemy
 	if (BotFindEnemy(bs, -1)) {
+#ifndef SMOKINGUNS
 		if (BotWantsToRetreat(bs)) {
 			//keep the current long term goal and retreat
 			AIEnter_Battle_NBG(bs, "activate entity: found enemy");
 		}
 		else {
+#else
+		{
+#endif
 			trap_BotResetLastAvoidReach(bs->ms);
 			//empty the goal stack
 			trap_BotEmptyGoalStack(bs->gs);
@@ -1668,6 +2940,14 @@ int AINode_Seek_NBG(bot_state_t *bs) {
 	bot_goal_t goal;
 	vec3_t target, dir;
 	bot_moveresult_t moveresult;
+#ifdef SMOKINGUNS
+	qboolean override = ((bs->flags & BFL_AVOID ) ||
+		(bs->flags & BFL_ESCAPE));
+	qboolean brDefendWait = qfalse;
+#endif
+#ifdef DEBUG
+	Com_Printf("seek NBG:\n");
+#endif
 
 	if (BotIsObserver(bs)) {
 		AIEnter_Observer(bs, "seek nbg: observer");
@@ -1689,22 +2969,72 @@ int AINode_Seek_NBG(bot_state_t *bs) {
 	//if in lava or slime the bot should be able to get out
 	if (BotInLavaOrSlime(bs)) bs->tfl |= TFL_LAVA|TFL_SLIME;
 	//
+#ifndef SMOKINGUNS
 	if (BotCanAndWantsToRocketJump(bs)) {
 		bs->tfl |= TFL_ROCKETJUMP;
 	}
+#endif
 	//map specific code
 	BotMapScripts(bs);
 	//no enemy
 	bs->enemy = -1;
+
+	// force the teamgoal
+#ifdef SMOKINGUNS
+	/*
+	 * A forced BR route can outlive its waypoint.  Previously BFL_SEEK then
+	 * kept copying an empty teamgoal forever, leaving the bot in Seek_NBG
+	 * without anything it could move towards.
+	 */
+	if((bs->flags & BFL_SEEK) && !bs->teamgoal.areanum){
+		bs->flags &= ~(BFL_SEEK|BFL_MONEY);
+		bs->nbg_time = 0;
+		bs->ltg_time = 0;
+		AIEnter_Seek_LTG(bs, "seek nbg: invalid forced goal");
+		return qfalse;
+	}
+	if(bs->flags & BFL_SEEK)
+		memcpy(&goal, &bs->teamgoal, sizeof(bot_goal_t));
+#endif
+
 	//if the bot has no goal
+#ifndef SMOKINGUNS
 	if (!trap_BotGetTopGoal(bs->gs, &goal)) bs->nbg_time = 0;
+#else
+	if (!trap_BotGetTopGoal(bs->gs, &goal) && !(bs->flags & BFL_SEEK))
+		bs->nbg_time = 0;
+#endif
 	//if the bot touches the current goal
 	else if (BotReachedGoal(bs, &goal)) {
-		BotChooseWeapon(bs);
-		bs->nbg_time = 0;
+		if(g_gametype.integer == GT_BR &&
+			!bs->cur_ps.persistant[PERS_ROBBER] &&
+			(bs->flags & BFL_MONEY)){
+			/* Hold the bank: keep the current weapon and watch the room. */
+			brDefendWait = qtrue;
+			bs->nbg_time = FloatTime() + 60.0f;
+		}
+		else{
+			BotChooseWeapon(bs);
+			bs->nbg_time = 0;
+		}
+		/*
+		 * Rebuild the next leg instead of retaining the reached money node.
+		 * BFL_MONEY must survive here: it identifies the selected treasury and
+		 * keeps the robbery mission active across the individual AAS legs.
+		 */
+		if((bs->flags & BFL_MONEY) && !brDefendWait){
+			bs->flags &= ~BFL_SEEK;
+			bs->teamgoal.areanum = 0;
+			bs->ltg_time = 0;
+			bs->waypointtime = level.time;
+		}
 	}
 	//
+#ifndef SMOKINGUNS
 	if (bs->nbg_time < FloatTime()) {
+#else
+	if (bs->nbg_time < FloatTime() && !override) {
+#endif
 		//pop the current goal from the stack
 		trap_BotPopGoal(bs->gs);
 		//check for new nearby items right away
@@ -1715,12 +3045,35 @@ int AINode_Seek_NBG(bot_state_t *bs) {
 		return qfalse;
 	}
 	//predict obstacles
-	if (BotAIPredictObstacles(bs, &goal))
+	if (BotAIPredictObstacles(bs, &goal)) {
+#ifdef DEBUG
+		Com_Printf("some obstacle\n");
+#endif
 		return qfalse;
+	}
+
 	//initialize the movement state
 	BotSetupForMovement(bs);
+
+#ifdef SMOKINGUNS
+#define BSIZE 30
+	if(override){
+		goal.entitynum = 0;
+		goal.flags = 0;
+		goal.iteminfo = 0;
+		goal.number = 0;
+		BotAI_GetForcePoint(bs, goal.origin);
+		VectorSet(goal.mins, -BSIZE, -BSIZE, -BSIZE);
+		VectorSet(goal.maxs, BSIZE, BSIZE, BSIZE);
+		goal.areanum = BotPointAreaNum(goal.origin);
+//		Com_Printf("goal overrided %f %f %f\n", goal.origin[0], goal.origin[1], goal.origin[2]);
+	}
+#endif
 	//move towards the goal
-	trap_BotMoveToGoal(&moveresult, bs->ms, &goal, bs->tfl);
+	if(brDefendWait)
+		memset(&moveresult, 0, sizeof(moveresult));
+	else
+		trap_BotMoveToGoal(&moveresult, bs->ms, &goal, bs->tfl);
 	//if the movement failed
 	if (moveresult.failure) {
 		//reset the avoid reach, otherwise bot is stuck in current area
@@ -1732,7 +3085,14 @@ int AINode_Seek_NBG(bot_state_t *bs) {
 	//
 	BotClearPath(bs, &moveresult);
 	//if the viewangles are used for the movement
-	if (moveresult.flags & (MOVERESULT_MOVEMENTVIEWSET|MOVERESULT_MOVEMENTVIEW|MOVERESULT_SWIMVIEW)) {
+	if(brDefendWait){
+		/* The bank is orientation.endpos; looking away faces into the room. */
+		VectorSubtract(bs->origin, bs->orientation.endpos, dir);
+		dir[2] = 0;
+		if(VectorNormalize(dir) > 0.01f)
+			vectoangles(dir, bs->ideal_viewangles);
+	}
+	else if (moveresult.flags & (MOVERESULT_MOVEMENTVIEWSET|MOVERESULT_MOVEMENTVIEW|MOVERESULT_SWIMVIEW)) {
 		VectorCopy(moveresult.ideal_viewangles, bs->ideal_viewangles);
 	}
 	//if waiting for something
@@ -1758,16 +3118,25 @@ int AINode_Seek_NBG(bot_state_t *bs) {
 	if (moveresult.flags & MOVERESULT_MOVEMENTWEAPON) bs->weaponnum = moveresult.weapon;
 	//if there is an enemy
 	if (BotFindEnemy(bs, -1)) {
+#ifndef SMOKINGUNS
 		if (BotWantsToRetreat(bs)) {
 			//keep the current long term goal and retreat
 			AIEnter_Battle_NBG(bs, "seek nbg: found enemy");
 		}
 		else {
+#else
+		{
+#endif
 			trap_BotResetLastAvoidReach(bs->ms);
 			//empty the goal stack
 			trap_BotEmptyGoalStack(bs->gs);
 			//go fight
 			AIEnter_Battle_Fight(bs, "seek nbg: found enemy");
+
+#ifdef SMOKINGUNS
+			bs->orientation.count = 0;
+			bs->flags &= ~BFL_SEEK;
+#endif
 		}
 	}
 	return qtrue;
@@ -1799,12 +3168,24 @@ AINode_Seek_LTG
 */
 int AINode_Seek_LTG(bot_state_t *bs)
 {
+#ifdef DEBUG
+	vec3_t oldOrigin, diff;
+#endif
 	bot_goal_t goal;
 	vec3_t target, dir;
 	bot_moveresult_t moveresult;
 	int range;
+
+#ifdef SMOKINGUNS
+	qboolean override = ((bs->flags & BFL_AVOID )||( bs->flags & BFL_ESCAPE));
+#endif
 	//char buf[128];
 	//bot_goal_t tmpgoal;
+#ifdef DEBUG
+	Com_Printf("AINode_Seek_LTG\n");
+
+	VectorCopy(bs->origin,oldOrigin);
+#endif
 
 	if (BotIsObserver(bs)) {
 		AIEnter_Observer(bs, "seek ltg: observer");
@@ -1832,9 +3213,11 @@ int AINode_Seek_LTG(bot_state_t *bs)
 	//if in lava or slime the bot should be able to get out
 	if (BotInLavaOrSlime(bs)) bs->tfl |= TFL_LAVA|TFL_SLIME;
 	//
+#ifndef SMOKINGUNS
 	if (BotCanAndWantsToRocketJump(bs)) {
 		bs->tfl |= TFL_ROCKETJUMP;
 	}
+#endif
 	//map specific code
 	BotMapScripts(bs);
 	//no enemy
@@ -1847,12 +3230,16 @@ int AINode_Seek_LTG(bot_state_t *bs)
 	}
 	//if there is an enemy
 	if (BotFindEnemy(bs, -1)) {
+#ifndef SMOKINGUNS
 		if (BotWantsToRetreat(bs)) {
 			//keep the current long term goal and retreat
 			AIEnter_Battle_Retreat(bs, "seek ltg: found enemy");
 			return qfalse;
 		}
 		else {
+#else
+		{
+#endif
 			trap_BotResetLastAvoidReach(bs->ms);
 			//empty the goal stack
 			trap_BotEmptyGoalStack(bs->gs);
@@ -1863,12 +3250,22 @@ int AINode_Seek_LTG(bot_state_t *bs)
 	}
 	//
 	BotTeamGoals(bs, qfalse);
+#ifdef DEBUG
+	Com_Printf("longtermgoal.\n");
+#endif
 	//get the current long term goal
 	if (!BotLongTermGoal(bs, bs->tfl, qfalse, &goal)) {
 		return qtrue;
 	}
+#ifdef DEBUG
+	Com_Printf("goal: %d. nearbygoal.\n", goal.number);
+#endif
 	//check for nearby goals periodicly
+#ifndef SMOKINGUNS
 	if (bs->check_time < FloatTime()) {
+#else
+	if (bs->check_time < FloatTime() && !override) {
+#endif
 		bs->check_time = FloatTime() + 0.5;
 		//check if the bot wants to camp
 		BotWantsToCamp(bs);
@@ -1876,6 +3273,7 @@ int AINode_Seek_LTG(bot_state_t *bs)
 		if (bs->ltgtype == LTG_DEFENDKEYAREA) range = 400;
 		else range = 150;
 		//
+#ifndef SMOKINGUNS
 #ifdef CTF
 		if (gametype == GT_CTF) {
 			//if carrying a flag the bot shouldn't be distracted too much
@@ -1893,6 +3291,7 @@ int AINode_Seek_LTG(bot_state_t *bs)
 				range = 80;
 		}
 #endif
+#endif
 		//
 		if (BotNearbyGoal(bs, bs->tfl, &goal, range)) {
 			trap_BotResetLastAvoidReach(bs->ms);
@@ -1906,11 +3305,32 @@ int AINode_Seek_LTG(bot_state_t *bs)
 			return qfalse;
 		}
 	}
+
 	//predict obstacles
-	if (BotAIPredictObstacles(bs, &goal))
+	if (BotAIPredictObstacles(bs, &goal)) {
+#ifdef DEBUG
+		Com_Printf("Some obstacle\n");
+#endif
 		return qfalse;
+	}
 	//initialize the movement state
 	BotSetupForMovement(bs);
+
+#ifdef SMOKINGUNS
+	if(override){
+		bot_goal_t goal;
+
+		goal.entitynum = 0;
+		goal.flags = 0;
+		goal.iteminfo = 0;
+		goal.number = 0;
+		BotAI_GetForcePoint(bs, goal.origin);
+		VectorSet(goal.mins, -BSIZE, -BSIZE, -BSIZE);
+		VectorSet(goal.maxs, BSIZE, BSIZE, BSIZE);
+		goal.areanum = BotPointAreaNum(goal.origin);
+//		Com_Printf("goal overrided %f %f %f\n", goal.origin[0], goal.origin[1], goal.origin[2]);
+	}
+#endif
 	//move towards the goal
 	trap_BotMoveToGoal(&moveresult, bs->ms, &goal, bs->tfl);
 	//if the movement failed
@@ -1957,6 +3377,10 @@ int AINode_Seek_LTG(bot_state_t *bs)
 	//if the weapon is used for the bot movement
 	if (moveresult.flags & MOVERESULT_MOVEMENTWEAPON) bs->weaponnum = moveresult.weapon;
 	//
+#ifdef DEBUG
+	VectorSubtract(oldOrigin,bs->origin,diff);
+	BotAI_Print(PRT_MESSAGE, "movement %d %d %d\n", moveresult.blockentity,moveresult.blocked,moveresult.flags);
+#endif
 	return qtrue;
 }
 
@@ -1994,6 +3418,9 @@ int AINode_Battle_Fight(bot_state_t *bs) {
 	vec3_t target;
 	aas_entityinfo_t entinfo;
 	bot_moveresult_t moveresult;
+#ifdef SMOKINGUNS
+	qboolean override = ((bs->flags & BFL_AVOID )||( bs->flags & BFL_ESCAPE));
+#endif
 
 	if (BotIsObserver(bs)) {
 		AIEnter_Observer(bs, "battle fight: observer");
@@ -2057,7 +3484,7 @@ int AINode_Battle_Fight(bot_state_t *bs) {
 	VectorCopy(entinfo.origin, target);
 	// if not a player enemy
 	if (bs->enemy >= MAX_CLIENTS) {
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 		// if attacking an obelisk
 		if ( bs->enemy == redobelisk.entitynum ||
 			bs->enemy == blueobelisk.entitynum ) {
@@ -2091,7 +3518,7 @@ int AINode_Battle_Fight(bot_state_t *bs) {
 	}
 	//if the enemy is not visible
 	if (!BotEntityVisible(bs->entitynum, bs->eye, bs->viewangles, 360, bs->enemy)) {
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 		if (bs->enemy == redobelisk.entitynum || bs->enemy == blueobelisk.entitynum) {
 			AIEnter_Battle_Chase(bs, "battle fight: obelisk out of sight");
 			return qfalse;
@@ -2114,13 +3541,33 @@ int AINode_Battle_Fight(bot_state_t *bs) {
 	//if in lava or slime the bot should be able to get out
 	if (BotInLavaOrSlime(bs)) bs->tfl |= TFL_LAVA|TFL_SLIME;
 	//
+#ifndef SMOKINGUNS
 	if (BotCanAndWantsToRocketJump(bs)) {
 		bs->tfl |= TFL_ROCKETJUMP;
 	}
+#endif
 	//choose the best weapon to fight with
 	BotChooseWeapon(bs);
-	//do attack movements
-	moveresult = BotAttackMove(bs, bs->tfl);
+
+#ifdef SMOKINGUNS
+	if(override){
+		bot_goal_t goal;
+
+		goal.entitynum = 0;
+		goal.flags = 0;
+		goal.iteminfo = 0;
+		goal.number = 0;
+		BotAI_GetForcePoint(bs, goal.origin);
+		VectorSet(goal.mins, -BSIZE, -BSIZE, -BSIZE);
+		VectorSet(goal.maxs, BSIZE, BSIZE, BSIZE);
+		goal.areanum = BotPointAreaNum(goal.origin);
+//		Com_Printf("goal overrided %f %f %f\n", goal.origin[0], goal.origin[1], goal.origin[2]);
+		trap_BotMoveToGoal(&moveresult, bs->ms, &goal, bs->tfl);
+	} else
+#endif
+		//do attack movements
+		moveresult = BotAttackMove(bs, bs->tfl);
+
 	//if the movement failed
 	if (moveresult.failure) {
 		//reset the avoid reach, otherwise bot is stuck in current area
@@ -2135,12 +3582,14 @@ int AINode_Battle_Fight(bot_state_t *bs) {
 	//attack the enemy if possible
 	BotCheckAttack(bs);
 	//if the bot wants to retreat
+#ifndef SMOKINGUNS
 	if (!(bs->flags & BFL_FIGHTSUICIDAL)) {
 		if (BotWantsToRetreat(bs)) {
 			AIEnter_Battle_Retreat(bs, "battle fight: wants to retreat");
 			return qtrue;
 		}
 	}
+#endif
 	return qtrue;
 }
 
@@ -2166,6 +3615,9 @@ int AINode_Battle_Chase(bot_state_t *bs)
 	vec3_t target, dir;
 	bot_moveresult_t moveresult;
 	float range;
+#ifdef SMOKINGUNS
+	qboolean override = ((bs->flags & BFL_AVOID )||( bs->flags & BFL_ESCAPE));
+#endif
 
 	if (BotIsObserver(bs)) {
 		AIEnter_Observer(bs, "battle chase: observer");
@@ -2207,9 +3659,11 @@ int AINode_Battle_Chase(bot_state_t *bs)
 	//if in lava or slime the bot should be able to get out
 	if (BotInLavaOrSlime(bs)) bs->tfl |= TFL_LAVA|TFL_SLIME;
 	//
+#ifndef SMOKINGUNS
 	if (BotCanAndWantsToRocketJump(bs)) {
 		bs->tfl |= TFL_ROCKETJUMP;
 	}
+#endif
 	//map specific code
 	BotMapScripts(bs);
 	//create the chase goal
@@ -2226,7 +3680,11 @@ int AINode_Battle_Chase(bot_state_t *bs)
 		return qfalse;
 	}
 	//check for nearby goals periodicly
+#ifndef SMOKINGUNS
 	if (bs->check_time < FloatTime()) {
+#else
+	if (bs->check_time < FloatTime() && !override) {
+#endif
 		bs->check_time = FloatTime() + 1;
 		range = 150;
 		//
@@ -2242,6 +3700,20 @@ int AINode_Battle_Chase(bot_state_t *bs)
 	BotUpdateBattleInventory(bs, bs->enemy);
 	//initialize the movement state
 	BotSetupForMovement(bs);
+
+#ifdef SMOKINGUNS
+	if(override){
+		goal.entitynum = 0;
+		goal.flags = 0;
+		goal.iteminfo = 0;
+		goal.number = 0;
+		BotAI_GetForcePoint(bs, goal.origin);
+		VectorSet(goal.mins, -BSIZE, -BSIZE, -BSIZE);
+		VectorSet(goal.maxs, BSIZE, BSIZE, BSIZE);
+		goal.areanum = BotPointAreaNum(goal.origin);
+//		Com_Printf("goal overrided %f %f %f\n", goal.origin[0], goal.origin[1], goal.origin[2]);
+	}
+#endif
 	//move towards the goal
 	trap_BotMoveToGoal(&moveresult, bs->ms, &goal, bs->tfl);
 	//if the movement failed
@@ -2277,10 +3749,12 @@ int AINode_Battle_Chase(bot_state_t *bs)
 	//if the bot is in the area the enemy was last seen in
 	if (bs->areanum == bs->lastenemyareanum) bs->chase_time = 0;
 	//if the bot wants to retreat (the bot could have been damage during the chase)
+#ifndef SMOKINGUNS
 	if (BotWantsToRetreat(bs)) {
 		AIEnter_Battle_Retreat(bs, "battle chase: wants to retreat");
 		return qtrue;
 	}
+#endif
 	return qtrue;
 }
 
@@ -2306,6 +3780,9 @@ int AINode_Battle_Retreat(bot_state_t *bs) {
 	vec3_t target, dir;
 	float attack_skill, range;
 	int areanum;
+#ifdef SMOKINGUNS
+	qboolean override = ((bs->flags & BFL_AVOID )||( bs->flags & BFL_ESCAPE));
+#endif
 
 	if (BotIsObserver(bs)) {
 		AIEnter_Observer(bs, "battle retreat: observer");
@@ -2359,6 +3836,7 @@ int AINode_Battle_Retreat(bot_state_t *bs) {
 	if (BotEntityVisible(bs->entitynum, bs->eye, bs->viewangles, 360, bs->enemy)) {
 		bs->enemyvisible_time = FloatTime();
 		VectorCopy(entinfo.origin, target);
+#ifndef SMOKINGUNS
 		// if not a player enemy
 		if (bs->enemy >= MAX_CLIENTS) {
 #ifdef MISSIONPACK
@@ -2369,6 +3847,7 @@ int AINode_Battle_Retreat(bot_state_t *bs) {
 			}
 #endif
 		}
+#endif
 		//update the reachability area and origin if possible
 		areanum = BotPointAreaNum(target);
 		if (areanum && trap_AAS_AreaReachability(areanum)) {
@@ -2399,9 +3878,14 @@ int AINode_Battle_Retreat(bot_state_t *bs) {
 		return qfalse;
 	}
 	//check for nearby goals periodicly
+#ifndef SMOKINGUNS
 	if (bs->check_time < FloatTime()) {
+#else
+	if (bs->check_time < FloatTime() && !override) {
+#endif
 		bs->check_time = FloatTime() + 1;
 		range = 150;
+#ifndef SMOKINGUNS
 #ifdef CTF
 		if (gametype == GT_CTF) {
 			//if carrying a flag the bot shouldn't be distracted too much
@@ -2419,6 +3903,7 @@ int AINode_Battle_Retreat(bot_state_t *bs) {
 				range = 80;
 		}
 #endif
+#endif
 		//
 		if (BotNearbyGoal(bs, bs->tfl, &goal, range)) {
 			trap_BotResetLastAvoidReach(bs->ms);
@@ -2430,6 +3915,22 @@ int AINode_Battle_Retreat(bot_state_t *bs) {
 	}
 	//initialize the movement state
 	BotSetupForMovement(bs);
+
+#ifdef SMOKINGUNS
+	if(override){
+		bot_goal_t goal;
+
+		goal.entitynum = 0;
+		goal.flags = 0;
+		goal.iteminfo = 0;
+		goal.number = 0;
+		BotAI_GetForcePoint(bs, goal.origin);
+		VectorSet(goal.mins, -BSIZE, -BSIZE, -BSIZE);
+		VectorSet(goal.maxs, BSIZE, BSIZE, BSIZE);
+		goal.areanum = BotPointAreaNum(goal.origin);
+//		Com_Printf("goal overrided %f %f %f\n", goal.origin[0], goal.origin[1], goal.origin[2]);
+	}
+#endif
 	//move towards the goal
 	trap_BotMoveToGoal(&moveresult, bs->ms, &goal, bs->tfl);
 	//if the movement failed
@@ -2495,6 +3996,9 @@ int AINode_Battle_NBG(bot_state_t *bs) {
 	bot_moveresult_t moveresult;
 	float attack_skill;
 	vec3_t target, dir;
+#ifdef SMOKINGUNS
+	qboolean override = ((bs->flags & BFL_AVOID )||( bs->flags & BFL_ESCAPE));
+#endif
 
 	if (BotIsObserver(bs)) {
 		AIEnter_Observer(bs, "battle nbg: observer");
@@ -2527,15 +4031,18 @@ int AINode_Battle_NBG(bot_state_t *bs) {
 	//if in lava or slime the bot should be able to get out
 	if (BotInLavaOrSlime(bs)) bs->tfl |= TFL_LAVA|TFL_SLIME;
 	//
+#ifndef SMOKINGUNS
 	if (BotCanAndWantsToRocketJump(bs)) {
 		bs->tfl |= TFL_ROCKETJUMP;
 	}
+#endif
 	//map specific code
 	BotMapScripts(bs);
 	//update the last time the enemy was visible
 	if (BotEntityVisible(bs->entitynum, bs->eye, bs->viewangles, 360, bs->enemy)) {
 		bs->enemyvisible_time = FloatTime();
 		VectorCopy(entinfo.origin, target);
+#ifndef SMOKINGUNS
 		// if not a player enemy
 		if (bs->enemy >= MAX_CLIENTS) {
 #ifdef MISSIONPACK
@@ -2546,6 +4053,7 @@ int AINode_Battle_NBG(bot_state_t *bs) {
 			}
 #endif
 		}
+#endif
 		//update the reachability area and origin if possible
 		areanum = BotPointAreaNum(target);
 		if (areanum && trap_AAS_AreaReachability(areanum)) {
@@ -2553,15 +4061,42 @@ int AINode_Battle_NBG(bot_state_t *bs) {
 			bs->lastenemyareanum = areanum;
 		}
 	}
+
+	// force the teamgoal
+#ifdef SMOKINGUNS
+	if((bs->flags & BFL_SEEK) /*&& (g_gametype.integer != GT_BR || !bs->cur_ps.persistant[PERS_ROBBER])*/)
+		memcpy(&goal, &bs->teamgoal, sizeof(bot_goal_t));
+#endif
+
 	//if the bot has no goal or touches the current goal
+#ifndef SMOKINGUNS
 	if (!trap_BotGetTopGoal(bs->gs, &goal)) {
 		bs->nbg_time = 0;
 	}
 	else if (BotReachedGoal(bs, &goal)) {
+#else
+	if (!trap_BotGetTopGoal(bs->gs, &goal) && !(bs->flags & BFL_SEEK) &&
+		Q_stricmp("item_money", g_entities[goal.entitynum].classname)
+		/*&& (g_gametype.integer != GT_BR || !bs->cur_ps.persistant[PERS_ROBBER])*/) {
+		bs->nbg_time = 0;
+	//if the bot touches the current goal
+	} else if (BotReachedGoal(bs, &goal)) {
+#endif
 		bs->nbg_time = 0;
 	}
 	//
+#ifndef SMOKINGUNS
 	if (bs->nbg_time < FloatTime()) {
+#else
+	if (bs->nbg_time < FloatTime() && !override &&
+		Q_stricmp("item_money", g_entities[goal.entitynum].classname)) {
+		// if bot is going to the tresory
+		if(bs->flags & BFL_SEEK){
+			AIEnter_Seek_NBG(bs, "battle retreat: NGB");
+			return qfalse;
+		}
+#endif
+
 		//pop the current goal from the stack
 		trap_BotPopGoal(bs->gs);
 		//if the bot still has a goal
@@ -2574,6 +4109,20 @@ int AINode_Battle_NBG(bot_state_t *bs) {
 	}
 	//initialize the movement state
 	BotSetupForMovement(bs);
+
+#ifdef SMOKINGUNS
+	if(override){
+		goal.entitynum = 0;
+		goal.flags = 0;
+		goal.iteminfo = 0;
+		goal.number = 0;
+		BotAI_GetForcePoint(bs, goal.origin);
+		VectorSet(goal.mins, -BSIZE, -BSIZE, -BSIZE);
+		VectorSet(goal.maxs, BSIZE, BSIZE, BSIZE);
+		goal.areanum = BotPointAreaNum(goal.origin);
+//		Com_Printf("goal overrided %f %f %f\n", goal.origin[0], goal.origin[1], goal.origin[2]);
+	}
+#endif
 	//move towards the goal
 	trap_BotMoveToGoal(&moveresult, bs->ms, &goal, bs->tfl);
 	//if the movement failed

@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -39,9 +41,11 @@ void CG_BubbleTrail( vec3_t start, vec3_t end, float spacing ) {
 	float		len;
 	int			i;
 
+#ifndef SMOKINGUNS
 	if ( cg_noProjectileTrail.integer ) {
 		return;
 	}
+#endif
 
 	VectorCopy (start, move);
 	VectorSubtract (end, start, vec);
@@ -96,7 +100,7 @@ CG_SmokePuff
 Adds a smoke puff or blood trail localEntity.
 =====================
 */
-localEntity_t *CG_SmokePuff( const vec3_t p, const vec3_t vel, 
+localEntity_t *CG_SmokePuff( const vec3_t p, const vec3_t vel,
 				   float radius,
 				   float r, float g, float b, float a,
 				   float duration,
@@ -129,7 +133,7 @@ localEntity_t *CG_SmokePuff( const vec3_t p, const vec3_t vel,
 		le->lifeRate = 1.0 / ( le->endTime - le->startTime );
 	}
 	le->color[0] = r;
-	le->color[1] = g; 
+	le->color[1] = g;
 	le->color[2] = b;
 	le->color[3] = a;
 
@@ -187,14 +191,14 @@ void CG_SpawnEffect( vec3_t org ) {
 	re->reType = RT_MODEL;
 	re->shaderTime = cg.time / 1000.0f;
 
-#ifndef MISSIONPACK
+#ifndef SMOKINGUNS
 	re->customShader = cgs.media.teleportEffectShader;
 #endif
 	re->hModel = cgs.media.teleportEffectModel;
 	AxisClear( re->axis );
 
 	VectorCopy( org, re->origin );
-#ifdef MISSIONPACK
+#ifdef SMOKINGUNS
 	re->origin[2] += 16;
 #else
 	re->origin[2] -= 24;
@@ -202,7 +206,7 @@ void CG_SpawnEffect( vec3_t org ) {
 }
 
 
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 /*
 ===============
 CG_LightningBoltBeam
@@ -274,7 +278,7 @@ void CG_ObeliskExplode( vec3_t org, int entityNum ) {
 	le = CG_MakeExplosion( origin, vec3_origin,
 						   cgs.media.dishFlashModel,
 						   cgs.media.rocketExplosionShader,
-						   600, qtrue );
+						   600, qtrue, 0, qfalse);
 	le->light = 300;
 	le->lightColor[0] = 1;
 	le->lightColor[1] = 0.75;
@@ -377,7 +381,6 @@ void CG_InvulnerabilityJuiced( vec3_t org ) {
 	trap_S_StartSound (org, ENTITYNUM_NONE, CHAN_BODY, cgs.media.invulnerabilityJuicedSound );
 }
 
-#endif
 
 /*
 ==================
@@ -402,10 +405,10 @@ void CG_ScorePlum( int client, vec3_t org, int score ) {
 	le->endTime = cg.time + 4000;
 	le->lifeRate = 1.0 / ( le->endTime - le->startTime );
 
-	
+
 	le->color[0] = le->color[1] = le->color[2] = le->color[3] = 1.0;
 	le->radius = score;
-	
+
 	VectorCopy( org, le->pos.trBase );
 	if (org[2] >= lastPos[2] - 20 && org[2] <= lastPos[2] + 20) {
 		le->pos.trBase[2] -= 20;
@@ -423,16 +426,20 @@ void CG_ScorePlum( int client, vec3_t org, int score ) {
 	VectorClear(angles);
 	AnglesToAxis( angles, re->axis );
 }
-
+#endif
 
 /*
 ====================
 CG_MakeExplosion
 ====================
 */
-localEntity_t *CG_MakeExplosion( vec3_t origin, vec3_t dir, 
+localEntity_t *CG_MakeExplosion( vec3_t origin, vec3_t dir,
 								qhandle_t hModel, qhandle_t shader,
+#ifdef SMOKINGUNS
+								int msec, qboolean isSprite, float radius, qboolean smokeexp) {
+#else
 								int msec, qboolean isSprite ) {
+#endif
 	float			ang;
 	localEntity_t	*ex;
 	int				offset;
@@ -451,8 +458,17 @@ localEntity_t *CG_MakeExplosion( vec3_t origin, vec3_t dir,
 
 		// randomly rotate sprite orientation
 		ex->refEntity.rotation = rand() % 360;
+#ifdef SMOKINGUNS
+		if(radius)
+			ex->refEntity.radius = radius;
+		VectorScale( dir, radius/2, tmpVec );
+		VectorAdd( tmpVec, origin, newOrigin );
+		VectorCopy(origin, newOrigin);
+		newOrigin[2] += radius/4;
+#else
 		VectorScale( dir, 16, tmpVec );
 		VectorAdd( tmpVec, origin, newOrigin );
+#endif
 	} else {
 		ex->leType = LE_EXPLOSION;
 		VectorCopy( origin, newOrigin );
@@ -494,6 +510,7 @@ This is the spurt of blood when a character gets hit
 =================
 */
 void CG_Bleed( vec3_t origin, int entityNum ) {
+#ifndef SMOKINGUNS
 	localEntity_t	*ex;
 
 	if ( !cg_blood.integer ) {
@@ -505,17 +522,24 @@ void CG_Bleed( vec3_t origin, int entityNum ) {
 
 	ex->startTime = cg.time;
 	ex->endTime = ex->startTime + 500;
-	
+
 	VectorCopy ( origin, ex->refEntity.origin);
 	ex->refEntity.reType = RT_SPRITE;
 	ex->refEntity.rotation = rand() % 360;
 	ex->refEntity.radius = 24;
 
 	ex->refEntity.customShader = cgs.media.bloodExplosionShader;
+#endif
 
 	// don't show player's own blood in view
 	if ( entityNum == cg.snap->ps.clientNum ) {
+#ifndef SMOKINGUNS
 		ex->refEntity.renderfx |= RF_THIRD_PERSON;
+#else
+		cg.landAngleChange = (rand()%30)-15;
+		cg.landTime = cg.time;
+		cg.landChange = 0;
+#endif
 	}
 }
 

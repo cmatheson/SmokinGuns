@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -32,6 +34,7 @@ typedef struct {
 
 #define MAX_SHADER_REMAPS 128
 
+#ifndef SMOKINGUNS
 int remapCount = 0;
 shaderRemap_t remappedShaders[MAX_SHADER_REMAPS];
 
@@ -58,14 +61,15 @@ const char *BuildShaderStateConfig(void) {
 	static char	buff[MAX_STRING_CHARS*4];
 	char out[(MAX_QPATH * 2) + 5];
 	int i;
-  
-	memset(buff, 0, sizeof(buff));
+
+	memset(buff, 0, MAX_STRING_CHARS);
 	for (i = 0; i < remapCount; i++) {
 		Com_sprintf(out, (MAX_QPATH * 2) + 5, "%s=%s:%5.2f@", remappedShaders[i].oldShader, remappedShaders[i].newShader, remappedShaders[i].timeOffset);
 		Q_strcat( buff, sizeof( buff ), out);
 	}
 	return buff;
 }
+#endif
 
 /*
 =========================================================================
@@ -234,16 +238,18 @@ match (string)self.target and call their .use function
 */
 void G_UseTargets( gentity_t *ent, gentity_t *activator ) {
 	gentity_t		*t;
-	
+
 	if ( !ent ) {
 		return;
 	}
 
+#ifndef SMOKINGUNS
 	if (ent->targetShaderName && ent->targetShaderNewName) {
 		float f = level.time * 0.001;
 		AddRemap(ent->targetShaderName, ent->targetShaderNewName, f);
 		trap_SetConfigstring(CS_SHADERSTATE, BuildShaderStateConfig());
 	}
+#endif
 
 	if ( !ent->target ) {
 		return;
@@ -255,7 +261,12 @@ void G_UseTargets( gentity_t *ent, gentity_t *activator ) {
 			G_Printf ("WARNING: Entity used itself.\n");
 		} else {
 			if ( t->use ) {
-				t->use (t, ent, activator);
+				// disable triggering when using activatable doors
+#ifdef SMOKINGUNS
+				if(t->s.eType == ET_MOVER && t->s.angles2[0] == -1000){
+				} else
+#endif
+					t->use (t, ent, activator);
 			}
 		}
 		if ( !ent->inuse ) {
@@ -338,13 +349,16 @@ void G_SetMovedir( vec3_t angles, vec3_t movedir ) {
 	} else {
 		AngleVectors (angles, movedir, NULL, NULL);
 	}
+#ifdef SMOKINGUNS
+	VectorNormalize(movedir);
+#endif
 	VectorClear( angles );
 }
 
 
 float vectoyaw( const vec3_t vec ) {
 	float	yaw;
-	
+
 	if (vec[YAW] == 0 && vec[PITCH] == 0) {
 		yaw = 0;
 	} else {
@@ -391,6 +405,7 @@ gentity_t *G_Spawn( void ) {
 	gentity_t	*e;
 
 	e = NULL;	// shut up warning
+	i = 0;		// shut up warning
 	for ( force = 0 ; force < 2 ; force++ ) {
 		// if we go through all entities and can't find one to free,
 		// override the normal minimum times before use
@@ -410,22 +425,22 @@ gentity_t *G_Spawn( void ) {
 			G_InitGentity( e );
 			return e;
 		}
-		if ( level.num_entities < ENTITYNUM_MAX_NORMAL ) {
+		if ( i != MAX_GENTITIES ) {
 			break;
 		}
 	}
-	if ( level.num_entities == ENTITYNUM_MAX_NORMAL ) {
+	if ( i == ENTITYNUM_MAX_NORMAL ) {
 		for (i = 0; i < MAX_GENTITIES; i++) {
 			G_Printf("%4i: %s\n", i, g_entities[i].classname);
 		}
 		G_Error( "G_Spawn: no free entities" );
 	}
-	
+
 	// open up a new slot
 	level.num_entities++;
 
 	// let the server system know that there are more entities
-	trap_LocateGameData( level.gentities, level.num_entities, sizeof( gentity_t ), 
+	trap_LocateGameData( level.gentities, level.num_entities, sizeof( gentity_t ),
 		&level.clients[0].ps, sizeof( level.clients[0] ) );
 
 	G_InitGentity( e );
@@ -440,11 +455,6 @@ G_EntitiesFree
 qboolean G_EntitiesFree( void ) {
 	int			i;
 	gentity_t	*e;
-
-	if ( level.num_entities < ENTITYNUM_MAX_NORMAL ) {
-		// can open a new slot if needed
-		return qtrue;
-	}
 
 	e = &g_entities[MAX_CLIENTS];
 	for ( i = MAX_CLIENTS; i < level.num_entities; i++, e++) {
@@ -536,15 +546,34 @@ void G_KillBox (gentity_t *ent) {
 	VectorAdd( ent->client->ps.origin, ent->r.maxs, maxs );
 	num = trap_EntitiesInBox( mins, maxs, touch, MAX_GENTITIES );
 
+#ifdef SMOKINGUNS
+	// Tequila: Always reset the Telefrag case
+	ent->client->dontTelefrag = qfalse ;
+#endif
+
 	for (i=0 ; i<num ; i++) {
 		hit = &g_entities[touch[i]];
 		if ( !hit->client ) {
 			continue;
 		}
 
+#ifndef SMOKINGUNS
 		// nail it
 		G_Damage ( hit, ent, ent, NULL, NULL,
 			100000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG);
+#else
+		// G_Printf(S_COLOR_YELLOW "G_KillBox: Found %s in %s's killbox\n",hit->client->pers.netname,ent->client->pers.netname);
+
+		// Tequila comment: If the client is being respawned, we would prefer authorize the client
+		// to share the spawnpoint for a short time... So just notice we are in a Telefrag case
+		if (ent->client->ps.pm_flags & PMF_RESPAWNED)
+			ent->client->dontTelefrag = qtrue ;
+		else
+			// Better kill attacker
+			G_Damage ( ent, ent, ent, NULL, NULL, 100000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG);
+
+		return ;
+#endif
 	}
 
 }
@@ -668,3 +697,113 @@ int DebugLine(vec3_t start, vec3_t end, int color) {
 
 	return trap_DebugPolygonCreate(color, 4, points);
 }
+
+/*
+================
+G_IsAnyClientWithinRadius
+
+Is any client within the given radius from 'org'?
+
+ignoreTeam can be TEAM_RED or TEAM_BLUE for team games that use
+spawnpoints that are spread out (unlike CTF), or -1 otherwise.
+================
+*/
+#ifdef SMOKINGUNS
+qboolean G_IsAnyClientWithinRadius( const vec3_t org, float rad, int ignoreTeam ) {
+	int length, i, j;
+	float radSqr;
+	vec_t diff;
+	playerState_t *ps;
+
+	radSqr = rad * rad;  // to avoid using sqrt for getting vector length below
+
+	for ( i = 0; i < level.numPlayingClients; i++ ) {
+		ps = &level.clients[level.sortedClients[i]].ps;
+		if ( ps->stats[STAT_HEALTH] <= 0 || ps->persistant[PERS_TEAM] == ignoreTeam )
+			continue;
+
+		// find the difference vector and it's length
+		length = 0;
+		for ( j = 0; j < 3; j++ ) {
+			diff = org[j] - ps->origin[j];
+			length += diff * diff;
+		}
+		if ( length > radSqr )
+			continue;
+		return qtrue;
+	}
+
+	return qfalse;
+}
+#endif
+
+
+
+#ifdef SMOKINGUNS
+// Joe Kari: New minilog feature. A small stack of FIFO logs. When it is full, older entries are removed.
+// Please restrict its use to admin-bots oriented stuff.
+// Please respect the log format:
+// <event_name>: <subject_id> [=> <object_id>] ...
+// Example: client 1 killed client 3 with remington '58 will be:
+// KILL: 1 => 3 [MOD_REM58]
+
+/*
+=================
+PopMinilog
+Joe Kari: pop a string out of the minilog
+=================
+*/
+void PopMinilog( char *str )
+{
+	if ( g_minilog.tail == g_minilog.head )
+	{
+		str[ 0 ] = 0 ;
+		return ;
+	}
+	
+	Q_strncpyz( str , g_minilog.entries[ g_minilog.head ] , MAX_TOKEN_CHARS ) ;
+	str[ MAX_TOKEN_CHARS - 1 ] = 0 ;
+	
+	g_minilog.head ++ ;
+	if ( g_minilog.head >= MAX_MINILOG )  g_minilog.head = 0 ;
+}
+
+/*
+=================
+PushMinilog
+Joe Kari: push a string into the minilog
+=================
+*/
+void PushMinilog( char *str )
+{
+	Q_strncpyz( g_minilog.entries[ g_minilog.tail ] , str , MAX_TOKEN_CHARS ) ;
+	g_minilog.entries[ g_minilog.tail ][ MAX_TOKEN_CHARS - 1 ] = 0 ;
+	
+	g_minilog.tail ++ ;
+	if ( g_minilog.tail >= MAX_MINILOG )  g_minilog.tail = 0 ;
+	if ( g_minilog.tail == g_minilog.head )
+	{
+		g_minilog.head ++ ;
+		if ( g_minilog.head >= MAX_MINILOG )  g_minilog.head = 0 ;
+	}
+}
+
+/*
+=================
+PushMinilogf
+Joe Kari: push a formated string into of the minilog (similar than printf family function)
+=================
+*/
+void PushMinilogf( const char *msg, ... )
+{
+	va_list		argptr;
+	char		text[MAX_TOKEN_CHARS];
+
+	va_start (argptr, msg);
+	Q_vsnprintf (text, sizeof(text), msg, argptr);
+	va_end (argptr);
+	
+	PushMinilog(text);
+}
+#endif
+

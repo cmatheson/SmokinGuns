@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2012 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -36,6 +38,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define INFINITE			1000000
 
 #define	FRAMETIME			100					// msec
+#ifdef SMOKINGUNS
+#define	EVENT_VALID_MSEC	300
+#endif
 #define	CARNAGE_REWARD_TIME	3000
 #define REWARD_SPRITE_TIME	2000
 
@@ -45,31 +50,68 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // gentity->flags
 #define	FL_GODMODE				0x00000010
 #define	FL_NOTARGET				0x00000020
-#define	FL_TEAMMEMBER			0x00000400	// not the first on the team
+#define	FL_TEAMSLAVE			0x00000400	// not the first on the team
 #define FL_NO_KNOCKBACK			0x00000800
 #define FL_DROPPED_ITEM			0x00001000
 #define FL_NO_BOTS				0x00002000	// spawn point not for bot use
 #define FL_NO_HUMANS			0x00004000	// spawn point just for bots
 #define FL_FORCE_GESTURE		0x00008000	// force gesture on client
+#ifdef SMOKINGUNS
+#define FL_THROWN_ITEM			0x00010000	// thrown item
+#define FL_BUY_ITEM				0x00020000	// item that is bought to prevent startsolid
+											// problems
+#define FL_INITIALIZED			0x00040000	// is entity already initialized? (doors, etc.)
+#define FL_BREAKABLE_INIT		0x00080000	// is the breakable type initialized?
+#endif
 
 // movers are things like doors, plats, buttons, etc
 typedef enum {
 	MOVER_POS1,
 	MOVER_POS2,
 	MOVER_1TO2,
+#ifndef SMOKINGUNS
 	MOVER_2TO1
+#else
+	MOVER_2TO1,
+	MOVER_STATIC
+#endif
 } moverState_t;
 
 #define SP_PODIUM_MODEL		"models/mapobjects/podium/podium4.md3"
 
 //============================================================================
 
+//g_sg_utils
+//copied definitions of cgame for better player-hit-detection
+#ifdef SMOKINGUNS
+typedef struct {
+	int			oldFrame;
+	int			oldFrameTime;		// time when ->oldFrame was exactly on
+
+	int			frame;
+	int			frameTime;			// time when ->frame will be exactly on
+
+	float		backlerp;
+
+	float		yawAngle;
+	qboolean	yawing;
+	float		pitchAngle;
+	qboolean	pitching;
+
+	int			animationNumber;	// may include ANIM_TOGGLEBIT
+	animation_t	*animation;
+	int			animationTime;		// time when the first frame of the animation will be exact
+
+	int	weaponAnim;
+} lerpFrame_t;
+#endif
+
 typedef struct gentity_s gentity_t;
 typedef struct gclient_s gclient_t;
 
 struct gentity_s {
-	entityState_t	s;				// communicated by server to clients
-	entityShared_t	r;				// shared by both the server system and game
+	entityState_t	s;		// communicated by server to clients (qcommon/q_shared.h)
+	entityShared_t	r;		// shared by both the server system and game (game/g_public.h)
 
 	// DO NOT MODIFY ANYTHING ABOVE THIS, THE SERVER
 	// EXPECTS THE FIELDS IN THAT ORDER!
@@ -90,13 +132,13 @@ struct gentity_s {
 	char		*model;
 	char		*model2;
 	int			freetime;			// level.time when the object was freed
-	
+
 	int			eventTime;			// events will be cleared EVENT_VALID_MSEC after set
 	qboolean	freeAfterEvent;
 	qboolean	unlinkAfterEvent;
 
 	qboolean	physicsObject;		// if true, it can be pushed by movers and fall off edges
-									// all game items are physicsObjects, 
+									// all game items are physicsObjects,
 	float		physicsBounce;		// 1.0 = continuous bounce, 0.0 = no bounce
 	int			clipmask;			// brushes with this content value will be collided against
 									// when moving.  items and corpses do not collide against
@@ -109,11 +151,18 @@ struct gentity_s {
 	int			sound2to1;
 	int			soundPos2;
 	int			soundLoop;
+#ifdef SMOKINGUNS
+	gentity_t       *firstTrain;
+#endif
 	gentity_t	*parent;
 	gentity_t	*nextTrain;
 	gentity_t	*prevTrain;
 	vec3_t		pos1, pos2;
-
+	
+#ifdef SMOKINGUNS
+	vec3_t		apos1, apos2;
+#endif
+	
 	char		*message;
 
 	int			timestamp;		// body queue sinking, etc
@@ -126,6 +175,10 @@ struct gentity_s {
 	gentity_t	*target_ent;
 
 	float		speed;
+#ifdef SMOKINGUNS
+	float		aspeed;
+#endif
+	
 	vec3_t		movedir;
 
 	int			nextthink;
@@ -159,7 +212,7 @@ struct gentity_s {
 	gentity_t	*teamchain;		// next entity in team
 	gentity_t	*teammaster;	// master of the team
 
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	int			kamikazeTime;
 	int			kamikazeShockTime;
 #endif
@@ -174,6 +227,31 @@ struct gentity_s {
 	float		random;
 
 	gitem_t		*item;			// for bonus items
+#ifdef SMOKINGUNS
+	qboolean	teamchange;		// just to check what teamchange is used
+
+	//new properties
+	int			mappart;
+	int			mapparttime;
+	char		*mappartname;
+	int			round_or_duel;
+
+	qboolean	used;
+
+	// marks a spawnpoint as trio
+	qboolean trio;
+
+	// Tequila: Handle far shot event
+	float		base_damage;
+	qboolean	farshot;
+	float		damage_ratio;
+	int			noalerttime;
+
+	// some infos for animation of SP_misc_externalmodel, imported from WoP
+	int			animationStart;
+	int			animationEnd;
+	float		animationFPS;
+#endif
 };
 
 
@@ -187,7 +265,13 @@ typedef enum {
 	SPECTATOR_NOT,
 	SPECTATOR_FREE,
 	SPECTATOR_FOLLOW,
+#ifndef SMOKINGUNS
 	SPECTATOR_SCOREBOARD
+#else
+	SPECTATOR_SCOREBOARD,
+	SPECTATOR_CHASECAM,
+	SPECTATOR_FIXEDCAM
+#endif
 } spectatorState_t;
 
 typedef enum {
@@ -228,12 +312,17 @@ typedef struct {
 
 //
 #define MAX_NETNAME			36
-#define	MAX_VOTE_COUNT		3
+
+#ifdef SMOKINGUNS
+//unlagged - true ping
+#define NUM_PING_SAMPLES 64
+//unlagged - true ping
+#endif
 
 // client data that stays across multiple respawns, but is cleared
 // on each level change or team change at ClientBegin()
 typedef struct {
-	clientConnected_t	connected;	
+	clientConnected_t	connected;
 	usercmd_t	cmd;				// we would lose angles if not persistant
 	qboolean	localClient;		// true if "ip" info key is "localhost"
 	qboolean	initialSpawn;		// the first spawn should be at a cool location
@@ -242,12 +331,77 @@ typedef struct {
 	char		netname[MAX_NETNAME];
 	int			maxHealth;			// for handicapping
 	int			enterTime;			// level.time the client entered the game
-	playerTeamState_t teamState;	// status in teamplay games
-	int			voteCount;			// to prevent people from constantly calling votes
+	playerTeamState_t teamState;		// status in teamplay games
+	
+	int			voteCount;	// to prevent people from constantly calling votes
+						// in SG, vote and teamvote increase the same counter
+#ifndef SMOKINGUNS
+	// Tequila: Bugged stuff as it is not updated when voting
 	int			teamVoteCount;		// to prevent people from constantly calling votes
+#endif
 	qboolean	teamInfo;			// send team overlay updates?
+#ifdef SMOKINGUNS
+//unlagged - client options
+	// these correspond with variables in the userinfo string
+	int			delag;
+	int			debugDelag;
+	int			cmdTimeNudge;
+//unlagged - client options
+//unlagged - lag simulation #2
+	int			latentSnaps;
+	int			latentCmds;
+	int			plOut;
+	usercmd_t	cmdqueue[MAX_LATENT_CMDS];
+	int			cmdhead;
+//unlagged - lag simulation #2
+//unlagged - true ping
+	int			realPing;
+	int			pingsamples[NUM_PING_SAMPLES];
+	int			samplehead;
+//unlagged - true ping
+	int			savedMoney;			// copy of ps.stats[STAT_MONEY]
+	int			savedWins;			// copy of ps.stats[STAT_WINS]
+	int			savedScore;			// copy of ps.persistant[PERS_SCORE]
+// Tequila: TeamKill management inspired by Conq patch
+	int			lastTeamKillTime;
+	int			TeamKillsCount;
+// Joe Kari: Some usefull stat
+	int			death;
+	int			kill;
+	int			teamkill;			// different from TeamKillsCount which can be reset
+	int			selfkill;
+	int			rob;
+// Joe Kari: If a player is muted, it cannot chat anymore
+	int			muted;				// 1: muted
+// Tequila: Help to handle delayed renaming
+	int			renameTime;
+	char		renameName[MAX_NETNAME];
+// Tequila: Help to limit the callvote rate by player
+	int			lastVoteTime;
+// Tequila: Keep a cleanname as unique name, players shouldn't be able to have same cleanname
+	char		cleanname[MAX_NETNAME];
+#endif
+
 } clientPersistant_t;
 
+#ifdef SMOKINGUNS
+//unlagged - backward reconciliation #1
+// the size of history we'll keep
+#define NUM_CLIENT_HISTORY 17
+
+// everything we need to know to backward reconcile
+typedef struct {
+	vec3_t		mins, maxs;
+	vec3_t		currentOrigin;
+	int			leveltime;
+
+	// locational damage
+	vec3_t		currentAngles;
+	vec3_t		legs_angles, torso_angles, viewangles;
+	lerpFrame_t torso, legs;
+} clientHistory_t;
+//unlagged - backward reconciliation #1
+#endif
 
 // this structure is cleared on each ClientSpawn(),
 // except for 'client->pers' and 'client->sess'
@@ -269,6 +423,9 @@ struct gclient_s {
 	int			buttons;
 	int			oldbuttons;
 	int			latched_buttons;
+#ifdef SMOKINGUNS
+	int			oldupmove;			// smokinguns
+#endif
 
 	vec3_t		oldOrigin;
 
@@ -290,6 +447,15 @@ struct gclient_s {
 	int			lasthurt_client;	// last client that damaged this client
 	int			lasthurt_mod;		// type of damage the client did
 
+#ifdef SMOKINGUNS
+	int			lasthurt_location;	// Where the client was hit.
+	int			lasthurt_direction;
+	int			lasthurt_part;
+
+	int			lasthurt_victim;
+	int			lasthurt_anim;		// death-animation
+#endif
+
 	// timers
 	int			respawnTime;		// can respawn when time > this, force after g_forcerespwan
 	int			inactivityTime;		// kick players when time > this
@@ -309,7 +475,7 @@ struct gclient_s {
 	// like health / armor countdowns and regeneration
 	int			timeResidual;
 
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	gentity_t	*persistantPowerup;
 	int			portalID;
 	int			ammoTimes[WP_NUM_WEAPONS];
@@ -317,8 +483,69 @@ struct gclient_s {
 #endif
 
 	char		*areabits;
+
+#ifdef SMOKINGUNS
+//unlagged - backward reconciliation #1
+	// the serverTime the button was pressed
+	// (stored before pmove_fixed changes serverTime)
+	int			attackTime;
+	// the head of the history queue
+	int			historyHead;
+	// the history queue
+	clientHistory_t	history[NUM_CLIENT_HISTORY];
+	// the client's saved position
+	clientHistory_t	saved;			// used to restore after time shift
+	// an approximation of the actual server time we received this
+	// command (not in 50ms increments)
+	int			frameOffset;
+//unlagged - backward reconciliation #1
+
+//unlagged - smooth clients #1
+	// the last frame number we got an update from this client
+	int			lastUpdateFrame;
+//unlagged - smooth clients #1
+
+	int			movestate;
+
+	//check if player died in Round-modes
+	qboolean	player_died;
+
+	//hit data
+	lerpFrame_t		torso;
+	vec3_t			torso_angles;
+	lerpFrame_t		legs;
+	vec3_t			legs_angles;
+
+
+	int mappart; // mappart the player is currently in
+
+	qboolean		realspec;	//is this one a real spectator? (duel mode)
+	qboolean		specwatch;	// if yes the player has joines the specs because he's a winner
+	int				specmappart;
+	qboolean		won;		// player has won this duel
+	int				wontime;
+
+#define SOCIAL_HELP_COUNT	3
+	// social help for the player if he died SOCIAL_HELP_COUNT-times
+	int				deaths;
+
+	qboolean		trio; // this player has to be spawned on a triple spawnpoint
+
+	// when using a deployed gatling, and at the same time having one in the inventory,
+	// the ammo count for the latter one is saved here
+	int				carriedGatlingAmmo;
+
+	// Tequila: Flag to avoid telefrag at respawn when not enough spawnpoint are available
+	qboolean		dontTelefrag;
+#endif
 };
 
+//movestates
+#ifdef SMOKINGUNS
+#define	MS_CROUCHED	1	//if crouching
+#define	MS_WALK		2	//if walking
+#define	MS_JUMP		4	//if jumping
+#endif
 
 //
 // this structure is cleared as each map is entered
@@ -334,6 +561,13 @@ typedef struct {
 	int			num_entities;		// MAX_CLIENTS <= num_entities <= ENTITYNUM_MAX_NORMAL
 
 	int			warmupTime;			// restart match at this time
+
+	//Round-system by Spoon
+#ifdef SMOKINGUNS
+	int			nextroundstart;
+	qboolean	validround;
+	int			roundNoMoveTime;
+#endif
 
 	fileHandle_t	logFile;
 
@@ -404,10 +638,27 @@ typedef struct {
 	gentity_t	*locationHead;			// head of the location list
 	int			bodyQueIndex;			// dead bodies
 	gentity_t	*bodyQue[BODY_QUEUE_SIZE];
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	int			portalSequence;
 #endif
+
+#ifdef SMOKINGUNS
+//unlagged - backward reconciliation #4
+	// actual time this server frame started
+	int			frameStartTime;
+//unlagged - backward reconciliation #4
+#endif
 } level_locals_t;
+
+
+#ifdef SMOKINGUNS
+#define MAX_MINILOG     128
+typedef struct {
+	char		entries[MAX_MINILOG][MAX_TOKEN_CHARS];
+	int		head;	// next index to pop
+	int		tail;	// next index to push
+} minilog_t;
+#endif
 
 
 //
@@ -420,6 +671,9 @@ qboolean	G_SpawnInt( const char *key, const char *defaultString, int *out );
 qboolean	G_SpawnVector( const char *key, const char *defaultString, float *out );
 void		G_SpawnEntitiesFromString( void );
 char *G_NewString( const char *string );
+#ifdef SMOKINGUNS
+void Svcmd_AddEntity_f( void );
+#endif
 
 //
 // g_cmds.c
@@ -427,8 +681,14 @@ char *G_NewString( const char *string );
 void Cmd_Score_f (gentity_t *ent);
 void StopFollowing( gentity_t *ent );
 void BroadcastTeamChange( gclient_t *client, int oldTeam );
-void SetTeam( gentity_t *ent, const char *s );
+void SetTeam( gentity_t *ent, char *s );
 void Cmd_FollowCycle_f( gentity_t *ent, int dir );
+//Spoon
+#ifdef SMOKINGUNS
+void ChaseCam_Start( gentity_t *ent, int dir );
+void ChaseCam_Stop( gentity_t *ent );
+void ChaseCam_Change( gentity_t *ent );
+#endif
 
 //
 // g_items.c
@@ -440,7 +700,11 @@ void RespawnItem( gentity_t *ent );
 void UseHoldableItem( gentity_t *ent );
 void PrecacheItem (gitem_t *it);
 gentity_t *Drop_Item( gentity_t *ent, gitem_t *item, float angle );
+#ifndef SMOKINGUNS
 gentity_t *LaunchItem( gitem_t *item, vec3_t origin, vec3_t velocity );
+#else
+gentity_t *LaunchItem( gitem_t *item, vec3_t origin, vec3_t velocity, int droppedflags);
+#endif
 void SetRespawn (gentity_t *ent, float delay);
 void G_SpawnItem (gentity_t *ent, gitem_t *item);
 void FinishSpawningItem( gentity_t *ent );
@@ -482,29 +746,43 @@ float vectoyaw( const vec3_t vec );
 void G_AddPredictableEvent( gentity_t *ent, int event, int eventParm );
 void G_AddEvent( gentity_t *ent, int event, int eventParm );
 void G_SetOrigin( gentity_t *ent, vec3_t origin );
+#ifndef SMOKINGUNS
 void AddRemap(const char *oldShader, const char *newShader, float timeOffset);
 const char *BuildShaderStateConfig( void );
+#else
+qboolean G_IsAnyClientWithinRadius( const vec3_t org, float rad, int ignoreTeam );
+#endif
 
 //
 // g_combat.c
 //
+#ifdef SMOKINGUNS
+void G_LookForBreakableType(gentity_t *ent);
+#endif
 qboolean CanDamage (gentity_t *targ, vec3_t origin);
+#ifndef SMOKINGUNS
 void G_Damage (gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_t dir, vec3_t point, int damage, int dflags, int mod);
+#else
+void G_Damage (gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_t dir, vec3_t point, float damage, int dflags, int mod);
+#endif
 qboolean G_RadiusDamage (vec3_t origin, gentity_t *attacker, float damage, float radius, gentity_t *ignore, int mod);
 int G_InvulnerabilityEffect( gentity_t *targ, vec3_t dir, vec3_t point, vec3_t impactpoint, vec3_t bouncedir );
 void body_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int meansOfDeath );
 void TossClientItems( gentity_t *self );
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 void TossClientPersistantPowerups( gentity_t *self );
 #endif
 void TossClientCubes( gentity_t *self );
+#ifdef SMOKINGUNS
+void LookAtKiller( gentity_t *self, gentity_t *attacker );
+#endif
 
 // damage flags
 #define DAMAGE_RADIUS				0x00000001	// damage was indirect
 #define DAMAGE_NO_ARMOR				0x00000002	// armour does not protect from this damage
 #define DAMAGE_NO_KNOCKBACK			0x00000004	// do not affect velocity, just view angles
 #define DAMAGE_NO_PROTECTION		0x00000008  // armor, shields, invulnerability, and godmode have no effect
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 #define DAMAGE_NO_TEAM_PROTECTION	0x00000010  // armor, shields, invulnerability, and godmode have no effect
 #endif
 
@@ -512,9 +790,15 @@ void TossClientCubes( gentity_t *self );
 // g_missile.c
 //
 void G_RunMissile( gentity_t *ent );
+#ifdef SMOKINGUNS
+void G_InstantExplode(vec3_t orig, gentity_t *attacker);
+#endif
 
+#ifndef SMOKINGUNS
 gentity_t *fire_plasma (gentity_t *self, vec3_t start, vec3_t aimdir);
+#endif
 gentity_t *fire_grenade (gentity_t *self, vec3_t start, vec3_t aimdir);
+#ifndef SMOKINGUNS
 gentity_t *fire_rocket (gentity_t *self, vec3_t start, vec3_t dir);
 gentity_t *fire_bfg (gentity_t *self, vec3_t start, vec3_t dir);
 gentity_t *fire_grapple (gentity_t *self, vec3_t start, vec3_t dir);
@@ -522,12 +806,23 @@ gentity_t *fire_grapple (gentity_t *self, vec3_t start, vec3_t dir);
 gentity_t *fire_nail( gentity_t *self, vec3_t start, vec3_t forward, vec3_t right, vec3_t up );
 gentity_t *fire_prox( gentity_t *self, vec3_t start, vec3_t aimdir );
 #endif
+#else
+// Smokin'Guns missiles
+gentity_t *fire_dynamite (gentity_t *self, vec3_t start, vec3_t dir, int speed);
+gentity_t *fire_molotov (gentity_t *self, vec3_t start, vec3_t dir, int speed);
+gentity_t *fire_alcohol (gentity_t *self, vec3_t start, vec3_t dir, int speed);
+gentity_t *fire_knife (gentity_t *self, vec3_t start, vec3_t dir, int speed);
+#endif
 
 
 //
 // g_mover.c
 //
 void G_RunMover( gentity_t *ent );
+#ifdef SMOKINGUNS
+void G_BreakableRespawn( gentity_t *ent);
+void G_MoverContents(qboolean change);
+#endif
 void Touch_DoorTrigger( gentity_t *ent, gentity_t *other, trace_t *trace );
 
 //
@@ -540,7 +835,7 @@ void trigger_teleporter_touch (gentity_t *self, gentity_t *other, trace_t *trace
 // g_misc.c
 //
 void TeleportPlayer( gentity_t *player, vec3_t origin, vec3_t angles );
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 void DropPortalSource( gentity_t *ent );
 void DropPortalDestination( gentity_t *ent );
 #endif
@@ -551,10 +846,28 @@ void DropPortalDestination( gentity_t *ent );
 //
 qboolean LogAccuracyHit( gentity_t *target, gentity_t *attacker );
 void CalcMuzzlePoint ( gentity_t *ent, vec3_t forward, vec3_t right, vec3_t up, vec3_t muzzlePoint );
+#ifndef SMOKINGUNS
 void SnapVectorTowards( vec3_t v, vec3_t to );
 qboolean CheckGauntletAttack( gentity_t *ent );
 void Weapon_HookFree (gentity_t *ent);
 void Weapon_HookThink (gentity_t *ent);
+#else
+qboolean CheckKnifeAttack( gentity_t *ent );
+#endif
+
+#ifdef SMOKINGUNS
+//unlagged - g_unlagged.c
+void G_ResetHistory( gentity_t *ent );
+void G_StoreHistory( gentity_t *ent );
+void G_TimeShiftAllClients( int time, gentity_t *skip );
+void G_UnTimeShiftAllClients( gentity_t *skip );
+void G_DoTimeShiftFor( gentity_t *ent );
+void G_UndoTimeShiftFor( gentity_t *ent );
+void G_UnTimeShiftClient( gentity_t *client );
+void G_PredictPlayerMove( gentity_t *ent, float frametime );
+void BG_CopyLerpFrame(lerpFrame_t *org, lerpFrame_t *targ);  // g_sg_utils.c
+//unlagged - g_unlagged.c
+#endif
 
 
 //
@@ -564,7 +877,11 @@ int TeamCount( int ignoreClientNum, team_t team );
 int TeamLeader( int team );
 team_t PickTeam( int ignoreClientNum );
 void SetClientViewAngle( gentity_t *ent, vec3_t angle );
-gentity_t *SelectSpawnPoint (vec3_t avoidPoint, vec3_t origin, vec3_t angles, qboolean isbot);
+#ifndef SMOKINGUNS
+gentity_t *SelectSpawnPoint ( vec3_t avoidPoint, vec3_t origin, vec3_t angles, qboolean isbot );
+#else
+gentity_t *SelectSpawnPoint ( vec3_t avoidPoint, vec3_t origin, vec3_t angles, qboolean isbot, int mappart, gclient_t *client );
+#endif
 void CopyToBodyQue( gentity_t *ent );
 void ClientRespawn(gentity_t *ent);
 void BeginIntermission (void);
@@ -572,6 +889,10 @@ void InitBodyQue (void);
 void ClientSpawn( gentity_t *ent );
 void player_die (gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int mod);
 void AddScore( gentity_t *ent, vec3_t origin, int score );
+#ifdef SMOKINGUNS
+void AddScoreRTP( gentity_t *ent, int score );
+void AddScoreRTPTeam( int team, int score );
+#endif
 void CalculateRanks( void );
 qboolean SpotWouldTelefrag( gentity_t *spot );
 
@@ -581,13 +902,20 @@ qboolean SpotWouldTelefrag( gentity_t *spot );
 qboolean	ConsoleCommand( void );
 void G_ProcessIPBans(void);
 qboolean G_FilterPacket (char *from);
+#ifdef SMOKINGUNS
+gclient_t	*ClientForString( const char *s );
+#endif
 
 //
 // g_weapon.c
 //
+#ifndef SMOKINGUNS
 void FireWeapon( gentity_t *ent );
 #ifdef MISSIONPACK
 void G_StartKamikaze( gentity_t *ent );
+#endif
+#else
+void FireWeapon( gentity_t *ent, qboolean altfire, int weapon );
 #endif
 
 //
@@ -599,15 +927,19 @@ void DeathmatchScoreboardMessage( gentity_t *ent );
 // g_main.c
 //
 void MoveClientToIntermission( gentity_t *ent );
+#ifndef SMOKINGUNS
 void FindIntermissionPoint( void );
+#else
+void FindIntermissionPoint( int mappart );
+#endif
 void SetLeader(int team, int client);
 void CheckTeamLeader( int team );
 void G_RunThink (gentity_t *ent);
 void AddTournamentQueue(gclient_t *client);
-void QDECL G_LogPrintf( const char *fmt, ... ) Q_PRINTF_FUNC(1, 2);
+void QDECL G_LogPrintf( const char *fmt, ... ) __attribute__ ((format (printf, 1, 2)));
 void SendScoreboardMessageToAllClients( void );
-void QDECL G_Printf( const char *fmt, ... ) Q_PRINTF_FUNC(1, 2);
-void QDECL G_Error( const char *fmt, ... ) Q_NO_RETURN Q_PRINTF_FUNC(1, 2);
+void QDECL G_Printf( const char *fmt, ... ) __attribute__ ((format (printf, 1, 2)));
+void QDECL G_Error( const char *fmt, ... ) __attribute__ ((noreturn, format (printf, 1, 2)));
 
 //
 // g_client.c
@@ -624,6 +956,10 @@ void ClientCommand( int clientNum );
 void ClientThink( int clientNum );
 void ClientEndFrame( gentity_t *ent );
 void G_RunClient( gentity_t *ent );
+//Spoon
+#ifdef SMOKINGUNS
+int G_AnimLength( int anim, int weapon);
+#endif
 
 //
 // g_team.c
@@ -643,7 +979,11 @@ void Svcmd_GameMem_f( void );
 // g_session.c
 //
 void G_ReadSessionData( gclient_t *client );
+#ifndef SMOKINGUNS
 void G_InitSessionData( gclient_t *client, char *userinfo );
+#else
+void G_InitSessionData( gclient_t *client, char *userinfo, qboolean isBot );
+#endif
 
 void G_InitWorldSession( void );
 void G_WriteSessionData( void );
@@ -651,9 +991,11 @@ void G_WriteSessionData( void );
 //
 // g_arenas.c
 //
+#ifndef SMOKINGUNS
 void UpdateTournamentInfo( void );
 void SpawnModelsOnVictoryPads( void );
 void Svcmd_AbortPodium_f( void );
+#endif
 
 //
 // g_bot.c
@@ -676,6 +1018,7 @@ typedef struct bot_settings_s
 {
 	char characterfile[MAX_FILEPATH];
 	float skill;
+	char team[MAX_FILEPATH];
 } bot_settings_t;
 
 int BotAISetup( int restart );
@@ -701,22 +1044,44 @@ extern	vmCvar_t	g_maxclients;			// allow this many total, including spectators
 extern	vmCvar_t	g_maxGameClients;		// allow this many active
 extern	vmCvar_t	g_restarted;
 
+#ifdef SMOKINGUNS
+extern	vmCvar_t	g_moneyRespawn;			// 1: enable new money system
+extern	vmCvar_t	g_maxMoney;			// the maximum money
+extern	vmCvar_t	g_newShotgunPattern;
+extern	vmCvar_t	g_roundNoMoveTime;
+extern	vmCvar_t	g_duellimit;
+#endif
 extern	vmCvar_t	g_dmflags;
 extern	vmCvar_t	g_fraglimit;
 extern	vmCvar_t	g_timelimit;
+#ifndef SMOKINGUNS
 extern	vmCvar_t	g_capturelimit;
+#else
+extern	vmCvar_t	g_scorelimit;
+#endif
 extern	vmCvar_t	g_friendlyFire;
+#ifdef SMOKINGUNS
+extern	vmCvar_t	g_maxteamkills;
+extern	vmCvar_t	g_teamkillsforgettime;
+extern	vmCvar_t	g_teamkillschecktime;
+extern	vmCvar_t	g_mapcycles;
+#endif
 extern	vmCvar_t	g_password;
 extern	vmCvar_t	g_needpass;
 extern	vmCvar_t	g_gravity;
 extern	vmCvar_t	g_speed;
 extern	vmCvar_t	g_knockback;
+#ifndef SMOKINGUNS
 extern	vmCvar_t	g_quadfactor;
+#endif
 extern	vmCvar_t	g_forcerespawn;
 extern	vmCvar_t	g_inactivity;
 extern	vmCvar_t	g_debugMove;
 extern	vmCvar_t	g_debugAlloc;
 extern	vmCvar_t	g_debugDamage;
+#ifdef SMOKINGUNS
+extern	vmCvar_t	g_debugWeapon;
+#endif
 extern	vmCvar_t	g_weaponRespawn;
 extern	vmCvar_t	g_weaponTeamRespawn;
 extern	vmCvar_t	g_synchronousClients;
@@ -725,31 +1090,147 @@ extern	vmCvar_t	g_warmup;
 extern	vmCvar_t	g_doWarmup;
 extern	vmCvar_t	g_blood;
 extern	vmCvar_t	g_allowVote;
+#ifdef SMOKINGUNS
+extern	vmCvar_t	g_allowVoteKick;
+extern	vmCvar_t	g_voteMinLevelTime;
+extern	vmCvar_t	g_voteDelay;
+extern	vmCvar_t	g_maxVote;
+extern	vmCvar_t	g_delayedRenaming;
+#endif
 extern	vmCvar_t	g_teamAutoJoin;
 extern	vmCvar_t	g_teamForceBalance;
 extern	vmCvar_t	g_banIPs;
 extern	vmCvar_t	g_filterBan;
+#ifndef SMOKINGUNS
 extern	vmCvar_t	g_obeliskHealth;
 extern	vmCvar_t	g_obeliskRegenPeriod;
 extern	vmCvar_t	g_obeliskRegenAmount;
 extern	vmCvar_t	g_obeliskRespawnDelay;
 extern	vmCvar_t	g_cubeTimeout;
+#endif
 extern	vmCvar_t	g_redteam;
 extern	vmCvar_t	g_blueteam;
 extern	vmCvar_t	g_smoothClients;
 extern	vmCvar_t	pmove_fixed;
 extern	vmCvar_t	pmove_msec;
+#ifndef SMOKINGUNS
 extern	vmCvar_t	g_rankings;
 extern	vmCvar_t	g_enableDust;
 extern	vmCvar_t	g_enableBreath;
 extern	vmCvar_t	g_singlePlayer;
 extern	vmCvar_t	g_proxMineTimeout;
-extern	vmCvar_t	g_localTeamPref;
+#else
+//unlagged - server options
+// some new server-side variables
+extern	vmCvar_t	g_delagHitscan;
+extern	vmCvar_t	g_truePing;
+// this is for convenience - using "sv_fps.integer" is nice :)
+extern	vmCvar_t	sv_fps;
+//unlagged - server options
+
+// duel cvars
+extern	vmCvar_t	du_enabletrio;
+extern	vmCvar_t	du_forcetrio;
+
+
+//Spoon Start
+extern	vmCvar_t	sg_rtppoints;
+extern	vmCvar_t	g_deathcam;
+
+extern	vmCvar_t	g_startingWeapon;
+extern	vmCvar_t	g_bulletDamageMode;
+extern	vmCvar_t	g_bulletDamageAlert;
+extern	vmCvar_t	g_bulletDamageALDRmidrangefactor;
+extern	vmCvar_t	g_bulletDamageALDRmidpointfactor;
+extern	vmCvar_t	g_bulletDamageALDRminifactor;
+
+// shows current version (make sure the game was updated correctly)
+extern	vmCvar_t	g_version;
+
+// check connecting clients
+extern	vmCvar_t	g_checkClients;
+
+// time elapsed for breakable item to respawn
+extern	vmCvar_t	g_breakspawndelay;
+extern	vmCvar_t	g_forcebreakrespawn;
+
+//hit data
+extern	hit_data_t	hit_data;
+extern	hit_info_t	hit_info[NUM_HIT_LOCATIONS];
+
+extern	int			g_round;
+extern	int			g_maxmapparts;
+extern	int			g_roundendtime;
+extern	int			g_roundstarttime;
+
+extern	int			g_session;
+
+extern	int			g_humancount;
+
+// duel definitions
+typedef struct mappart_s {
+	qboolean	inuse;
+	int			numplayers;
+	int			players[4];
+	qboolean	trio, team;
+	int			count;
+} mappart_t;
+
+typedef struct clientmappart_s {
+	qboolean	won;		// did the player win the last round?
+	qboolean	inuse;
+	int			current;	// the current mappart
+	int			count;		// how much times the current mappart?
+} clientmappart_t;
+
+// duel
+#define MAX_MAPPARTS_NAME_LENGTH 20
+extern	char		intermission_names[MAX_MAPPARTS][MAX_MAPPARTS_NAME_LENGTH];
+extern	int			du_nextroundstart;
+extern	int			du_introend;
+extern	int			du_setuptime;
+extern	vec3_t		du_introangles[MAX_CLIENTS];
+extern	mappart_t	du_mapparts[MAX_MAPPARTS];
+
+//bank robbery
+extern	qboolean	g_goldescaped;
+extern	qboolean	g_robbed;
+extern	int			g_robteam;
+extern	int			g_defendteam;
+
+extern	int			sg_redspawn;
+extern	int			sg_bluespawn;
+
+extern	vmCvar_t	g_chaseonly;
+extern	vmCvar_t	g_specsareflies;
+
+extern	vmCvar_t	g_roundtime;
+extern	vmCvar_t	br_teamrole;
+
+extern	vmCvar_t	g_redteamcount;
+extern	vmCvar_t	g_blueteamcount;
+
+extern	vmCvar_t	g_redteamscore;
+extern	vmCvar_t	g_blueteamscore;
+
+extern	vmCvar_t	g_robberReward;
+
+extern	vmCvar_t	g_splitChat;
+
+
+//Spoon End
+
+extern	vmCvar_t	g_startingMoney;
+extern	vmCvar_t	m_maxreward;
+extern	vmCvar_t	m_teamwin;
+extern	vmCvar_t	m_teamlose;
+extern  minilog_t	g_minilog;
+#endif
 
 void	trap_Print( const char *text );
-void	trap_Error( const char *text ) Q_NO_RETURN;
+void	trap_Error( const char *text ) __attribute__((noreturn));
 int		trap_Milliseconds( void );
-int	trap_RealTime( qtime_t *qtime );
+int		trap_RealTime( qtime_t *qtime );
 int		trap_Argc( void );
 void	trap_Argv( int n, char *buffer, int bufferLength );
 void	trap_Args( char *buffer, int bufferLength );
@@ -767,7 +1248,7 @@ int		trap_Cvar_VariableIntegerValue( const char *var_name );
 float	trap_Cvar_VariableValue( const char *var_name );
 void	trap_Cvar_VariableStringBuffer( const char *var_name, char *buffer, int bufsize );
 void	trap_LocateGameData( gentity_t *gEnts, int numGEntities, int sizeofGEntity_t, playerState_t *gameClients, int sizeofGameClient );
-void	trap_DropClient( int clientNum, const char *reason );
+void	trap_DropClient( int clientNum, char *reason );
 void	trap_SendServerCommand( int clientNum, const char *text );
 void	trap_SetConfigstring( int num, const char *string );
 void	trap_GetConfigstring( int num, char *buffer, int bufferSize );
@@ -951,3 +1432,34 @@ int		trap_GeneticParentsAndChildSelection(int numranks, float *ranks, int *paren
 
 void	trap_SnapVector( float *v );
 
+//g_sg_utils.c
+#ifdef SMOKINGUNS
+void G_SetItemBox (gentity_t *ent);
+void G_ThrowWeapon( int weapon, gentity_t *ent );
+void G_GatlingBuildUp( gentity_t *ent );
+gentity_t *G_dropWeapon( gentity_t *ent, gitem_t *item, float angle, int flags );
+int G_HitModelCheck(hit_data_t *data, vec3_t origin,
+				   vec3_t angles, vec3_t torso_angles, vec3_t head_angles,
+				   lerpFrame_t *torso, lerpFrame_t *legs,
+				   vec3_t start, vec3_t end);
+qboolean G_LoadHitFiles( hit_data_t *hit_data);
+void G_RunLerpFrame( lerpFrame_t *lf, int newAnimation, float speedScale);
+void G_ClearLerpFrame( lerpFrame_t *lf, int animationNumber);
+void G_PlayerAngles( gentity_t *ent, vec3_t legs[3], vec3_t torso[3] );
+qboolean G_CanEntityBeActivated(gentity_t *player, gentity_t *target, qboolean exact);
+void G_ModifyEyeAngles(vec3_t origin, vec3_t viewangles, qboolean print);
+
+//g_weapon.c
+void G_BreakablePrepare(gentity_t *ent, int shaderNum);
+
+void ClearDuelData(qboolean all);
+
+//new trap-functions
+void trap_Trace_New( trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int passEntityNum, int contentmask );
+int trap_Trace_New2( trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int passEntityNum, int contentmask );
+
+// Joe Kari: Minilog functions
+void PopMinilog( char *str ) ;
+void PushMinilog( char *str ) ;
+void PushMinilogf( const char *msg, ... ) ;
+#endif

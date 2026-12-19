@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -24,9 +26,15 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // executed by a key binding
 
 #include "cg_local.h"
-#ifdef MISSIONPACK
+#ifdef SMOKINGUNS
 #include "../ui/ui_shared.h"
 extern menuDef_t *menuScoreboard;
+// Smoking' Guns specific
+extern menuDef_t *menuBuy;
+extern menuDef_t *menuItem;
+extern int menuItemCount;
+extern coord_t save_menuBuy;
+extern coord_t save_menuItem;
 #endif
 
 
@@ -78,15 +86,22 @@ Debugging command to print the current position
 =============
 */
 static void CG_Viewpos_f (void) {
+#ifndef SMOKINGUNS
 	CG_Printf ("(%i %i %i) : %i\n", (int)cg.refdef.vieworg[0],
 		(int)cg.refdef.vieworg[1], (int)cg.refdef.vieworg[2], 
 		(int)cg.refdefViewAngles[YAW]);
+#else
+	CG_Printf ("(%f %f %f) : (%f %f %f)\n", cg.refdef.vieworg[0],
+		cg.refdef.vieworg[1], cg.refdef.vieworg[2],
+		cg.refdefViewAngles[0], cg.refdefViewAngles[1],
+		cg.refdefViewAngles[2]);
+#endif
 }
 
 
 static void CG_ScoresDown_f( void ) {
 
-#ifdef MISSIONPACK
+#ifdef SMOKINGUNS
 		CG_BuildSpectatorString();
 #endif
 	if ( cg.scoresRequestTime + 2000 < cg.time ) {
@@ -115,7 +130,82 @@ static void CG_ScoresUp_f( void ) {
 	}
 }
 
-#ifdef MISSIONPACK
+#ifdef SMOKINGUNS
+void CG_ClearFocusses(void);
+//set up the menu
+void CG_BuyMenu (void) {
+
+	if(cgs.gametype == GT_DUEL && cg.introend < cg.time)
+		return;
+
+	if(cg.snap->ps.persistant[PERS_TEAM] >= TEAM_SPECTATOR)
+		return;
+
+	if(cg.snap->ps.stats[STAT_HEALTH] <= 0)
+		return;
+
+	// if one is too far away from buy-point
+	if(!(cg.snap->ps.stats[STAT_FLAGS] & SF_CANBUY) && (cgs.gametype >= GT_RTP))
+		return;
+
+	/* as suggested by The Doctor, this test shouldn't be done in cgame, it is already done in game, it removes a bug
+	// if it's to late to buy
+	if(cg.time - cg.roundstarttime > BUY_TIME && cgs.gametype >= GT_RTP){
+		CG_Printf("60 seconds have passed ... you can't buy anything\n");
+		return;
+	}
+	*/
+	
+	// if we're throwing away the gatling and it's being used, abort
+	/*if(cg.snap->ps.weapon == WP_GATLING && cg.snap->ps.stats[STAT_GATLING_MODE])
+		return;*/ // weapon change isn't activated anymore when buying and having a gatling
+
+	// show the menu
+	if(menuBuy == NULL){
+		menuBuy = Menus_FindByName("buymenu");
+		save_menuBuy.x = menuBuy->window.rect.x;
+		save_menuBuy.y = menuBuy->window.rect.y;
+	}
+
+	if(menuItem == NULL){
+		menuItem = Menus_FindByName("buymenu_items");
+		save_menuItem.x = menuItem->window.rect.x;
+		save_menuItem.y = menuItem->window.rect.y;
+	}
+
+	cgs.cursorX = cgs.cursorY = 0;
+
+	cg.menu = MENU_BUY;
+	cg.menustat = 1;
+	cg.menumove = qtrue;
+	cg.menuitem = 0;
+	cg.oldbutton = qfalse;
+
+	CG_ClearFocusses();
+
+	if(cgs.gametype == GT_DUEL){
+		int i;
+		// set focus to 1st item
+		cg.menuitem = 1;
+
+		for(i=0;i< menuItem->itemCount; i++){
+			if(menuItem->items[i]->window.ownerDraw == CG_BUTTON1){
+				menuItem->items[i]->window.flags |= WINDOW_HASFOCUS;
+				break;
+			}
+		}
+	}
+
+	trap_Cvar_Set("cl_menu", "0");
+	trap_Key_SetCatcher(KEYCATCH_CGAME);
+
+	// Notify the server we open the buy menu.
+	// The "client" engine code will set BUTTON_BUYMENU to usercmd_t.buttons .
+	trap_SendConsoleCommand( "+button8" );
+}
+#endif
+
+#ifdef SMOKINGUNS
 extern menuDef_t *menuScoreboard;
 void Menu_Reset( void );			// FIXME: add to right include file
 
@@ -126,18 +216,29 @@ static void CG_LoadHud_f( void) {
 
 	String_Init();
 	Menu_Reset();
-	
+
+#ifndef SMOKINGUNS
 	trap_Cvar_VariableStringBuffer("cg_hudFiles", buff, sizeof(buff));
 	hudSet = buff;
 	if (hudSet[0] == '\0') {
 		hudSet = "ui/hud.txt";
 	}
+#else
+	hudSet = "ui/hud.txt";
+#endif
+#endif
 
 	CG_LoadMenus(hudSet);
-  menuScoreboard = NULL;
+	menuScoreboard = NULL;
+#ifdef SMOKINGUNS
+	menuBuy = NULL;
+	menuItem = NULL;
+	menuItemCount = 0;
+#endif
 }
 
 
+#ifdef SMOKINGUNS
 static void CG_scrollScoresDown_f( void) {
 	if (menuScoreboard && cg.scoreBoardShowing) {
 		Menu_ScrollFeeder(menuScoreboard, FEEDER_SCOREBOARD, qtrue);
@@ -162,7 +263,9 @@ static void CG_spWin_f( void) {
 	trap_Cvar_Set("cg_thirdPerson", "1");
 	trap_Cvar_Set("cg_thirdPersonAngle", "0");
 	trap_Cvar_Set("cg_thirdPersonRange", "100");
+#ifndef SMOKINGUNS
 	CG_AddBufferedSound(cgs.media.winnerSound);
+#endif
 	//trap_S_StartLocalSound(cgs.media.winnerSound, CHAN_ANNOUNCER);
 	CG_CenterPrint("YOU WIN!", SCREEN_HEIGHT * .30, 0);
 }
@@ -173,7 +276,9 @@ static void CG_spLose_f( void) {
 	trap_Cvar_Set("cg_thirdPerson", "1");
 	trap_Cvar_Set("cg_thirdPersonAngle", "0");
 	trap_Cvar_Set("cg_thirdPersonRange", "100");
+#ifndef SMOKINGUNS
 	CG_AddBufferedSound(cgs.media.loserSound);
+#endif
 	//trap_S_StartLocalSound(cgs.media.loserSound, CHAN_ANNOUNCER);
 	CG_CenterPrint("YOU LOSE...", SCREEN_HEIGHT * .30, 0);
 }
@@ -210,7 +315,7 @@ static void CG_TellAttacker_f( void ) {
 	trap_SendClientCommand( command );
 }
 
-#ifdef MISSIONPACK
+#ifdef SMOKINGUNS
 static void CG_VoiceTellTarget_f( void ) {
 	int		clientNum;
 	char	command[128];
@@ -261,6 +366,7 @@ static void CG_NextOrder_f( void ) {
 	if (cgs.currentOrder < TEAMTASK_CAMP) {
 		cgs.currentOrder++;
 
+#ifndef SMOKINGUNS
 		if (cgs.currentOrder == TEAMTASK_RETRIEVE) {
 			if (!CG_OtherTeamHasFlag()) {
 				cgs.currentOrder++;
@@ -272,6 +378,7 @@ static void CG_NextOrder_f( void ) {
 				cgs.currentOrder++;
 			}
 		}
+#endif
 
 	} else {
 		cgs.currentOrder = TEAMTASK_OFFENSE;
@@ -299,7 +406,11 @@ static void CG_DenyOrder_f (void ) {
 }
 
 static void CG_TaskOffense_f (void ) {
+#ifndef SMOKINGUNS
 	if (cgs.gametype == GT_CTF || cgs.gametype == GT_1FCTF) {
+#else
+	if (cgs.gametype == GT_DUEL) {
+#endif
 		trap_SendConsoleCommand(va("cmd vsay_team %s\n", VOICECHAT_ONGETFLAG));
 	} else {
 		trap_SendConsoleCommand(va("cmd vsay_team %s\n", VOICECHAT_ONOFFENSE));
@@ -358,7 +469,7 @@ static void CG_TauntDeathInsult_f (void ) {
 }
 
 static void CG_TauntGauntlet_f (void ) {
-	trap_SendConsoleCommand("cmd vsay kill_gauntlet\n");
+	trap_SendConsoleCommand("cmd vsay kill_guantlet\n");
 }
 
 static void CG_TaskSuicide_f (void ) {
@@ -414,12 +525,14 @@ CG_StartOrbit_f
 */
 
 static void CG_StartOrbit_f( void ) {
+#ifndef SMOKINGUNS
 	char var[MAX_TOKEN_CHARS];
 
 	trap_Cvar_VariableStringBuffer( "developer", var, sizeof( var ) );
 	if ( !atoi(var) ) {
 		return;
 	}
+#endif
 	if (cg_cameraOrbit.value != 0) {
 		trap_Cvar_Set ("cg_cameraOrbit", "0");
 		trap_Cvar_Set("cg_thirdPerson", "0");
@@ -444,6 +557,211 @@ static void CG_Camera_f( void ) {
 }
 */
 
+#ifdef SMOKINGUNS
+static void CG_AngleDecrease_f(void){
+	cg_thirdPersonAngle.value -= 10.0;
+
+	if(cg_thirdPersonAngle.value < 0)
+		cg_thirdPersonAngle.value = 360 - cg_thirdPersonAngle.value;
+
+}
+
+static void CG_AngleIncrease_f(void){
+	cg_thirdPersonAngle.value += 10.0;
+
+	if(cg_thirdPersonAngle.value > 360)
+		cg_thirdPersonAngle.value = cg_thirdPersonAngle.value - 360;
+
+}
+
+static void CG_ShowCoords_f(void){
+	CG_Printf("%f %f %f\n", cg.refdef.vieworg[0], cg.refdef.vieworg[1],
+		cg.refdef.vieworg[2]);
+}
+#endif
+
+#ifndef SMOKINGUNS
+static void CG_ScopeUp(void){
+	cg.scopetime += 5;
+	if(cg.scopetime > SCOPE_TIME)
+		cg.scopetime = SCOPE_TIME;
+
+	//CG_Printf("%i\n", cg.scopetime);
+}
+
+
+static void CG_ScopeDown(void){
+	cg.scopetime -= 5;
+	if(cg.scopetime < 0)
+		cg.scopetime = 0;
+
+	//CG_Printf("%i\n", cg.scopetime);
+}
+#endif
+
+/*
+ * ==================
+ *  AI-Node-Code
+ * ==================
+ */
+
+#ifdef SMOKINGUNS
+static void CG_SaveFileAiNode_f(void){
+	int				i;
+	fileHandle_t	file;
+	char *filename;
+	const char	*info;
+	const char	*map;
+	char	header[] = "AI-NODES";
+
+	if(!cg_cheats)
+		return;
+
+	// get mapname
+	info = CG_ConfigString( CS_SERVERINFO );
+	map = Info_ValueForKey( info, "mapname" );
+	filename = va("maps/%s.ai", map);
+
+	if ( trap_FS_FOpenFile( filename, &file, FS_WRITE ) < 0 ) {
+		CG_Printf(  "Could not write AI-node file: %s\n", filename  );
+		trap_FS_FCloseFile( file );
+		return;
+	}
+
+	// write the ai-node-date
+	// first write ai-node header for verification
+	trap_FS_Write(header, sizeof(header), file);
+
+	// loop through the nodes
+	for(i=0; i<ai_nodepointer; i++){
+		trap_FS_Write(ai_nodes[i], sizeof(vec3_t), file);
+	}
+
+	trap_FS_FCloseFile(file);
+	CG_Printf("AI-Node_File: %s succesfully written.\n", filename);
+}
+
+static void CG_OpenFileAiNode_f(void){
+	int				i;
+	fileHandle_t	file;
+	int				len;
+	char			headercheck[sizeof(AINODE_FILE_HEADER)+1];
+	char			*filename;
+	const char		*info;
+	const char		*map;
+	char 			buf[MAX_AINODEFILE+1];
+
+	int				pos = 0;
+
+	if(!cg_cheats)
+		return;
+
+	// get mapname
+	info = CG_ConfigString( CS_SERVERINFO );
+	map = Info_ValueForKey( info, "mapname" );
+	filename = va("maps/%s.ai", map);
+
+	len = trap_FS_FOpenFile( filename, &file, FS_READ );
+	if ( !file ) {
+		trap_FS_FCloseFile( file );
+		return;
+	}
+	if ( len > MAX_AINODEFILE ) {
+		CG_Printf("ai file too big: %s! %d > " STRING(MAX_AINODEFILE) "\n", filename);
+		trap_FS_FCloseFile( file );
+		return;
+	}
+	trap_FS_Read( buf, len, file );
+	buf[len] = 0;
+	trap_FS_FCloseFile( file );
+
+	// read the header
+	Q_strncpyz(headercheck, buf, sizeof(AINODE_FILE_HEADER));
+	pos += sizeof(AINODE_FILE_HEADER);
+
+	//check
+	if(Q_stricmp(headercheck, AINODE_FILE_HEADER)){
+		CG_Printf("Not a valid ai-file: %s\n", filename);
+		return;
+	}
+
+	// now read the waypoints into the memory
+	for(i=0; i<MAX_AINODES; i++){
+		if(len <= pos){
+			break;
+		}
+		Com_Memcpy(ai_nodes[i], buf+pos, sizeof(vec3_t));
+		pos += sizeof(vec3_t);
+		//G_Printf("%i. %f %f %f\n", i+1, ai_nodes[i][0], ai_nodes[i][1], ai_nodes[i][2]);
+	}
+
+	ai_nodepointer = i;
+	CG_Printf("AiNode-File: %s: %i nodes parsed\n", filename, ai_nodepointer);
+}
+
+static void CG_SetAiNode_f(void){
+
+	if(!cg_cheats)
+		return;
+
+	if(ai_nodepointer > MAX_AINODES){
+		CG_Printf("%i nodes! No more nodes allowed!\n", ai_nodepointer-1);
+		return;
+	}
+
+	// set the node
+	VectorCopy(cg.snap->ps.origin, ai_nodes[ai_nodepointer]);
+	ai_nodes[ai_nodepointer][2] -= 10;
+
+	ai_nodepointer++;
+}
+
+static void CG_ResetAiNode_f(void){
+
+	if(!cg_cheats)
+		return;
+
+	// just reset the pointer
+	ai_nodepointer = 0;
+}
+
+static void  CG_DeleteAiNode_f(void){
+	int node, i;
+
+	if(!cg_cheats)
+		return;
+
+
+	// find the nearest node
+	for(i=0, node=0; i < MAX_AINODES; i++){
+		if(Distance(cg.snap->ps.origin, ai_nodes[i]) <
+			Distance(cg.snap->ps.origin, ai_nodes[node]))
+			node = i;
+	}
+
+	// now move all nodes 1 step forward
+	for(i=node; i < ai_nodepointer-1; i++){
+		VectorCopy(ai_nodes[i+1], ai_nodes[i]);
+	}
+	ai_nodepointer--;
+}
+
+static void CG_PrintAiNode_f(void){
+	int i;
+
+	if(!cg_cheats)
+		return;
+
+	CG_Printf("-------------------\n");
+	for(i=0; i < ai_nodepointer; i++){
+		CG_Printf("%i. node: %f %f %f\n", i+1, ai_nodes[i][0],
+			ai_nodes[i][1], ai_nodes[i][2]);
+	}
+	if(!ai_nodepointer)
+		CG_Printf("no nodes.\n");
+	CG_Printf("-------------------\n");
+}
+#endif
 
 typedef struct {
 	char	*cmd;
@@ -460,18 +778,22 @@ static consoleCommand_t	commands[] = {
 	{ "viewpos", CG_Viewpos_f },
 	{ "+scores", CG_ScoresDown_f },
 	{ "-scores", CG_ScoresUp_f },
+#ifndef SMOKINGUNS
 	{ "+zoom", CG_ZoomDown_f },
 	{ "-zoom", CG_ZoomUp_f },
+#endif
 	{ "sizeup", CG_SizeUp_f },
 	{ "sizedown", CG_SizeDown_f },
 	{ "weapnext", CG_NextWeapon_f },
 	{ "weapprev", CG_PrevWeapon_f },
 	{ "weapon", CG_Weapon_f },
+#ifdef SMOKINGUNS
+	{ "lastusedweapon", CG_LastUsedWeapon_f },
+#endif
 	{ "tcmd", CG_TargetCommand_f },
 	{ "tell_target", CG_TellTarget_f },
 	{ "tell_attacker", CG_TellAttacker_f },
-#ifdef MISSIONPACK
-	{ "vtell_target", CG_VoiceTellTarget_f },
+#ifdef SMOKINGUNS
 	{ "vtell_attacker", CG_VoiceTellAttacker_f },
 	{ "loadhud", CG_LoadHud_f },
 	{ "nextTeamMember", CG_NextTeamMember_f },
@@ -497,6 +819,20 @@ static consoleCommand_t	commands[] = {
 	{ "spLose", CG_spLose_f },
 	{ "scoresDown", CG_scrollScoresDown_f },
 	{ "scoresUp", CG_scrollScoresUp_f },
+#endif
+#ifdef SMOKINGUNS
+	//{ "+scope", CG_ScopeUp },
+	//{ "-scope", CG_ScopeDown },
+	{ "-angle", CG_AngleDecrease_f },
+	{ "+angle", CG_AngleIncrease_f },
+	{ "coords", CG_ShowCoords_f },
+	{ "node_set", CG_SetAiNode_f },
+	{ "node_reset", CG_ResetAiNode_f},
+	{ "node_delete", CG_DeleteAiNode_f},
+	{ "node_print", CG_PrintAiNode_f},
+	{ "node_savefile", CG_SaveFileAiNode_f},
+	{ "node_openfile", CG_OpenFileAiNode_f},
+	{ "wq_buy", CG_BuyMenu },
 #endif
 	{ "startOrbit", CG_StartOrbit_f },
 	//{ "camera", CG_Camera_f },
@@ -552,7 +888,7 @@ void CG_InitConsoleCommands( void ) {
 	trap_AddCommand ("say");
 	trap_AddCommand ("say_team");
 	trap_AddCommand ("tell");
-#ifdef MISSIONPACK
+#ifdef SMOKINGUNS
 	trap_AddCommand ("vsay");
 	trap_AddCommand ("vsay_team");
 	trap_AddCommand ("vtell");
@@ -572,6 +908,9 @@ void CG_InitConsoleCommands( void ) {
 	trap_AddCommand ("followprev");
 	trap_AddCommand ("levelshot");
 	trap_AddCommand ("addbot");
+#ifdef SMOKINGUNS
+	trap_AddCommand ("kickbots");
+#endif
 	trap_AddCommand ("setviewpos");
 	trap_AddCommand ("callvote");
 	trap_AddCommand ("vote");
@@ -580,4 +919,11 @@ void CG_InitConsoleCommands( void ) {
 	trap_AddCommand ("stats");
 	trap_AddCommand ("teamtask");
 	trap_AddCommand ("loaddefered");	// spelled wrong, but not changing for demo
+
+#ifdef SMOKINGUNS
+	//new console commands
+	trap_AddCommand ("dropweapon");
+	trap_AddCommand ("cg_buy");
+	trap_AddCommand ("buy");
+#endif
 }

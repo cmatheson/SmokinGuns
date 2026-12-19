@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -76,6 +78,7 @@ void UI_StartDemoLoop( void ) {
 }
 
 
+#ifndef SMOKINGUNS
 #ifndef MISSIONPACK
 static void NeedCDAction( qboolean result ) {
 	if ( !result ) {
@@ -91,6 +94,7 @@ static void NeedCDKeyAction( qboolean result ) {
 	}
 }
 #endif // MISSIONPACK
+#endif
 
 char *UI_Argv( int arg ) {
 	static char	buffer[MAX_STRING_CHARS];
@@ -112,36 +116,36 @@ char *UI_Cvar_VariableString( const char *var_name ) {
 
 
 void UI_SetBestScores(postGameInfo_t *newInfo, qboolean postGame) {
-	trap_Cvar_Set("ui_scoreAccuracy",     va("%i%%", newInfo->accuracy));
+	trap_Cvar_Set("ui_scoreAccuracy",		va("%i%%", newInfo->accuracy));
 	trap_Cvar_Set("ui_scoreImpressives",	va("%i", newInfo->impressives));
-	trap_Cvar_Set("ui_scoreExcellents", 	va("%i", newInfo->excellents));
-	trap_Cvar_Set("ui_scoreDefends", 			va("%i", newInfo->defends));
-	trap_Cvar_Set("ui_scoreAssists", 			va("%i", newInfo->assists));
-	trap_Cvar_Set("ui_scoreGauntlets", 		va("%i", newInfo->gauntlets));
-	trap_Cvar_Set("ui_scoreScore", 				va("%i", newInfo->score));
-	trap_Cvar_Set("ui_scorePerfect",	 		va("%i", newInfo->perfects));
-	trap_Cvar_Set("ui_scoreTeam",					va("%i to %i", newInfo->redScore, newInfo->blueScore));
-	trap_Cvar_Set("ui_scoreBase",					va("%i", newInfo->baseScore));
+	trap_Cvar_Set("ui_scoreExcellents",		va("%i", newInfo->excellents));
+	trap_Cvar_Set("ui_scoreDefends",		va("%i", newInfo->defends));
+	trap_Cvar_Set("ui_scoreAssists",		va("%i", newInfo->assists));
+	trap_Cvar_Set("ui_scoreGauntlets",		va("%i", newInfo->gauntlets));
+	trap_Cvar_Set("ui_scoreScore",			va("%i", newInfo->score));
+	trap_Cvar_Set("ui_scorePerfect",		va("%i", newInfo->perfects));
+	trap_Cvar_Set("ui_scoreTeam",			va("%i to %i", newInfo->redScore, newInfo->blueScore));
+	trap_Cvar_Set("ui_scoreBase",			va("%i", newInfo->baseScore));
 	trap_Cvar_Set("ui_scoreTimeBonus",		va("%i", newInfo->timeBonus));
 	trap_Cvar_Set("ui_scoreSkillBonus",		va("%i", newInfo->skillBonus));
 	trap_Cvar_Set("ui_scoreShutoutBonus",	va("%i", newInfo->shutoutBonus));
-	trap_Cvar_Set("ui_scoreTime",					va("%02i:%02i", newInfo->time / 60, newInfo->time % 60));
+	trap_Cvar_Set("ui_scoreTime",			va("%02i:%02i", newInfo->time / 60, newInfo->time % 60));
 	trap_Cvar_Set("ui_scoreCaptures",		va("%i", newInfo->captures));
-  if (postGame) {
-		trap_Cvar_Set("ui_scoreAccuracy2",     va("%i%%", newInfo->accuracy));
+	if (postGame) {
+		trap_Cvar_Set("ui_scoreAccuracy2",		va("%i%%", newInfo->accuracy));
 		trap_Cvar_Set("ui_scoreImpressives2",	va("%i", newInfo->impressives));
-		trap_Cvar_Set("ui_scoreExcellents2", 	va("%i", newInfo->excellents));
-		trap_Cvar_Set("ui_scoreDefends2", 			va("%i", newInfo->defends));
-		trap_Cvar_Set("ui_scoreAssists2", 			va("%i", newInfo->assists));
-		trap_Cvar_Set("ui_scoreGauntlets2", 		va("%i", newInfo->gauntlets));
-		trap_Cvar_Set("ui_scoreScore2", 				va("%i", newInfo->score));
-		trap_Cvar_Set("ui_scorePerfect2",	 		va("%i", newInfo->perfects));
-		trap_Cvar_Set("ui_scoreTeam2",					va("%i to %i", newInfo->redScore, newInfo->blueScore));
-		trap_Cvar_Set("ui_scoreBase2",					va("%i", newInfo->baseScore));
+		trap_Cvar_Set("ui_scoreExcellents2",	va("%i", newInfo->excellents));
+		trap_Cvar_Set("ui_scoreDefends2",		va("%i", newInfo->defends));
+		trap_Cvar_Set("ui_scoreAssists2",		va("%i", newInfo->assists));
+		trap_Cvar_Set("ui_scoreGauntlets2",		va("%i", newInfo->gauntlets));
+		trap_Cvar_Set("ui_scoreScore2",			va("%i", newInfo->score));
+		trap_Cvar_Set("ui_scorePerfect2",		va("%i", newInfo->perfects));
+		trap_Cvar_Set("ui_scoreTeam2",			va("%i to %i", newInfo->redScore, newInfo->blueScore));
+		trap_Cvar_Set("ui_scoreBase2",			va("%i", newInfo->baseScore));
 		trap_Cvar_Set("ui_scoreTimeBonus2",		va("%i", newInfo->timeBonus));
-		trap_Cvar_Set("ui_scoreSkillBonus2",		va("%i", newInfo->skillBonus));
+		trap_Cvar_Set("ui_scoreSkillBonus2",	va("%i", newInfo->skillBonus));
 		trap_Cvar_Set("ui_scoreShutoutBonus2",	va("%i", newInfo->shutoutBonus));
-		trap_Cvar_Set("ui_scoreTime2",					va("%02i:%02i", newInfo->time / 60, newInfo->time % 60));
+		trap_Cvar_Set("ui_scoreTime2",			va("%02i:%02i", newInfo->time / 60, newInfo->time % 60));
 		trap_Cvar_Set("ui_scoreCaptures2",		va("%i", newInfo->captures));
 	}
 }
@@ -152,7 +156,14 @@ void UI_LoadBestScores(const char *map, int game)
 	fileHandle_t f;
 	postGameInfo_t newInfo;
 	int protocol, protocolLegacy;
-	
+
+#ifdef SMOKINGUNS
+	// Tequila: Minor fix to not try to load anything when map is not defined here
+	//          In some case that's involves not critical bad file loading tries
+	if (map==NULL)
+		return ;
+#endif
+
 	memset(&newInfo, 0, sizeof(postGameInfo_t));
 	Com_sprintf(fileName, MAX_QPATH, "games/%s_%i.game", map, game);
 	if (trap_FS_FOpenFile(fileName, &f, FS_READ) >= 0) {
@@ -221,7 +232,7 @@ void UI_ClearScores(void) {
 			gameFile += len + 1;
 		}
 	}
-	
+
 	UI_SetBestScores(&newInfo, qfalse);
 
 }
@@ -263,7 +274,7 @@ static void UI_CalcPostGameStats( void ) {
 			trap_FS_Read(&oldInfo, sizeof(postGameInfo_t), f);
 		}
 		trap_FS_FCloseFile(f);
-	}					 
+	}
 
 	newInfo.accuracy = atoi(UI_Argv(3));
 	newInfo.impressives = atoi(UI_Argv(4));
@@ -280,7 +291,7 @@ static void UI_CalcPostGameStats( void ) {
 
 	newInfo.time = (time - trap_Cvar_VariableValue("ui_matchStartTime")) / 1000;
 	adjustedTime = uiInfo.mapList[ui_currentMap.integer].timeToBeat[game];
-	if (newInfo.time < adjustedTime) { 
+	if (newInfo.time < adjustedTime) {
 		newInfo.timeBonus = (adjustedTime - newInfo.time) * 10;
 	} else {
 		newInfo.timeBonus = 0;
@@ -302,7 +313,7 @@ static void UI_CalcPostGameStats( void ) {
 	// see if the score is higher for this one
 	newHigh = (newInfo.redScore > newInfo.blueScore && newInfo.score > oldInfo.score);
 
-	if  (newHigh) {
+	if (newHigh) {
 		// if so write out the new one
 		uiInfo.newHighScoreTime = uiInfo.uiDC.realTime + 20000;
 		if (trap_FS_FOpenFile(fileName, &f, FS_WRITE) >= 0) {
@@ -316,9 +327,11 @@ static void UI_CalcPostGameStats( void ) {
 	if (newInfo.time < oldInfo.time) {
 		uiInfo.newBestTime = uiInfo.uiDC.realTime + 20000;
 	}
- 
+
 	// put back all the ui overrides
+#ifndef SMOKINGUNS
 	trap_Cvar_Set("capturelimit", UI_Cvar_VariableString("ui_saveCaptureLimit"));
+#endif
 	trap_Cvar_Set("fraglimit", UI_Cvar_VariableString("ui_saveFragLimit"));
 	trap_Cvar_Set("cg_drawTimer", UI_Cvar_VariableString("ui_drawTimer"));
 	trap_Cvar_Set("g_doWarmup", UI_Cvar_VariableString("ui_doWarmup"));
@@ -358,7 +371,7 @@ qboolean UI_ConsoleCommand( int realTime ) {
 		UI_Report();
 		return qtrue;
 	}
-	
+
 	if ( Q_stricmp (cmd, "ui_load") == 0 ) {
 		UI_Load();
 		return qtrue;
@@ -369,11 +382,11 @@ qboolean UI_ConsoleCommand( int realTime ) {
 			char shader1[MAX_QPATH];
 			char shader2[MAX_QPATH];
 			char shader3[MAX_QPATH];
-			
+
 			Q_strncpyz(shader1, UI_Argv(1), sizeof(shader1));
 			Q_strncpyz(shader2, UI_Argv(2), sizeof(shader2));
 			Q_strncpyz(shader3, UI_Argv(3), sizeof(shader3));
-			
+
 			trap_R_RemapShader(shader1, shader2, shader3);
 			return qtrue;
 		}
@@ -420,10 +433,18 @@ Adjusted for resolution and screen aspect ratio
 */
 void UI_AdjustFrom640( float *x, float *y, float *w, float *h ) {
 	// expect valid pointers
-	*x = *x * uiInfo.uiDC.xscale + uiInfo.uiDC.bias;
+#if 0
+	*x = *x * uiInfo.uiDC.scale + uiInfo.uiDC.bias;
+	*y *= uiInfo.uiDC.scale;
+	*w *= uiInfo.uiDC.scale;
+	*h *= uiInfo.uiDC.scale;
+#endif
+
+	*x *= uiInfo.uiDC.xscale;
 	*y *= uiInfo.uiDC.yscale;
 	*w *= uiInfo.uiDC.xscale;
 	*h *= uiInfo.uiDC.yscale;
+
 }
 
 void UI_DrawNamedPic( float x, float y, float width, float height, const char *picname ) {
@@ -459,7 +480,7 @@ void UI_DrawHandlePic( float x, float y, float w, float h, qhandle_t hShader ) {
 		t0 = 0;
 		t1 = 1;
 	}
-	
+
 	UI_AdjustFrom640( &x, &y, &w, &h );
 	trap_R_DrawStretchPic( x, y, w, h, s0, t0, s1, t1, hShader );
 }
@@ -501,8 +522,8 @@ Coordinates are 640*480 virtual values
 void UI_DrawRect( float x, float y, float width, float height, const float *color ) {
 	trap_R_SetColor( color );
 
-  UI_DrawTopBottom(x, y, width, height);
-  UI_DrawSides(x, y, width, height);
+	UI_DrawTopBottom(x, y, width, height);
+	UI_DrawSides(x, y, width, height);
 
 	trap_R_SetColor( NULL );
 }

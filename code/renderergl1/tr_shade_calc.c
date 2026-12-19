@@ -1,21 +1,22 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -23,10 +24,19 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "tr_local.h"
 
+#ifdef _MSC_VER
+static float roundf(float numb)
+{
+    float integ = ceilf(numb);
+    if (numb > 0)
+        return integ - numb > 0.5f ? integ - 1.0f : integ;
+    return integ - numb >= 0.5f ? integ - 1.0f : integ;
+}
+#endif
 
 #define	WAVEVALUE( table, base, amplitude, phase, freq )  ((base) + table[ ( (int64_t) ( ( (phase) + tess.shaderTime * (freq) ) * FUNCTABLE_SIZE ) ) & FUNCTABLE_MASK ] * (amplitude))
 
-static float *TableForFunc( genFunc_t func ) 
+static float *TableForFunc( genFunc_t func )
 {
 	switch ( func )
 	{
@@ -54,7 +64,7 @@ static float *TableForFunc( genFunc_t func )
 **
 ** Evaluates a given waveForm_t, referencing backEnd.refdef.time directly
 */
-static float EvalWaveForm( const waveForm_t *wf ) 
+static float EvalWaveForm( const waveForm_t *wf )
 {
 	float	*table;
 
@@ -131,7 +141,7 @@ void RB_CalcDeformVertexes( deformStage_t *ds )
 		for ( i = 0; i < tess.numVertexes; i++, xyz += 4, normal += 4 )
 		{
 			VectorScale( normal, scale, offset );
-			
+
 			xyz[0] += offset[0];
 			xyz[1] += offset[1];
 			xyz[2] += offset[2];
@@ -145,13 +155,13 @@ void RB_CalcDeformVertexes( deformStage_t *ds )
 		{
 			float off = ( xyz[0] + xyz[1] + xyz[2] ) * ds->deformationSpread;
 
-			scale = WAVEVALUE( table, ds->deformationWave.base, 
+			scale = WAVEVALUE( table, ds->deformationWave.base,
 				ds->deformationWave.amplitude,
 				ds->deformationWave.phase + off,
 				ds->deformationWave.frequency );
 
 			VectorScale( normal, scale, offset );
-			
+
 			xyz[0] += offset[0];
 			xyz[1] += offset[1];
 			xyz[2] += offset[2];
@@ -214,7 +224,7 @@ void RB_CalcBulgeVertexes( deformStage_t *ds ) {
 		off = (float)( FUNCTABLE_SIZE / (M_PI*2) ) * ( st[0] * ds->bulgeWidth + now );
 
 		scale = tr.sinTable[ off & FUNCTABLE_MASK ] * ds->bulgeHeight;
-			
+
 		xyz[0] += normal[0] * scale;
 		xyz[1] += normal[1] * scale;
 		xyz[2] += normal[2] * scale;
@@ -238,7 +248,7 @@ void RB_CalcMoveVertexes( deformStage_t *ds ) {
 
 	table = TableForFunc( ds->deformationWave.func );
 
-	scale = WAVEVALUE( table, ds->deformationWave.base, 
+	scale = WAVEVALUE( table, ds->deformationWave.base,
 		ds->deformationWave.amplitude,
 		ds->deformationWave.phase,
 		ds->deformationWave.frequency );
@@ -470,7 +480,7 @@ static void Autosprite2Deform( void ) {
 			v2 = xyz + 4 * edgeVerts[j][1];
 
 			VectorSubtract( v1, v2, temp );
-			
+
 			l = DotProduct( temp, temp );
 			if ( l < lengths[0] ) {
 				nums[1] = nums[0];
@@ -498,7 +508,7 @@ static void Autosprite2Deform( void ) {
 		// cross this with the view direction to get minor axis
 		CrossProduct( major, forward, minor );
 		VectorNormalize( minor );
-		
+
 		// re-project the points
 		for ( j = 0 ; j < 2 ; j++ ) {
 			float	l;
@@ -507,7 +517,7 @@ static void Autosprite2Deform( void ) {
 			v2 = xyz + 4 * edgeVerts[nums[j]][1];
 
 			l = 0.5 * sqrt( lengths[j] );
-			
+
 			// we need to see which direction this edge
 			// is used to determine direction of projection
 			for ( k = 0 ; k < 5 ; k++ ) {
@@ -688,7 +698,7 @@ void RB_CalcWaveColor( const waveForm_t *wf, unsigned char *dstColors )
 	} else {
 		glow = EvalWaveForm( wf ) * tr.identityLight;
 	}
-	
+
 	if ( glow < 0 ) {
 		glow = 0;
 	}
@@ -700,7 +710,7 @@ void RB_CalcWaveColor( const waveForm_t *wf, unsigned char *dstColors )
 	color[0] = color[1] = color[2] = v;
 	color[3] = 255;
 	v = *(int *)color;
-	
+
 	for ( i = 0; i < tess.numVertexes; i++, colors++ ) {
 		*colors = v;
 	}
@@ -829,11 +839,11 @@ void RB_CalcFogTexCoords( float *st ) {
 
 	// rotate the gradient vector for this orientation
 	if ( fog->hasSurface ) {
-		fogDepthVector[0] = fog->surface[0] * backEnd.or.axis[0][0] + 
+		fogDepthVector[0] = fog->surface[0] * backEnd.or.axis[0][0] +
 			fog->surface[1] * backEnd.or.axis[0][1] + fog->surface[2] * backEnd.or.axis[0][2];
-		fogDepthVector[1] = fog->surface[0] * backEnd.or.axis[1][0] + 
+		fogDepthVector[1] = fog->surface[0] * backEnd.or.axis[1][0] +
 			fog->surface[1] * backEnd.or.axis[1][1] + fog->surface[2] * backEnd.or.axis[1][2];
-		fogDepthVector[2] = fog->surface[0] * backEnd.or.axis[2][0] + 
+		fogDepthVector[2] = fog->surface[0] * backEnd.or.axis[2][0] +
 			fog->surface[1] * backEnd.or.axis[2][1] + fog->surface[2] * backEnd.or.axis[2][2];
 		fogDepthVector[3] = -fog->surface[3] + DotProduct( backEnd.or.origin, fog->surface );
 
@@ -859,7 +869,7 @@ void RB_CalcFogTexCoords( float *st ) {
 		s = DotProduct( v, fogDistanceVector ) + fogDistanceVector[3];
 		t = DotProduct( v, fogDepthVector ) + fogDepthVector[3];
 
-		// partially clipped fogs use the T axis		
+		// partially clipped fogs use the T axis
 		if ( eyeOutside ) {
 			if ( t < 1.0 ) {
 				t = 1.0/32;	// point is outside, so no fogging
@@ -885,7 +895,10 @@ void RB_CalcFogTexCoords( float *st ) {
 /*
 ** RB_CalcEnvironmentTexCoords
 */
-void RB_CalcEnvironmentTexCoords( float *st ) 
+
+#ifndef SMOKINGUNS
+
+void RB_CalcEnvironmentTexCoords( float *st )
 {
 	int			i;
 	float		*v, *normal;
@@ -895,7 +908,7 @@ void RB_CalcEnvironmentTexCoords( float *st )
 	v = tess.xyz[0];
 	normal = tess.normal[0];
 
-	for (i = 0 ; i < tess.numVertexes ; i++, v += 4, normal += 4, st += 2 ) 
+	for (i = 0 ; i < tess.numVertexes ; i++, v += 4, normal += 4, st += 2 )
 	{
 		VectorSubtract (backEnd.or.viewOrigin, v, viewer);
 		VectorNormalizeFast (viewer);
@@ -905,11 +918,201 @@ void RB_CalcEnvironmentTexCoords( float *st )
 		reflected[0] = normal[0]*2*d - viewer[0];
 		reflected[1] = normal[1]*2*d - viewer[1];
 		reflected[2] = normal[2]*2*d - viewer[2];
-
+		
 		st[0] = 0.5 + reflected[1] * 0.5;
 		st[1] = 0.5 - reflected[2] * 0.5;
 	}
 }
+
+#else
+
+
+
+// Joe Kari: This new function allow custom projection axis for tcgen environment 
+
+void RB_CalcEnvironmentTexCoords( float *st , int axis )
+{
+	int		i;
+	float		*v, *normal;
+	vec3_t		viewer, reflected;
+	float		d;
+
+	v = tess.xyz[0];
+	normal = tess.normal[0];
+
+	if ( axis == 0 ) {
+		// For the X-axis
+		for (i = 0 ; i < tess.numVertexes ; i++, v += 4, normal += 4, st += 2 )
+		{
+			VectorSubtract (backEnd.or.viewOrigin, v, viewer);
+			VectorNormalizeFast (viewer);
+
+			d = DotProduct (normal, viewer);
+
+			reflected[0] = normal[0]*2*d - viewer[0];
+			reflected[1] = normal[1]*2*d - viewer[1];
+			reflected[2] = normal[2]*2*d - viewer[2];
+			
+			st[0] = 0.5 - reflected[1] * 0.5;
+			st[1] = 0.5 - reflected[2] * 0.5;
+		}
+	
+	} else if ( axis == 1 ) {
+		// For the Y-axis
+		for (i = 0 ; i < tess.numVertexes ; i++, v += 4, normal += 4, st += 2 )
+		{
+			VectorSubtract (backEnd.or.viewOrigin, v, viewer);
+			VectorNormalizeFast (viewer);
+
+			d = DotProduct (normal, viewer);
+
+			reflected[0] = normal[0]*2*d - viewer[0];
+			reflected[1] = normal[1]*2*d - viewer[1];
+			reflected[2] = normal[2]*2*d - viewer[2];
+			
+			st[0] = 0.5 + reflected[0] * 0.5;
+			st[1] = 0.5 - reflected[2] * 0.5;
+		}
+	} else if ( axis == 2 ) {
+		// For the Z-axis
+		for (i = 0 ; i < tess.numVertexes ; i++, v += 4, normal += 4, st += 2 )
+		{
+			VectorSubtract (backEnd.or.viewOrigin, v, viewer);
+			VectorNormalizeFast (viewer);
+
+			d = DotProduct (normal, viewer);
+
+			reflected[0] = normal[0]*2*d - viewer[0];
+			reflected[1] = normal[1]*2*d - viewer[1];
+			reflected[2] = normal[2]*2*d - viewer[2];
+			
+			st[0] = 0.5 + reflected[0] * 0.5;
+			st[1] = 0.5 - reflected[1] * 0.5;
+		}
+	}
+}
+
+
+
+void RB_CalcCustomEnvironmentTexCoords( float *st , vec3_t dir_vector , vec3_t normal_weight )
+{
+	int		i;
+	float		*v, *normal;
+	vec3_t		viewer, reflected;
+	float		d;
+	vec3_t		xy_plan ;
+	float		xy_ratio , yx_ratio , z_ratio , inv_z_ratio ;
+	
+
+	v = tess.xyz[0];
+	normal = tess.normal[0];
+
+	VectorCopy( dir_vector , xy_plan ) ;
+	xy_plan[2] = 0 ;
+	
+	VectorNormalizeFast( xy_plan ) ;
+	yx_ratio = xy_plan[0] * xy_plan[0] ;
+	xy_ratio = 1.0f - yx_ratio ;
+	
+	VectorNormalizeFast( dir_vector ) ;
+	inv_z_ratio = dir_vector[2] * dir_vector[2] ;
+	z_ratio = 1.0f - inv_z_ratio ;
+	
+	for ( i = 0 ; i < tess.numVertexes ; i++, v += 4, normal += 4, st += 2 )
+	{
+		VectorSubtract( backEnd.or.viewOrigin, v, viewer ) ;
+		VectorNormalizeFast( viewer ) ;
+
+		d = DotProduct( normal, viewer ) ;
+		
+		reflected[0] = normal[0] * normal_weight[0] * d - viewer[0] ;
+		reflected[1] = normal[1] * normal_weight[1] * d - viewer[1] ;
+		reflected[2] = normal[2] * normal_weight[2] * d - viewer[2] ;
+		
+		// Joe Kari: please do not modify thoses lines: it is VERY hard 
+		// to figure out where to use "+" and where to use "-"
+		st[0] = 0.5 + ( reflected[0] * xy_ratio - reflected[1] * yx_ratio ) * 0.5f ;
+		st[1] = 0.5 + ( reflected[0] * yx_ratio * inv_z_ratio - reflected[1] * xy_ratio * inv_z_ratio - reflected[2] * z_ratio ) * 0.5f ;
+	}
+}
+
+
+
+void RB_CalcEnvironment360TexCoords( float *st , vec3_t dir_vector , vec3_t normal_weight )
+{
+	int		i;
+	float		*v, *normal;
+	vec3_t		viewer, reflected;
+	float		d;
+	/*
+	vec3_t		xy_plan ;
+	float		xy_ratio , yx_ratio , z_ratio , inv_z_ratio ;
+	*/
+	float		last_s = 0.5f ;
+	
+
+	v = tess.xyz[0];
+	normal = tess.normal[0];
+
+	/*
+	VectorCopy( dir_vector , xy_plan ) ;
+	xy_plan[2] = 0 ;
+	
+	VectorNormalizeFast( xy_plan ) ;
+	yx_ratio = xy_plan[0] * xy_plan[0] ;
+	xy_ratio = 1.0f - yx_ratio ;
+	
+	VectorNormalizeFast( dir_vector ) ;
+	inv_z_ratio = dir_vector[2] * dir_vector[2] ;
+	z_ratio = 1.0f - inv_z_ratio ;
+	*/
+	
+	for ( i = 0 ; i < tess.numVertexes ; i++, v += 4, normal += 4, st += 2 )
+	{
+		VectorSubtract( backEnd.or.viewOrigin, v, viewer ) ;
+		VectorNormalizeFast( viewer ) ;
+
+		d = DotProduct( normal, viewer ) ;
+		
+		reflected[0] = normal[0] * normal_weight[0] * d - viewer[0] ;
+		reflected[1] = normal[1] * normal_weight[1] * d - viewer[1] ;
+		reflected[2] = normal[2] * normal_weight[2] * d - viewer[2] ;
+		
+		VectorNormalizeFast( reflected ) ;
+		
+		
+		if ( reflected[1] == 0 && reflected[0] == 0 )
+		{
+			st[0] = 0 ;
+			if ( reflected[2] > 0 ) { st[1] = 0.00001f ; }
+			else { st[1] = 0.99999f ; }
+		}
+		else
+		{
+			if ( reflected[0] ) {
+				st[0] = 0.5f + ( atan2 ( reflected[1], reflected[0] ) / M_2xPI ) ;
+			}
+			else if ( reflected[1] > 0 ) { st[0] = 0.25f ; }
+			else { st[0] = 0.75f ; }
+			
+			// No Z-deformation: (not good at all...)
+			//st[1] = 0.5f - ( asin( reflected[2] * 0.98f ) * M_1_PI );
+			
+			// Z-deformation (most 360 environment needs this):
+			//st[1] = 0.5f - reflected[2] * 0.49999f ;
+			
+			// Z-deformation Mirrored:
+			st[1] = 0.99f - fabs( reflected[2] * 0.98f) ;
+		}
+		
+		// Handle the border case (where tex coord should wrap around)
+		// ^^ st00pid h4ck ^^ 
+		st[0] += roundf( last_s - st[0] ) ;
+		last_s = st[0] ;
+	}
+}
+
+#endif
 
 /*
 ** RB_CalcTurbulentTexCoords

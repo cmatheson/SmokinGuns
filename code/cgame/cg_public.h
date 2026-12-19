@@ -1,28 +1,30 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 //
 
 
-#define	CMD_BACKUP			64	
+#define	CMD_BACKUP			64
 #define	CMD_MASK			(CMD_BACKUP - 1)
 // allow a lot of command backups for very fast systems
 // multiple commands may be combined into a single packet, so this
@@ -182,7 +184,17 @@ typedef enum {
 	CG_CEIL,
 	CG_TESTPRINTINT,
 	CG_TESTPRINTFLOAT,
+#ifndef SMOKINGUNS
 	CG_ACOS
+#else
+	CG_ACOS,
+
+	/// Smokin' Guns specific syscalls
+	CG_R_CULL_BBOX = 150,
+	CG_R_CULL_SPHERE,
+	CG_R_FRUSTUM_PLANE,
+	CG_GETENV
+#endif
 } cgameImport_t;
 
 
@@ -206,7 +218,7 @@ typedef enum {
 
 	CG_SHUTDOWN,
 //	void (*CG_Shutdown)( void );
-	// opportunity to flush and close any open files
+	// oportunity to flush and close any open files
 
 	CG_CONSOLE_COMMAND,
 //	qboolean (*CG_ConsoleCommand)( void );
@@ -226,7 +238,7 @@ typedef enum {
 	CG_LAST_ATTACKER,
 //	int (*CG_LastAttacker)( void );
 
-	CG_KEY_EVENT, 
+	CG_KEY_EVENT,
 //	void	(*CG_KeyEvent)( int key, qboolean down );
 
 	CG_MOUSE_EVENT,
@@ -236,3 +248,41 @@ typedef enum {
 } cgameExport_t;
 
 //----------------------------------------------
+// hika comments: this part Spoon added is only for the mod
+#ifdef SMOKINGUNS
+
+//mapinfo ny Spoon
+
+#define MAX_TRACKS	10
+
+typedef struct trackInfo_s {
+	char	path[64];
+	int		length;
+	int		replays; // how many times should it be played?
+	qboolean	played;
+} trackInfo_t;
+
+extern int trackInfoNum;
+extern trackInfo_t	trackInfo[MAX_TRACKS];
+
+extern	int	texInfoNum;
+
+qboolean CG_ParseTexFile(const char *filename);
+qboolean CG_ParseMusicFile(void);
+
+//New trace funtions
+
+int	trap_CM_TransformedBoxTrace_New( trace_t *results, const vec3_t start, const vec3_t end,
+						  const vec3_t mins, const vec3_t maxs,
+						  clipHandle_t model, int brushmask,
+						  const vec3_t origin, const vec3_t angles);
+int	trap_CM_BoxTrace_New( trace_t *results, const vec3_t start, const vec3_t end,
+						  const vec3_t mins, const vec3_t maxs,
+						  clipHandle_t model, int brushmask );
+
+//enables/disables hit-data-calculation on client
+//#define	HIT_DATA
+#define COINS 7
+#define	BILLS 15
+
+#endif

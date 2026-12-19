@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -53,7 +55,7 @@ void trap_Error( const char *text )
 }
 
 int		trap_Milliseconds( void ) {
-	return syscall( G_MILLISECONDS ); 
+	return syscall( G_MILLISECONDS );
 }
 int		trap_Argc( void ) {
 	return syscall( G_ARGC );
@@ -117,9 +119,20 @@ void trap_LocateGameData( gentity_t *gEnts, int numGEntities, int sizeofGEntity_
 	syscall( G_LOCATE_GAME_DATA, gEnts, numGEntities, sizeofGEntity_t, clients, sizeofGClient );
 }
 
+#ifdef SMOKINGUNS
+// Joe Kari: It is needed to change type of "reason" from const char * to char * if you want custom user reason
+char	trap_DropClient_string[MAX_TOKEN_CHARS];
+
+void trap_DropClient( int clientNum, char *reason ) {
+	Q_strncpyz( trap_DropClient_string, reason, sizeof( trap_DropClient_string ) );
+	trap_DropClient_string[MAX_TOKEN_CHARS - 1] = 0 ;	// to prevent some nasty bugs
+	syscall( G_DROP_CLIENT, clientNum, trap_DropClient_string );
+}
+#else
 void trap_DropClient( int clientNum, const char *reason ) {
 	syscall( G_DROP_CLIENT, clientNum, reason );
 }
+#endif
 
 void trap_SendServerCommand( int clientNum, const char *text ) {
 	syscall( G_SEND_SERVER_COMMAND, clientNum, text );
@@ -146,7 +159,14 @@ void trap_GetServerinfo( char *buffer, int bufferSize ) {
 }
 
 void trap_SetBrushModel( gentity_t *ent, const char *name ) {
+#ifndef SMOKINGUNS
 	syscall( G_SET_BRUSH_MODEL, ent, name );
+#else
+	// only set it if not already set
+	if(!(ent->flags & FL_INITIALIZED))
+		syscall( G_SET_BRUSH_MODEL, ent, name );
+	ent->flags |= FL_INITIALIZED;
+#endif
 }
 
 void trap_Trace( trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int passEntityNum, int contentmask ) {

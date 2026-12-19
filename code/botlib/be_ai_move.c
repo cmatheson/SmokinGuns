@@ -1,21 +1,22 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2005-2012 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -200,7 +201,7 @@ void BotInitMoveState(int handle, bot_initmove_t *initmove)
 	//
 	ms->moveflags &= ~MFL_ONGROUND;
 	if (initmove->or_moveflags & MFL_ONGROUND) ms->moveflags |= MFL_ONGROUND;
-	ms->moveflags &= ~MFL_TELEPORTED;	
+	ms->moveflags &= ~MFL_TELEPORTED;
 	if (initmove->or_moveflags & MFL_TELEPORTED) ms->moveflags |= MFL_TELEPORTED;
 	ms->moveflags &= ~MFL_WATERJUMP;
 	if (initmove->or_moveflags & MFL_WATERJUMP) ms->moveflags |= MFL_WATERJUMP;
@@ -655,10 +656,11 @@ int BotAvoidSpots(vec3_t origin, aas_reachability_t *reach, bot_avoidspot_t *avo
 
 	switch(reach->traveltype & TRAVELTYPE_MASK)
 	{
+		// TheDoctor: put priority on ladder travel
+		case TRAVEL_LADDER: checkbetween = qtrue; break;
 		case TRAVEL_WALK: checkbetween = qtrue; break;
 		case TRAVEL_CROUCH: checkbetween = qtrue; break;
 		case TRAVEL_BARRIERJUMP: checkbetween = qtrue; break;
-		case TRAVEL_LADDER: checkbetween = qtrue; break;
 		case TRAVEL_WALKOFFLEDGE: checkbetween = qfalse; break;
 		case TRAVEL_JUMP: checkbetween = qfalse; break;
 		case TRAVEL_SWIM: checkbetween = qtrue; break;
@@ -697,7 +699,7 @@ int BotAvoidSpots(vec3_t origin, aas_reachability_t *reach, bot_avoidspot_t *avo
 		{
 			VectorDistanceSquared(avoidspots[i].origin, reach->end);
 			// if the reachability leads closer to the avoid spot
-			if (squareddist < squaredradius && 
+			if (squareddist < squaredradius &&
 				VectorDistanceSquared(avoidspots[i].origin, reach->start) > squareddist)
 			{
 				type = avoidspots[i].type;
@@ -749,7 +751,12 @@ int BotGetReachabilityToGoal(vec3_t origin, int areanum,
 	aas_reachability_t reach;
 
 	//if not in a valid area
+#ifndef SMOKINGUNS
 	if (!areanum) return 0;
+#else
+	if ((!areanum)||(!goal->areanum)||(!AAS_AreaReachability(areanum))||(!AAS_AreaReachability(goal->areanum)))
+		return 0;
+#endif
 	//
 	if (AAS_AreaDoNotEnter(areanum) || AAS_AreaDoNotEnter(goal->areanum))
 	{
@@ -1292,7 +1299,10 @@ void BotCheckBlocked(bot_movestate_t *ms, vec3_t dir, int checkbottom, bot_mover
 	VectorMA(ms->origin, 3, dir, end);
 	trace = AAS_Trace(ms->origin, mins, maxs, end, ms->entitynum, CONTENTS_SOLID|CONTENTS_PLAYERCLIP|CONTENTS_BODY);
 	//if not started in solid and not hitting the world entity
-	if (!trace.startsolid && (trace.ent != ENTITYNUM_WORLD && trace.ent != ENTITYNUM_NONE) )
+	
+	// Joe Kari: applying the patch of The Doctor: http://forum.smokin-guns.org/viewtopic.php?f=28&t=3075
+	//if (!trace.startsolid && (trace.ent != ENTITYNUM_WORLD && trace.ent != ENTITYNUM_NONE) )
+	if ( trace.ent != ENTITYNUM_WORLD && trace.ent != ENTITYNUM_NONE )
 	{
 		result->blocked = qtrue;
 		result->blockentity = trace.ent;
@@ -1307,7 +1317,10 @@ void BotCheckBlocked(bot_movestate_t *ms, vec3_t dir, int checkbottom, bot_mover
 		AAS_PresenceTypeBoundingBox(ms->presencetype, mins, maxs);
 		VectorMA(ms->origin, -3, up, end);
 		trace = AAS_Trace(ms->origin, mins, maxs, end, ms->entitynum, CONTENTS_SOLID|CONTENTS_PLAYERCLIP);
-		if (!trace.startsolid && (trace.ent != ENTITYNUM_WORLD && trace.ent != ENTITYNUM_NONE) )
+		
+		// Joe Kari: again, applying the patch of The Doctor: http://forum.smokin-guns.org/viewtopic.php?f=28&t=3075
+		//if (!trace.startsolid && (trace.ent != ENTITYNUM_WORLD && trace.ent != ENTITYNUM_NONE) )
+		if ( trace.ent != ENTITYNUM_WORLD && trace.ent != ENTITYNUM_NONE )
 		{
 			result->blocked = qtrue;
 			result->blockentity = trace.ent;
@@ -2916,10 +2929,11 @@ int BotReachabilityTime(aas_reachability_t *reach)
 {
 	switch(reach->traveltype & TRAVELTYPE_MASK)
 	{
+		// TheDoctor: put priority on ladder travel
+		case TRAVEL_LADDER: return 6;
 		case TRAVEL_WALK: return 5;
 		case TRAVEL_CROUCH: return 5;
 		case TRAVEL_BARRIERJUMP: return 5;
-		case TRAVEL_LADDER: return 6;
 		case TRAVEL_WALKOFFLEDGE: return 5;
 		case TRAVEL_JUMP: return 5;
 		case TRAVEL_SWIM: return 5;
@@ -3265,7 +3279,7 @@ void BotMoveToGoal(bot_moveresult_t *result, int movestate, bot_goal_t *goal, in
 #endif //AVOIDREACH
 			} //end if
 #ifdef DEBUG
-			
+
 			else if (botDeveloper)
 			{
 				botimport.Print(PRT_MESSAGE, "goal not reachable\n");
@@ -3308,10 +3322,11 @@ void BotMoveToGoal(bot_moveresult_t *result, int movestate, bot_goal_t *goal, in
 #endif //DEBUG
 			switch(reach.traveltype & TRAVELTYPE_MASK)
 			{
+				// TheDoctor: put priority on ladder travel
+				case TRAVEL_LADDER: *result = BotTravel_Ladder(ms, &reach); break;
 				case TRAVEL_WALK: *result = BotTravel_Walk(ms, &reach); break;
 				case TRAVEL_CROUCH: *result = BotTravel_Crouch(ms, &reach); break;
 				case TRAVEL_BARRIERJUMP: *result = BotTravel_BarrierJump(ms, &reach); break;
-				case TRAVEL_LADDER: *result = BotTravel_Ladder(ms, &reach); break;
 				case TRAVEL_WALKOFFLEDGE: *result = BotTravel_WalkOffLedge(ms, &reach); break;
 				case TRAVEL_JUMP: *result = BotTravel_Jump(ms, &reach); break;
 				case TRAVEL_SWIM: *result = BotTravel_Swim(ms, &reach); break;
@@ -3416,10 +3431,11 @@ void BotMoveToGoal(bot_moveresult_t *result, int movestate, bot_goal_t *goal, in
 			//
 			switch(reach.traveltype & TRAVELTYPE_MASK)
 			{
+				// TheDoctor: put priority on ladder travel
+				case TRAVEL_LADDER: *result = BotTravel_Ladder(ms, &reach); break;
 				case TRAVEL_WALK: *result = BotTravel_Walk(ms, &reach); break;//BotFinishTravel_Walk(ms, &reach); break;
 				case TRAVEL_CROUCH: /*do nothing*/ break;
 				case TRAVEL_BARRIERJUMP: *result = BotFinishTravel_BarrierJump(ms, &reach); break;
-				case TRAVEL_LADDER: *result = BotTravel_Ladder(ms, &reach); break;
 				case TRAVEL_WALKOFFLEDGE: *result = BotFinishTravel_WalkOffLedge(ms, &reach); break;
 				case TRAVEL_JUMP: *result = BotFinishTravel_Jump(ms, &reach); break;
 				case TRAVEL_SWIM: *result = BotTravel_Swim(ms, &reach); break;

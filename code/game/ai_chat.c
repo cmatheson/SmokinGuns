@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -53,7 +55,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "match.h"				//string matching types and vars
 
 // for the voice chats
-#ifdef MISSIONPACK
+#ifdef SMOKINGUNS
 #include "../../ui/menudef.h"
 #endif
 
@@ -68,9 +70,13 @@ BotNumActivePlayers
 int BotNumActivePlayers(void) {
 	int i, num;
 	char buf[MAX_INFO_STRING];
+	static int maxclients;
+
+	if (!maxclients)
+		maxclients = trap_Cvar_VariableIntegerValue("sv_maxclients");
 
 	num = 0;
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
 		//if no config string or no name
 		if (!strlen(buf) || !strlen(Info_ValueForKey(buf, "n"))) continue;
@@ -90,17 +96,22 @@ BotIsFirstInRankings
 int BotIsFirstInRankings(bot_state_t *bs) {
 	int i, score;
 	char buf[MAX_INFO_STRING];
+	static int maxclients;
 	playerState_t ps;
 
+	if (!maxclients)
+		maxclients = trap_Cvar_VariableIntegerValue("sv_maxclients");
+
 	score = bs->cur_ps.persistant[PERS_SCORE];
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
 		//if no config string or no name
 		if (!strlen(buf) || !strlen(Info_ValueForKey(buf, "n"))) continue;
 		//skip spectators
 		if (atoi(Info_ValueForKey(buf, "t")) == TEAM_SPECTATOR) continue;
 		//
-		if (BotAI_GetClientState(i, &ps) && score < ps.persistant[PERS_SCORE]) return qfalse;
+		BotAI_GetClientState(i, &ps);
+		if (score < ps.persistant[PERS_SCORE]) return qfalse;
 	}
 	return qtrue;
 }
@@ -113,17 +124,22 @@ BotIsLastInRankings
 int BotIsLastInRankings(bot_state_t *bs) {
 	int i, score;
 	char buf[MAX_INFO_STRING];
+	static int maxclients;
 	playerState_t ps;
 
+	if (!maxclients)
+		maxclients = trap_Cvar_VariableIntegerValue("sv_maxclients");
+
 	score = bs->cur_ps.persistant[PERS_SCORE];
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
 		//if no config string or no name
 		if (!strlen(buf) || !strlen(Info_ValueForKey(buf, "n"))) continue;
 		//skip spectators
 		if (atoi(Info_ValueForKey(buf, "t")) == TEAM_SPECTATOR) continue;
 		//
-		if (BotAI_GetClientState(i, &ps) && score > ps.persistant[PERS_SCORE]) return qfalse;
+		BotAI_GetClientState(i, &ps);
+		if (score > ps.persistant[PERS_SCORE]) return qfalse;
 	}
 	return qtrue;
 }
@@ -137,18 +153,23 @@ char *BotFirstClientInRankings(void) {
 	int i, bestscore, bestclient;
 	char buf[MAX_INFO_STRING];
 	static char name[32];
+	static int maxclients;
 	playerState_t ps;
+
+	if (!maxclients)
+		maxclients = trap_Cvar_VariableIntegerValue("sv_maxclients");
 
 	bestscore = -999999;
 	bestclient = 0;
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
 		//if no config string or no name
 		if (!strlen(buf) || !strlen(Info_ValueForKey(buf, "n"))) continue;
 		//skip spectators
 		if (atoi(Info_ValueForKey(buf, "t")) == TEAM_SPECTATOR) continue;
 		//
-		if (BotAI_GetClientState(i, &ps) && ps.persistant[PERS_SCORE] > bestscore) {
+		BotAI_GetClientState(i, &ps);
+		if (ps.persistant[PERS_SCORE] > bestscore) {
 			bestscore = ps.persistant[PERS_SCORE];
 			bestclient = i;
 		}
@@ -166,18 +187,23 @@ char *BotLastClientInRankings(void) {
 	int i, worstscore, bestclient;
 	char buf[MAX_INFO_STRING];
 	static char name[32];
+	static int maxclients;
 	playerState_t ps;
+
+	if (!maxclients)
+		maxclients = trap_Cvar_VariableIntegerValue("sv_maxclients");
 
 	worstscore = 999999;
 	bestclient = 0;
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
 		//if no config string or no name
 		if (!strlen(buf) || !strlen(Info_ValueForKey(buf, "n"))) continue;
 		//skip spectators
 		if (atoi(Info_ValueForKey(buf, "t")) == TEAM_SPECTATOR) continue;
 		//
-		if (BotAI_GetClientState(i, &ps) && ps.persistant[PERS_SCORE] < worstscore) {
+		BotAI_GetClientState(i, &ps);
+		if (ps.persistant[PERS_SCORE] < worstscore) {
 			worstscore = ps.persistant[PERS_SCORE];
 			bestclient = i;
 		}
@@ -195,11 +221,15 @@ char *BotRandomOpponentName(bot_state_t *bs) {
 	int i, count;
 	char buf[MAX_INFO_STRING];
 	int opponents[MAX_CLIENTS], numopponents;
+	static int maxclients;
 	static char name[32];
+
+	if (!maxclients)
+		maxclients = trap_Cvar_VariableIntegerValue("sv_maxclients");
 
 	numopponents = 0;
 	opponents[0] = 0;
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		if (i == bs->client) continue;
 		//
 		trap_GetConfigstring(CS_PLAYERS+i, buf, sizeof(buf));
@@ -237,7 +267,8 @@ char *BotMapTitle(void) {
 
 	trap_GetServerinfo(info, sizeof(info));
 
-	Q_strncpyz(mapname, Info_ValueForKey( info, "mapname" ), sizeof(mapname));
+	strncpy(mapname, Info_ValueForKey( info, "mapname" ), sizeof(mapname)-1);
+	mapname[sizeof(mapname)-1] = '\0';
 
 	return mapname;
 }
@@ -251,6 +282,7 @@ BotWeaponNameForMeansOfDeath
 
 char *BotWeaponNameForMeansOfDeath(int mod) {
 	switch(mod) {
+#ifndef SMOKINGUNS
 		case MOD_SHOTGUN: return "Shotgun";
 		case MOD_GAUNTLET: return "Gauntlet";
 		case MOD_MACHINEGUN: return "Machinegun";
@@ -272,6 +304,21 @@ char *BotWeaponNameForMeansOfDeath(int mod) {
 		case MOD_JUICED: return "Prox mine";
 #endif
 		case MOD_GRAPPLE: return "Grapple";
+#else
+		case MOD_KNIFE: return "Knife";
+		case MOD_REM58: return "Remington 58";
+		case MOD_SCHOFIELD: return "S&W Schofield";
+		case MOD_PEACEMAKER: return "Peacemaker";
+		case MOD_WINCHESTER66: return "Winchester";
+		case MOD_LIGHTNING: return "Colt Lightning";
+		case MOD_SHARPS: return "Sharps";
+		case MOD_REMINGTON_GAUGE: return "Shotgun";
+		case MOD_SAWEDOFF: return "Sawed Off";
+		case MOD_WINCH97: return "Winchester";
+		case MOD_GATLING: return "Gatling";
+		case MOD_DYNAMITE: return "Dynamite";
+		case MOD_MOLOTOV: return "Molotov";
+#endif
 		default: return "[unknown weapon]";
 	}
 }
@@ -284,12 +331,13 @@ BotRandomWeaponName
 char *BotRandomWeaponName(void) {
 	int rnd;
 
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	rnd = random() * 11.9;
 #else
 	rnd = random() * 8.9;
 #endif
 	switch(rnd) {
+#ifndef SMOKINGUNS
 		case 0: return "Gauntlet";
 		case 1: return "Shotgun";
 		case 2: return "Machinegun";
@@ -304,6 +352,18 @@ char *BotRandomWeaponName(void) {
 		case 10: return "Proximity Launcher";
 #endif
 		default: return "BFG10K";
+#else
+		case 0:
+		case 1:
+		case 2:
+		case 3:
+		case 4:
+		case 5:
+		case 6:
+		case 7:
+			return va("%s", bg_weaponlist[rnd].name);
+		default: return "Colt Peacemaker";
+#endif
 	}
 }
 
@@ -350,6 +410,7 @@ int BotValidChatPosition(bot_state_t *bs) {
 
 	//if the bot is dead all positions are valid
 	if (BotIsDead(bs)) return qtrue;
+#ifndef SMOKINGUNS
 	//never start chatting with a powerup
 	if (bs->inventory[INVENTORY_QUAD] ||
 		bs->inventory[INVENTORY_ENVIRONMENTSUIT] ||
@@ -357,6 +418,7 @@ int BotValidChatPosition(bot_state_t *bs) {
 		bs->inventory[INVENTORY_INVISIBILITY] ||
 		bs->inventory[INVENTORY_REGEN] ||
 		bs->inventory[INVENTORY_FLIGHT]) return qfalse;
+#endif
 	//must be on the ground
 	//if (bs->cur_ps.groundEntityNum != ENTITYNUM_NONE) return qfalse;
 	//do not chat if in lava or slime
@@ -393,7 +455,11 @@ int BotChat_EnterGame(bot_state_t *bs) {
 	//don't chat in teamplay
 	if (TeamPlayIsOn()) return qfalse;
 	// don't chat in tournament mode
+#ifndef SMOKINGUNS
 	if (gametype == GT_TOURNAMENT) return qfalse;
+#else
+	if (gametype == GT_DUEL) return qfalse;
+#endif
 	rnd = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_ENTEREXITGAME, 0, 1);
 	if (!bot_fastchat.integer) {
 		if (random() > rnd) return qfalse;
@@ -426,7 +492,11 @@ int BotChat_ExitGame(bot_state_t *bs) {
 	//don't chat in teamplay
 	if (TeamPlayIsOn()) return qfalse;
 	// don't chat in tournament mode
+#ifndef SMOKINGUNS
 	if (gametype == GT_TOURNAMENT) return qfalse;
+#else
+	if (gametype == GT_DUEL) return qfalse;
+#endif
 	rnd = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_ENTEREXITGAME, 0, 1);
 	if (!bot_fastchat.integer) {
 		if (random() > rnd) return qfalse;
@@ -458,6 +528,7 @@ int BotChat_StartLevel(bot_state_t *bs) {
 	if (BotIsObserver(bs)) return qfalse;
 	if (bs->lastchat_time > FloatTime() - TIME_BETWEENCHATTING) return qfalse;
 	//don't chat in teamplay
+#ifndef SMOKINGUNS
 	if (TeamPlayIsOn()) {
 #ifdef MISSIONPACK
 	    trap_EA_Command(bs->client, "vtaunt");
@@ -466,6 +537,9 @@ int BotChat_StartLevel(bot_state_t *bs) {
 	}
 	// don't chat in tournament mode
 	if (gametype == GT_TOURNAMENT) return qfalse;
+#else
+	if (gametype == GT_DUEL) return qfalse;
+#endif
 	rnd = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_STARTENDLEVEL, 0, 1);
 	if (!bot_fastchat.integer) {
 		if (random() > rnd) return qfalse;
@@ -492,7 +566,8 @@ int BotChat_EndLevel(bot_state_t *bs) {
 	if (BotIsObserver(bs)) return qfalse;
 	if (bs->lastchat_time > FloatTime() - TIME_BETWEENCHATTING) return qfalse;
 	// teamplay
-	if (TeamPlayIsOn()) 
+#ifndef SMOKINGUNS
+	if (TeamPlayIsOn())
 	{
 #ifdef MISSIONPACK
 		if (BotIsFirstInRankings(bs)) {
@@ -503,6 +578,9 @@ int BotChat_EndLevel(bot_state_t *bs) {
 	}
 	// don't chat in tournament mode
 	if (gametype == GT_TOURNAMENT) return qfalse;
+#else
+	if (gametype == GT_DUEL) return qfalse;
+#endif
 	rnd = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_STARTENDLEVEL, 0, 1);
 	if (!bot_fastchat.integer) {
 		if (random() > rnd) return qfalse;
@@ -554,7 +632,11 @@ int BotChat_Death(bot_state_t *bs) {
 	if (bs->lastchat_time > FloatTime() - TIME_BETWEENCHATTING) return qfalse;
 	rnd = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_DEATH, 0, 1);
 	// don't chat in tournament mode
+#ifndef SMOKINGUNS
 	if (gametype == GT_TOURNAMENT) return qfalse;
+#else
+	if (gametype == GT_DUEL) return qfalse;
+#endif
 	//if fast chatting is off
 	if (!bot_fastchat.integer) {
 		if (random() > rnd) return qfalse;
@@ -574,12 +656,14 @@ int BotChat_Death(bot_state_t *bs) {
 	else
 	{
 		//teamplay
+#ifndef SMOKINGUNS
 		if (TeamPlayIsOn()) {
 #ifdef MISSIONPACK
 			trap_EA_Command(bs->client, "vtaunt");
 #endif
 			return qtrue;
 		}
+#endif
 		//
 		if (bs->botdeathtype == MOD_WATER)
 			BotAI_BotInitialChat(bs, "death_drown", BotRandomOpponentName(bs), NULL);
@@ -598,6 +682,7 @@ int BotChat_Death(bot_state_t *bs) {
 			BotAI_BotInitialChat(bs, "death_suicide", BotRandomOpponentName(bs), NULL);
 		else if (bs->botdeathtype == MOD_TELEFRAG)
 			BotAI_BotInitialChat(bs, "death_telefrag", name, NULL);
+#ifndef SMOKINGUNS
 #ifdef MISSIONPACK
 		else if (bs->botdeathtype == MOD_KAMIKAZE && trap_BotNumInitialChats(bs->cs, "death_kamikaze"))
 			BotAI_BotInitialChat(bs, "death_kamikaze", name, NULL);
@@ -624,6 +709,17 @@ int BotChat_Death(bot_state_t *bs) {
 							BotWeaponNameForMeansOfDeath(bs->botdeathtype),		// 1
 							NULL);
 			}
+#else
+		else {
+			if ((bs->botdeathtype == MOD_KNIFE) && random() < 0.5) {
+
+				if (bs->botdeathtype == MOD_KNIFE)
+					BotAI_BotInitialChat(bs, "death_gauntlet",
+							name,												// 0
+							BotWeaponNameForMeansOfDeath(bs->botdeathtype),		// 1
+							NULL);
+			}
+#endif
 			//choose between insult and praise
 			else if (random() < trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_INSULT, 0, 1)) {
 				BotAI_BotInitialChat(bs, "death_insult",
@@ -657,7 +753,11 @@ int BotChat_Kill(bot_state_t *bs) {
 	if (bs->lastchat_time > FloatTime() - TIME_BETWEENCHATTING) return qfalse;
 	rnd = trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_KILL, 0, 1);
 	// don't chat in tournament mode
+#ifndef SMOKINGUNS
 	if (gametype == GT_TOURNAMENT) return qfalse;
+#else
+	if (gametype == GT_DUEL) return qfalse;
+#endif
 	//if fast chat is off
 	if (!bot_fastchat.integer) {
 		if (random() > rnd) return qfalse;
@@ -678,6 +778,7 @@ int BotChat_Kill(bot_state_t *bs) {
 	else
 	{
 		//don't chat in teamplay
+#ifndef SMOKINGUNS
 		if (TeamPlayIsOn()) {
 #ifdef MISSIONPACK
 			trap_EA_Command(bs->client, "vtaunt");
@@ -697,6 +798,15 @@ int BotChat_Kill(bot_state_t *bs) {
 #ifdef MISSIONPACK
 		else if (bs->botdeathtype == MOD_KAMIKAZE && trap_BotNumInitialChats(bs->cs, "kill_kamikaze"))
 			BotAI_BotInitialChat(bs, "kill_kamikaze", name, NULL);
+#endif
+#else
+		//
+		if (bs->enemydeathtype == MOD_KNIFE) {
+			BotAI_BotInitialChat(bs, "kill_gauntlet", name, NULL);
+		}
+		else if (bs->enemydeathtype == MOD_TELEFRAG) {
+			BotAI_BotInitialChat(bs, "kill_telefrag", name, NULL);
+		}
 #endif
 		//choose between insult and praise
 		else if (random() < trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_INSULT, 0, 1)) {
@@ -727,7 +837,11 @@ int BotChat_EnemySuicide(bot_state_t *bs) {
 	//don't chat in teamplay
 	if (TeamPlayIsOn()) return qfalse;
 	// don't chat in tournament mode
+#ifndef SMOKINGUNS
 	if (gametype == GT_TOURNAMENT) return qfalse;
+#else
+	if (gametype == GT_DUEL) return qfalse;
+#endif
 	//if fast chat is off
 	if (!bot_fastchat.integer) {
 		if (random() > rnd) return qfalse;
@@ -767,7 +881,11 @@ int BotChat_HitTalking(bot_state_t *bs) {
 	//don't chat in teamplay
 	if (TeamPlayIsOn()) return qfalse;
 	// don't chat in tournament mode
+#ifndef SMOKINGUNS
 	if (gametype == GT_TOURNAMENT) return qfalse;
+#else
+	if (gametype == GT_DUEL) return qfalse;
+#endif
 	//if fast chat is off
 	if (!bot_fastchat.integer) {
 		if (random() > rnd * 0.5) return qfalse;
@@ -807,7 +925,11 @@ int BotChat_HitNoDeath(bot_state_t *bs) {
 	//don't chat in teamplay
 	if (TeamPlayIsOn()) return qfalse;
 	// don't chat in tournament mode
+#ifndef SMOKINGUNS
 	if (gametype == GT_TOURNAMENT) return qfalse;
+#else
+	if (gametype == GT_DUEL) return qfalse;
+#endif
 	//if fast chat is off
 	if (!bot_fastchat.integer) {
 		if (random() > rnd * 0.5) return qfalse;
@@ -845,7 +967,11 @@ int BotChat_HitNoKill(bot_state_t *bs) {
 	//don't chat in teamplay
 	if (TeamPlayIsOn()) return qfalse;
 	// don't chat in tournament mode
+#ifndef SMOKINGUNS
 	if (gametype == GT_TOURNAMENT) return qfalse;
+#else
+	if (gametype == GT_DUEL) return qfalse;
+#endif
 	//if fast chat is off
 	if (!bot_fastchat.integer) {
 		if (random() > rnd * 0.5) return qfalse;
@@ -879,7 +1005,11 @@ int BotChat_Random(bot_state_t *bs) {
 	if (BotIsObserver(bs)) return qfalse;
 	if (bs->lastchat_time > FloatTime() - TIME_BETWEENCHATTING) return qfalse;
 	// don't chat in tournament mode
+#ifndef SMOKINGUNS
 	if (gametype == GT_TOURNAMENT) return qfalse;
+#else
+	if (gametype == GT_DUEL) return qfalse;
+#endif
 	//don't chat when doing something important :)
 	if (bs->ltgtype == LTG_TEAMHELP ||
 		bs->ltgtype == LTG_TEAMACCOMPANY ||
@@ -903,12 +1033,14 @@ int BotChat_Random(bot_state_t *bs) {
 	else {
 		EasyClientName(bs->lastkilledplayer, name, sizeof(name));
 	}
+#ifndef SMOKINGUNS
 	if (TeamPlayIsOn()) {
 #ifdef MISSIONPACK
 		trap_EA_Command(bs->client, "vtaunt");
 #endif
 		return qfalse;			// don't wait
 	}
+#endif
 	//
 	if (random() < trap_Characteristic_BFloat(bs->character, CHARACTERISTIC_CHAT_MISC, 0, 1)) {
 		BotAI_BotInitialChat(bs, "random_misc",

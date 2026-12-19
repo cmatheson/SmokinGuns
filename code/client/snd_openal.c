@@ -2,6 +2,7 @@
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
 Copyright (C) 2005 Stuart Dalton (badcdev@gmail.com)
+Copyright (C) 2013 Smokin' Guns
 
 This file is part of Quake III Arena source code.
 
@@ -268,7 +269,7 @@ static void S_AL_BufferUnload(sfxHandle_t sfx)
 	if(!knownSfx[sfx].inMemory)
 		return;
 
-	// Delete it 
+	// Delete it
 	S_AL_ClearError( qfalse );
 	qalDeleteBuffers(1, &knownSfx[sfx].buffer);
 	if(qalGetError() != AL_NO_ERROR)
@@ -441,7 +442,7 @@ static void S_AL_BufferLoad(sfxHandle_t sfx, qboolean cache)
 	}
 
 	curSfx->info = info;
-	
+
 	// Free the memory
 	Hunk_FreeTempMemory(data);
 
@@ -653,7 +654,7 @@ static void S_AL_ScaleGain(src_t *chksrc, vec3_t origin)
 	
 	if(!chksrc->local)
 		distance = Distance(origin, lastListenerOrigin);
-		
+
 	// If we exceed a certain distance, scale the gain linearly until the sound
 	// vanishes into nothingness.
 	if(!chksrc->local && (distance -= s_alMaxDistance->value) > 0)
@@ -664,9 +665,9 @@ static void S_AL_ScaleGain(src_t *chksrc, vec3_t origin)
 			scaleFactor = 0.0f;
 		else
 			scaleFactor = 1.0f - distance / s_alGraceDistance->value;
-		
+
 		scaleFactor *= chksrc->curGain;
-		
+
 		if(chksrc->scaleGain != scaleFactor)
 		{
 			chksrc->scaleGain = scaleFactor;
@@ -734,7 +735,7 @@ qboolean S_AL_SrcInit( void )
 		limit = MAX_SRC;
 	else if(limit < 16)
 		limit = 16;
- 
+
 	S_AL_ClearError( qfalse );
 	// Allocate as many sources as possible
 	for(i = 0; i < limit; i++)
@@ -769,7 +770,7 @@ void S_AL_SrcShutdown( void )
 	for(i = 0; i < srcCount; i++)
 	{
 		curSource = &srcList[i];
-		
+
 		if(curSource->isLocked)
 			Com_DPrintf( S_COLOR_YELLOW "WARNING: Source %d is locked\n", i);
 
@@ -797,7 +798,7 @@ static void S_AL_SrcSetup(srcHandle_t src, sfxHandle_t sfx, alSrcPriority_t prio
 
 	// Set up src struct
 	curSource = &srcList[src];
-	
+
 	curSource->lastUsedTime = Sys_Milliseconds();
 	curSource->sfx = sfx;
 	curSource->priority = priority;
@@ -842,7 +843,6 @@ static void S_AL_SrcSetup(srcHandle_t src, sfxHandle_t sfx, alSrcPriority_t prio
 /*
 =================
 S_AL_SaveLoopPos
-Remove given source as loop master if it is the master and hand off master status to another source in this case.
 =================
 */
 
@@ -927,7 +927,7 @@ static void S_AL_NewLoopMaster(src_t *rmSource, qboolean iskilled)
 					}
 				}
 			}
-		
+
 			if(!curSfx->loopActiveCnt)
 			{
 				if(firstInactive < 0)
@@ -971,7 +971,7 @@ S_AL_SrcKill
 static void S_AL_SrcKill(srcHandle_t src)
 {
 	src_t *curSource = &srcList[src];
-	
+
 	// I'm not touching it. Unlock it first.
 	if(curSource->isLocked)
 		return;
@@ -1040,7 +1040,7 @@ srcHandle_t S_AL_SrcAlloc( alSrcPriority_t priority, int entnum, int channel )
 	for(i = 0; i < srcCount; i++)
 	{
 		curSource = &srcList[i];
-		
+
 		// If it's locked, we aren't even going to look at it
 		if(curSource->isLocked)
 			continue;
@@ -1100,7 +1100,7 @@ srcHandle_t S_AL_SrcAlloc( alSrcPriority_t priority, int entnum, int channel )
 
 	if(empty == -1)
 		empty = weakest;
-	
+
 	if(empty >= 0)
 	{
 		S_AL_SrcKill(empty);
@@ -1210,13 +1210,13 @@ static
 void S_AL_StartLocalSound(sfxHandle_t sfx, int channel)
 {
 	srcHandle_t src;
-	
+
 	if(S_AL_CheckInput(0, sfx))
 		return;
 
 	// Try to grab a source
 	src = S_AL_SrcAlloc(SRCPRI_LOCAL, -1, channel);
-	
+
 	if(src == -1)
 		return;
 
@@ -1245,7 +1245,7 @@ static void S_AL_StartSound( vec3_t origin, int entnum, int entchannel, sfxHandl
 	{
 		if(S_AL_CheckInput(0, sfx))
 			return;
-		
+
 		VectorCopy(origin, sorigin);
 	}
 	else
@@ -1258,12 +1258,12 @@ static void S_AL_StartSound( vec3_t origin, int entnum, int entchannel, sfxHandl
 			S_AL_StartLocalSound(sfx, entchannel);
 			return;
 		}
-		
+
 		VectorCopy(entityList[entnum].origin, sorigin);
 	}
-	
+
 	S_AL_SanitiseVector(sorigin);
-	
+
 	if((srcActiveCnt > 5 * srcCount / 3) &&
 		(DistanceSquared(sorigin, lastListenerOrigin) >=
 		(s_alMaxDistance->value + s_alGraceDistance->value) * (s_alMaxDistance->value + s_alGraceDistance->value)))
@@ -1278,12 +1278,12 @@ static void S_AL_StartSound( vec3_t origin, int entnum, int entchannel, sfxHandl
 		return;
 
 	S_AL_SrcSetup(src, sfx, SRCPRI_ONESHOT, entnum, entchannel, qfalse);
-	
+
 	curSource = &srcList[src];
 
 	if(!origin)
 		curSource->isTracking = qtrue;
-		
+
 	qalSourcefv(curSource->alSource, AL_POSITION, sorigin );
 	S_AL_ScaleGain(curSource, sorigin);
 
@@ -1446,7 +1446,7 @@ void S_AL_SrcUpdate( void )
 	int entityNum;
 	ALint state;
 	src_t *curSource;
-	
+
 	for(i = 0; i < srcCount; i++)
 	{
 		entityNum = srcList[i].entity;
@@ -1474,7 +1474,7 @@ void S_AL_SrcUpdate( void )
 			if(sent->loopAddedThisFrame)
 			{
 				alSfx_t *curSfx;
-			
+
 				// The sound has changed without an intervening removal
 				if(curSource->isActive && !sent->startLoopingSound &&
 						curSource->sfx != sent->loopSfx)
@@ -1493,7 +1493,7 @@ void S_AL_SrcUpdate( void )
 					S_AL_SrcSetup(i, sent->loopSfx, sent->loopPriority,
 							entityNum, -1, curSource->local);
 					curSource->isLooping = qtrue;
-					
+
 					knownSfx[curSource->sfx].loopCnt++;
 					sent->startLoopingSound = qfalse;
 				}
@@ -1552,12 +1552,12 @@ void S_AL_SrcUpdate( void )
 							src_t *master = &srcList[curSfx->masterLoopSrc];
 							// This loop sound used to be played, but all sources are stopped. Use last sample position/time
 							// to calculate offset so the player thinks the sources continued playing while they were inaudible.
-						
+
 							if(master->lastTimePos >= 0)
 							{
 								secofs = master->lastTimePos + (Sys_Milliseconds() - master->lastSampleTime) / 1000.0f;
 								secofs = fmodf(secofs, (float) curSfx->info.samples / curSfx->info.rate);
-						
+
 								qalSourcef(curSource->alSource, AL_SEC_OFFSET, secofs);
 							}
 
@@ -1570,14 +1570,14 @@ void S_AL_SrcUpdate( void )
 					else if(curSource->lastTimePos >= 0)
 					{
 						float secofs;
-						
+
 						// For unsynced loops (SRCPRI_ENTITY) just carry on playing as if the sound was never stopped
-						
+
 						secofs = curSource->lastTimePos + (Sys_Milliseconds() - curSource->lastSampleTime) / 1000.0f;
 						secofs = fmodf(secofs, (float) curSfx->info.samples / curSfx->info.rate);
 						qalSourcef(curSource->alSource, AL_SEC_OFFSET, secofs);
 					}
-						
+
 					curSfx->loopActiveCnt++;
 				}
 
@@ -1592,7 +1592,7 @@ void S_AL_SrcUpdate( void )
 					qalSourcei(curSource->alSource, AL_SOURCE_RELATIVE, AL_FALSE);
 					qalSourcef(curSource->alSource, AL_ROLLOFF_FACTOR, s_alRolloff->value);
 				}
-				
+
 			}
 			else if(curSource->priority == SRCPRI_AMBIENT)
 			{
@@ -1778,7 +1778,7 @@ void S_AL_RawSamples(int stream, int samples, int rate, int width, int channels,
 	if(streamSourceHandles[stream] == -1)
 	{
 		S_AL_AllocateStreamChannel(stream, entityNum);
-	
+
 		// Failed?
 		if(streamSourceHandles[stream] == -1)
 		{
@@ -1977,7 +1977,7 @@ static void S_AL_CloseMusicFiles(void)
 		S_CodecCloseStream(intro_stream);
 		intro_stream = NULL;
 	}
-	
+
 	if(mus_stream)
 	{
 		S_CodecCloseStream(mus_stream);
@@ -2050,7 +2050,7 @@ void S_AL_MusicProcess(ALuint b)
 			intro_stream = NULL;
 		else
 			mus_stream = S_CodecOpenStream(s_backgroundLoop);
-		
+
 		curstream = mus_stream;
 
 		if(!curstream)
@@ -2148,8 +2148,12 @@ void S_AL_StartBackgroundTrack( const char *intro, const char *loop )
 	qalSourceQueueBuffers(musicSource, NUM_MUSIC_BUFFERS, musicBuffers);
 
 	// Set the initial gain property
+#ifdef SMOKINGUNS
+	S_AL_Gain(musicSource, s_alGain->value * s_musicVolume->value * s_musicFading->value);
+#else
 	S_AL_Gain(musicSource, s_alGain->value * s_musicVolume->value);
-	
+#endif
+
 	// Start playing
 	qalSourcePlay(musicSource);
 
@@ -2191,7 +2195,11 @@ void S_AL_MusicUpdate( void )
 	}
 
 	// Set the gain property
+#ifdef SMOKINGUNS
+	S_AL_Gain(musicSource, s_alGain->value * s_musicVolume->value * s_musicFading->value);
+#else
 	S_AL_Gain(musicSource, s_alGain->value * s_musicVolume->value);
+#endif
 }
 
 
@@ -2282,7 +2290,7 @@ void S_AL_Update( void )
 			if(srcList[i].isActive)
 				S_AL_Gain(srcList[i].alSource, srcList[i].scaleGain);
 		}
-		
+
 		s_muted->modified = qfalse;
 	}
 
@@ -2704,7 +2712,7 @@ qboolean S_AL_Init( soundInterface_t *si )
 				alCaptureDevice = qalcCaptureOpenDevice(NULL, 48000, AL_FORMAT_MONO16, VOIP_MAX_PACKET_SAMPLES*4);
 			}
 			Com_Printf( "OpenAL capture device %s.\n",
-				    (alCaptureDevice == NULL) ? "failed to open" : "opened");
+			            (alCaptureDevice == NULL) ? "failed to open" : "opened");
 		}
 	}
 #endif

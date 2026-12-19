@@ -75,7 +75,7 @@ static	int	lastConst = 0;
 static	int	oc0, oc1, pop0, pop1;
 static	int jlabel;
 
-typedef enum 
+typedef enum
 {
 	LAST_COMMAND_NONE	= 0,
 	LAST_COMMAND_MOV_STACK_EAX,
@@ -124,7 +124,7 @@ static int	Constant1( void ) {
 	return v;
 }
 
-static void Emit1( int v ) 
+static void Emit1( int v )
 {
 	buf[ compiledOfs ] = v;
 	compiledOfs++;
@@ -1084,7 +1084,7 @@ void VM_Compile(vm_t *vm, vmHeader_t *header)
 	buf = Z_Malloc(maxLength);
 	jused = Z_Malloc(jusedSize);
 	code = Z_Malloc(header->codeLength+32);
-	
+
 	Com_Memset(jused, 0, jusedSize);
 	Com_Memset(buf, 0, maxLength);
 
@@ -1639,7 +1639,7 @@ void VM_Compile(vm_t *vm, vmHeader_t *header)
 			EmitCallErrJump(vm, callDoSyscallOfs);
 			break;
 		default:
-		        VMFREE_BUFFERS();
+			VMFREE_BUFFERS();
 			Com_Error(ERR_DROP, "VM_CompileX86: bad opcode %i at offset %i", op, pc);
 		}
 		pop0 = pop1;
@@ -1733,7 +1733,7 @@ int VM_CallCompiled(vm_t *vm, int *args)
 	// we might be called recursively, so this might not be the very top
 	programStack = stackOnEntry = vm->programStack;
 
-	// set up the stack frame 
+	// set up the stack frame
 	image = vm->dataBase;
 
 	programStack -= ( 8 + 4 * MAX_VMMAIN_ARGS );

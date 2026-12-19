@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2012 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -32,7 +34,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
   Respawnable items don't actually go away when picked up, they are
   just made invisible and untouchable.  This allows them to ride
-  movers and respawn appropriately.
+  movers and respawn apropriately.
 */
 
 
@@ -41,12 +43,17 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define	RESPAWN_AMMO		40
 #define	RESPAWN_HOLDABLE	60
 #define	RESPAWN_MEGAHEALTH	35//120
+#ifndef SMOKINGUNS
 #define	RESPAWN_POWERUP		120
+#else
+#define	RESPAWN_POWERUP		45
+#endif
 
 
 //======================================================================
 
 int Pickup_Powerup( gentity_t *ent, gentity_t *other ) {
+#ifndef SMOKINGUNS
 	int			quantity;
 	int			i;
 	gclient_t	*client;
@@ -54,7 +61,7 @@ int Pickup_Powerup( gentity_t *ent, gentity_t *other ) {
 	if ( !other->client->ps.powerups[ent->item->giTag] ) {
 		// round timing to seconds to make multiple powerup timers
 		// count in sync
-		other->client->ps.powerups[ent->item->giTag] = 
+		other->client->ps.powerups[ent->item->giTag] =
 			level.time - ( level.time % 1000 );
 	}
 
@@ -113,11 +120,38 @@ int Pickup_Powerup( gentity_t *ent, gentity_t *other ) {
 		client->ps.persistant[PERS_PLAYEREVENTS] ^= PLAYEREVENT_DENIEDREWARD;
 	}
 	return RESPAWN_POWERUP;
+#else
+	if(ent->item->giTag == PW_GOLD && g_gametype.integer == GT_BR) {
+		other->client->ps.stats[STAT_MONEY] += 10;
+		other->client->ps.powerups[ent->item->giTag] = 1;
+	} else if(ent->item->giTag == PW_GOLD) {
+		other->client->ps.stats[STAT_MONEY] += ent->count;
+	} else if(ent->item->giTag == PW_BELT ) {
+		// Added by Joe Kari: collecting an ammo belt give you full ammo just like when you buy it
+		// so Breli will be happy :O)
+		other->client->ps.ammo[WP_BULLETS_CLIP] = bg_weaponlist[WP_REM58].maxAmmo*2;
+		other->client->ps.ammo[WP_SHELLS_CLIP] = bg_weaponlist[WP_REMINGTON_GAUGE].maxAmmo*2;
+		other->client->ps.ammo[WP_CART_CLIP] = bg_weaponlist[WP_WINCHESTER66].maxAmmo*2;
+		other->client->ps.ammo[WP_GATLING_CLIP] = bg_weaponlist[WP_GATLING].maxAmmo*2;
+		other->client->ps.ammo[WP_SHARPS_CLIP] = bg_weaponlist[WP_SHARPS].maxAmmo*2;
+		other->client->ps.powerups[ent->item->giTag] = 1;
+	} else {
+		other->client->ps.powerups[ent->item->giTag] = 1;
+	}
+	
+	if(other->client->ps.stats[STAT_MONEY] > g_maxMoney.integer)
+			other->client->ps.stats[STAT_MONEY] = g_maxMoney.integer;
+
+	if(ent->item->giTag == PW_GOLD && g_gametype.integer == GT_BR)
+		return 0;
+
+	return RESPAWN_POWERUP+rand()%10;
+#endif
 }
 
 //======================================================================
 
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 int Pickup_PersistantPowerup( gentity_t *ent, gentity_t *other ) {
 	int		clientNum;
 	char	userinfo[MAX_INFO_STRING];
@@ -196,9 +230,11 @@ int Pickup_Holdable( gentity_t *ent, gentity_t *other ) {
 
 	other->client->ps.stats[STAT_HOLDABLE_ITEM] = ent->item - bg_itemlist;
 
+#ifndef SMOKINGUNS
 	if( ent->item->giTag == HI_KAMIKAZE ) {
 		other->client->ps.eFlags |= EF_KAMIKAZE;
 	}
+#endif
 
 	return RESPAWN_HOLDABLE;
 }
@@ -206,6 +242,7 @@ int Pickup_Holdable( gentity_t *ent, gentity_t *other ) {
 
 //======================================================================
 
+#ifndef SMOKINGUNS
 void Add_Ammo (gentity_t *ent, int weapon, int count)
 {
 	ent->client->ps.ammo[weapon] += count;
@@ -213,6 +250,57 @@ void Add_Ammo (gentity_t *ent, int weapon, int count)
 		ent->client->ps.ammo[weapon] = 200;
 	}
 }
+#else
+void Add_Ammo (gentity_t *ent, int clip, int count)
+{
+	int belt = 1;
+	int weapon;
+
+	if(ent->client->ps.powerups[PW_BELT])
+		belt = 2;
+
+	switch(clip){
+	case WP_BULLETS_CLIP:
+		weapon = WP_PEACEMAKER;
+		break;
+	case WP_SHELLS_CLIP:
+		weapon = WP_REMINGTON_GAUGE;
+		break;
+	case WP_CART_CLIP:
+		weapon = WP_WINCHESTER66;
+		break;
+	case WP_GATLING_CLIP:
+		weapon = WP_GATLING;
+		break;
+	case WP_SHARPS_CLIP:
+		weapon = WP_SHARPS;
+		break;
+	default:
+		weapon = 0;
+		break;
+	}
+
+
+	ent->client->ps.ammo[clip] += count;
+
+	if(clip != WP_AKIMBO ){
+		if(weapon){
+			if ( ent->client->ps.ammo[clip] > bg_weaponlist[weapon].maxAmmo*belt ) {
+				ent->client->ps.ammo[clip] = bg_weaponlist[weapon].maxAmmo*belt;
+			}
+		} else if(!bg_weaponlist[clip].clip){
+			if ( ent->client->ps.ammo[clip] > bg_weaponlist[clip].maxAmmo ) {
+				ent->client->ps.ammo[clip] = bg_weaponlist[clip].maxAmmo;
+			}
+		} else if ( ent->client->ps.ammo[clip] > bg_weaponlist[clip].clipAmmo ) {
+			ent->client->ps.ammo[clip] = bg_weaponlist[clip].clipAmmo;
+		}
+	} else {
+		if(ent->client->ps.ammo[clip] > bg_weaponlist[WP_REM58].clipAmmo)
+			ent->client->ps.ammo[clip] = bg_weaponlist[WP_REM58].clipAmmo;
+	}
+}
+#endif
 
 int Pickup_Ammo (gentity_t *ent, gentity_t *other)
 {
@@ -239,12 +327,17 @@ int Pickup_Weapon (gentity_t *ent, gentity_t *other) {
 		quantity = 0; // None for you, sir!
 	} else {
 		if ( ent->count ) {
+#ifndef SMOKINGUNS
 			quantity = ent->count;
+#else
+			quantity = ent->count-1;
+#endif
 		} else {
 			quantity = ent->item->quantity;
 		}
 
 		// dropped items and teamplay weapons always have full ammo
+#ifndef SMOKINGUNS
 		if ( ! (ent->flags & FL_DROPPED_ITEM) && g_gametype.integer != GT_TEAM ) {
 			// respawning rules
 			// drop the quantity if the already have over the minimum
@@ -254,8 +347,10 @@ int Pickup_Weapon (gentity_t *ent, gentity_t *other) {
 				quantity = 1;		// only add a single shot
 			}
 		}
+#endif
 	}
 
+#ifndef SMOKINGUNS
 	// add the weapon
 	other->client->ps.stats[STAT_WEAPONS] |= ( 1 << ent->item->giTag );
 
@@ -268,6 +363,19 @@ int Pickup_Weapon (gentity_t *ent, gentity_t *other) {
 	if ( g_gametype.integer == GT_TEAM ) {
 		return g_weaponTeamRespawn.integer;
 	}
+#else
+	// if the weapon is the second the player owns(pistol)
+	if(other->client->ps.stats[STAT_WEAPONS] & (1 << ent->item->giTag) &&
+		bg_weaponlist[ent->item->giTag].wp_sort == WPS_PISTOL){
+		other->client->ps.stats[STAT_FLAGS] |= SF_SEC_PISTOL;
+		Add_Ammo( other, WP_AKIMBO, quantity );
+	} else {
+		// add the weapon
+		other->client->ps.stats[STAT_WEAPONS] |= ( 1 << ent->item->giTag );
+
+		Add_Ammo( other, ent->item->giTag, quantity );
+	}
+#endif
 
 	return g_weaponRespawn.integer;
 }
@@ -275,6 +383,7 @@ int Pickup_Weapon (gentity_t *ent, gentity_t *other) {
 
 //======================================================================
 
+#ifndef SMOKINGUNS
 int Pickup_Health (gentity_t *ent, gentity_t *other) {
 	int			max;
 	int			quantity;
@@ -311,10 +420,12 @@ int Pickup_Health (gentity_t *ent, gentity_t *other) {
 
 	return RESPAWN_HEALTH;
 }
+#endif
 
 //======================================================================
 
 int Pickup_Armor( gentity_t *ent, gentity_t *other ) {
+#ifndef SMOKINGUNS
 #ifdef MISSIONPACK
 	int		upperBound;
 
@@ -336,6 +447,16 @@ int Pickup_Armor( gentity_t *ent, gentity_t *other ) {
 		other->client->ps.stats[STAT_ARMOR] = other->client->ps.stats[STAT_MAX_HEALTH] * 2;
 	}
 #endif
+#else
+	if(ent->count){
+		other->client->ps.stats[STAT_ARMOR] += ent->count;
+	} else {
+		other->client->ps.stats[STAT_ARMOR] += ent->item->quantity;
+	}
+	if ( other->client->ps.stats[STAT_ARMOR] > BOILER_PLATE/*other->client->ps.stats[STAT_MAX_HEALTH] * 2*/ ) {
+		other->client->ps.stats[STAT_ARMOR] = BOILER_PLATE/*other->client->ps.stats[STAT_MAX_HEALTH] * 2*/;
+	}
+#endif
 
 	return RESPAWN_ARMOR;
 }
@@ -348,10 +469,6 @@ RespawnItem
 ===============
 */
 void RespawnItem( gentity_t *ent ) {
-	if (!ent) {
-		return;
-	}
-
 	// randomly select from teamed entities
 	if (ent->team) {
 		gentity_t	*master;
@@ -368,19 +485,22 @@ void RespawnItem( gentity_t *ent ) {
 
 		choice = rand() % count;
 
-		for (count = 0, ent = master; ent && count < choice; ent = ent->teamchain, count++)
+		for (count = 0, ent = master; count < choice; ent = ent->teamchain, count++)
 			;
 	}
 
-	if (!ent) {
-		return;
-	}
-
 	ent->r.contents = CONTENTS_TRIGGER;
+
+#ifdef SMOKINGUNS
+	if(ent->item->giTag == WP_DYNAMITE && ent->item->giType == IT_WEAPON)
+		ent->r.contents = CONTENTS_EXPLOSIVE;
+#endif
+
 	ent->s.eFlags &= ~EF_NODRAW;
 	ent->r.svFlags &= ~SVF_NOCLIENT;
 	trap_LinkEntity (ent);
 
+#ifndef SMOKINGUNS
 	if ( ent->item->giType == IT_POWERUP ) {
 		// play powerup spawn sound to all clients
 		gentity_t	*te;
@@ -410,6 +530,7 @@ void RespawnItem( gentity_t *ent ) {
 		te->s.eventParm = G_SoundIndex( "sound/items/kamikazerespawn.wav" );
 		te->r.svFlags |= SVF_BROADCAST;
 	}
+#endif
 
 	// play the normal respawn sound only to nearby clients
 	G_AddEvent( ent, EV_ITEM_RESPAWN, 0 );
@@ -437,7 +558,9 @@ void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace) {
 		return;
 	}
 
+#ifndef SMOKINGUNS
 	G_LogPrintf( "Item: %i %s\n", other->s.number, ent->item->classname );
+#endif
 
 	predict = other->client->pers.predictItemPickup;
 
@@ -454,40 +577,64 @@ void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace) {
 	case IT_ARMOR:
 		respawn = Pickup_Armor(ent, other);
 		break;
+#ifndef SMOKINGUNS
 	case IT_HEALTH:
 		respawn = Pickup_Health(ent, other);
 		break;
+#endif
 	case IT_POWERUP:
 		respawn = Pickup_Powerup(ent, other);
 		predict = qfalse;
 		break;
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	case IT_PERSISTANT_POWERUP:
 		respawn = Pickup_PersistantPowerup(ent, other);
 		break;
-#endif
 	case IT_TEAM:
 		respawn = Pickup_Team(ent, other);
 		break;
 	case IT_HOLDABLE:
 		respawn = Pickup_Holdable(ent, other);
 		break;
+#endif
 	default:
+#ifdef SMOKINGUNS
+		G_LogPrintf( "Item: %i %s\n", other->s.number, ent->item->classname );
+#endif
 		return;
 	}
 
-	if ( !respawn ) {
+#ifdef SMOKINGUNS
+	if(g_gametype.integer >= GT_RTP)
+		respawn = -1;
+#endif
+
+	if ( !respawn) {
+#ifdef SMOKINGUNS
+		G_LogPrintf( "Item: %i %s\n", other->s.number, ent->item->classname );
+#endif
 		return;
 	}
 
 	// play the normal pickup sound
 	if (predict) {
-		G_AddPredictableEvent( other, EV_ITEM_PICKUP, ent->s.modelindex );
+#ifdef SMOKINGUNS
+		if(!Q_stricmp(ent->item->classname, "pickup_money"))
+			G_AddPredictableEvent( other, EV_MONEY_PICKUP, ent->count );
+		else
+#endif
+			G_AddPredictableEvent( other, EV_ITEM_PICKUP, ent->s.modelindex );
 	} else {
-		G_AddEvent( other, EV_ITEM_PICKUP, ent->s.modelindex );
+#ifdef SMOKINGUNS
+		if(!Q_stricmp(ent->item->classname, "pickup_money"))
+			G_AddEvent( other, EV_MONEY_PICKUP, ent->count );
+		else
+#endif
+			G_AddEvent( other, EV_ITEM_PICKUP, ent->s.modelindex );
 	}
 
 	// powerup pickups are global broadcasts
+#ifndef SMOKINGUNS
 	if ( ent->item->giType == IT_POWERUP || ent->item->giType == IT_TEAM) {
 		// if we want the global sound to play
 		if (!ent->speed) {
@@ -506,6 +653,7 @@ void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace) {
 			te->r.singleClient = other->s.number;
 		}
 	}
+#endif
 
 	// fire item targets
 	G_UseTargets (ent, other);
@@ -516,6 +664,9 @@ void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace) {
 		ent->s.eFlags |= EF_NODRAW;
 		ent->r.contents = 0;
 		ent->unlinkAfterEvent = qtrue;
+#ifdef SMOKINGUNS
+		G_LogPrintf( "Item: %i %s\n", other->s.number, ent->item->classname );
+#endif
 		return;
 	}
 
@@ -545,8 +696,8 @@ void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace) {
 	ent->r.contents = 0;
 
 	// ZOID
-	// A negative respawn times means to never respawn this item (but don't 
-	// delete it).  This is used by items that are respawned by third party 
+	// A negative respawn times means to never respawn this item (but don't
+	// delete it).  This is used by items that are respawned by third party
 	// events such as ctf flags
 	if ( respawn <= 0 ) {
 		ent->nextthink = 0;
@@ -555,6 +706,18 @@ void Touch_Item (gentity_t *ent, gentity_t *other, trace_t *trace) {
 		ent->nextthink = level.time + respawn * 1000;
 		ent->think = RespawnItem;
 	}
+#ifdef SMOKINGUNS
+	// Tequila comment: Check and report the buy case
+	if (ent->flags & FL_BUY_ITEM)
+		G_LogPrintf( "Item: %i %s bought ($%i/$%i)\n", other->s.number,
+			ent->item->classname, ent->item->prize, other->client->ps.stats[STAT_MONEY] );
+	else if (!Q_stricmp(ent->item->classname, "pickup_money"))
+		G_LogPrintf( "Item: %i %s (%i) picked up ($%i)\n", other->s.number,
+			ent->item->classname, ent->count, other->client->ps.stats[STAT_MONEY] );
+	else
+		G_LogPrintf( "Item: %i %s (%i) picked up\n", other->s.number,
+			ent->item->classname, ent->count );
+#endif
 	trap_LinkEntity( ent );
 }
 
@@ -568,7 +731,11 @@ LaunchItem
 Spawns an item and tosses it forward
 ================
 */
+#ifndef SMOKINGUNS
 gentity_t *LaunchItem( gitem_t *item, vec3_t origin, vec3_t velocity ) {
+#else
+gentity_t *LaunchItem( gitem_t *item, vec3_t origin, vec3_t velocity, int droppedflags ) {
+#endif
 	gentity_t	*dropped;
 
 	dropped = G_Spawn();
@@ -579,9 +746,18 @@ gentity_t *LaunchItem( gitem_t *item, vec3_t origin, vec3_t velocity ) {
 
 	dropped->classname = item->classname;
 	dropped->item = item;
+#ifndef SMOKINGUNS
 	VectorSet (dropped->r.mins, -ITEM_RADIUS, -ITEM_RADIUS, -ITEM_RADIUS);
 	VectorSet (dropped->r.maxs, ITEM_RADIUS, ITEM_RADIUS, ITEM_RADIUS);
+#else
+	G_SetItemBox( dropped );
+#endif
+
 	dropped->r.contents = CONTENTS_TRIGGER;
+#ifdef SMOKINGUNS
+	if(dropped->item->giTag == WP_DYNAMITE && dropped->item->giType == IT_WEAPON)
+		dropped->r.contents = CONTENTS_EXPLOSIVE;
+#endif
 
 	dropped->touch = Touch_Item;
 
@@ -591,6 +767,7 @@ gentity_t *LaunchItem( gitem_t *item, vec3_t origin, vec3_t velocity ) {
 	VectorCopy( velocity, dropped->s.pos.trDelta );
 
 	dropped->s.eFlags |= EF_BOUNCE_HALF;
+#ifndef SMOKINGUNS
 #ifdef MISSIONPACK
 	if ((g_gametype.integer == GT_CTF || g_gametype.integer == GT_1FCTF)			&& item->giType == IT_TEAM) { // Special case for CTF flags
 #else
@@ -600,16 +777,71 @@ gentity_t *LaunchItem( gitem_t *item, vec3_t origin, vec3_t velocity ) {
 		dropped->nextthink = level.time + 30000;
 		Team_CheckDroppedItem( dropped );
 	} else { // auto-remove after 30 seconds
+#else
+	if(!(item->giType == IT_POWERUP && item->giTag == PW_GOLD)){ // auto-remove after 30 seconds
+#endif
 		dropped->think = G_FreeEntity;
 		dropped->nextthink = level.time + 30000;
 	}
 
+#ifndef SMOKINGUNS
 	dropped->flags = FL_DROPPED_ITEM;
+#else
+	VectorCopy(dropped->r.currentAngles, dropped->s.apos.trBase);
+
+	dropped->flags = droppedflags; //FL_DROPPED_ITEM;
+	dropped->s.eFlags |= EF_DROPPED_ITEM; //for cgame
+
+	if( droppedflags & FL_THROWN_ITEM) {
+		dropped->clipmask = MASK_SHOT;
+		dropped->s.pos.trTime = level.time - 50;	// move a bit on the very first frame
+		VectorScale( velocity, 200, dropped->s.pos.trDelta ); // 700
+		SnapVector( dropped->s.pos.trDelta );		// save net bandwidth
+		dropped->physicsBounce= 0.2f;
+	}
+#endif
 
 	trap_LinkEntity (dropped);
 
 	return dropped;
 }
+
+/*
+================
+G_dropWeapon
+================
+*/
+#ifdef SMOKINGUNS
+gentity_t *G_dropWeapon( gentity_t *ent, gitem_t *item, float angle, int flags ) { // XRAY FMJ
+	vec3_t	velocity;
+	vec3_t	angles, dir;
+
+	// don't drop anything in duel
+	if(g_gametype.integer == GT_DUEL)
+		return NULL;
+
+	// set aiming directions
+	VectorCopy( ent->s.apos.trBase, angles );
+	angles[YAW] += 0;
+	angles[PITCH] = 0;	// always forward
+
+	AngleVectors( angles, velocity, NULL, NULL );
+	VectorScale( velocity, 50, velocity );
+	velocity[2] += 10;
+	VectorNormalize( velocity );
+
+	/*modified by Spoon Start*/
+	VectorClear(dir);
+	AngleVectors( angles, dir, NULL, NULL);
+	VectorScale(dir,50,dir);
+	VectorAdd(ent->s.pos.trBase, dir, dir);
+
+	// snap to integer coordinates for more efficient network bandwidth usage
+	SnapVector( dir);
+
+	return LaunchItem( item, dir, velocity, flags );
+}
+#endif
 
 /*
 ================
@@ -621,16 +853,41 @@ Spawns an item and tosses it forward
 gentity_t *Drop_Item( gentity_t *ent, gitem_t *item, float angle ) {
 	vec3_t	velocity;
 	vec3_t	angles;
+#ifdef SMOKINGUNS
+	int ammo;
+
+	if(item->giType == IT_WEAPON)
+		ammo = ent->client->ps.ammo[item->giTag];
+#endif
 
 	VectorCopy( ent->s.apos.trBase, angles );
 	angles[YAW] += angle;
 	angles[PITCH] = 0;	// always forward
 
 	AngleVectors( angles, velocity, NULL, NULL );
+#ifndef SMOKINGUNS
 	VectorScale( velocity, 150, velocity );
+#else
+	VectorScale( velocity, 100, velocity );
+#endif
 	velocity[2] += 200 + crandom() * 50;
-	
+
+#ifndef SMOKINGUNS
 	return LaunchItem( item, ent->s.pos.trBase, velocity );
+#else
+	// if player has no dynamite in his hands reset the mode to 0, otherwise
+	// the dynamite(unlit) would explode
+	if(ent->client->ps.weapon != WP_DYNAMITE && ent->client->ps.weapon != WP_MOLOTOV)
+		ent->client->ps.stats[STAT_WP_MODE] = 0;
+
+	if(item->giTag == WP_DYNAMITE && item->giType == IT_WEAPON){
+		return fire_dynamite( ent, ent->s.pos.trBase, velocity, 50);
+	} else if (item->giTag == WP_MOLOTOV && item->giType == IT_WEAPON
+		&& ent->client->ps.stats[STAT_WP_MODE] < 0){
+		return fire_molotov( ent, ent->s.pos.trBase, velocity, 50);
+	} else
+		return LaunchItem( item, ent->s.pos.trBase, velocity, FL_DROPPED_ITEM );
+#endif
 }
 
 
@@ -659,45 +916,100 @@ void FinishSpawningItem( gentity_t *ent ) {
 	trace_t		tr;
 	vec3_t		dest;
 
+#ifndef SMOKINGUNS
 	VectorSet( ent->r.mins, -ITEM_RADIUS, -ITEM_RADIUS, -ITEM_RADIUS );
 	VectorSet( ent->r.maxs, ITEM_RADIUS, ITEM_RADIUS, ITEM_RADIUS );
+#else
+	vec3_t		mins, maxs;
+
+	VectorSet( mins, -8, -8, -4 );
+	VectorSet( maxs, 8, 8, 21.63f );
+
+	//mins and maxs is now set by G_SetItemBox
+	G_SetItemBox( ent );
+#endif
 
 	ent->s.eType = ET_ITEM;
 	ent->s.modelindex = ent->item - bg_itemlist;		// store item number in modelindex
 	ent->s.modelindex2 = 0; // zero indicates this isn't a dropped item
 
 	ent->r.contents = CONTENTS_TRIGGER;
+
+#ifdef SMOKINGUNS
+	if(ent->item->giTag == WP_DYNAMITE && ent->item->giType == IT_WEAPON)
+		ent->r.contents = CONTENTS_EXPLOSIVE;
+#endif
+
 	ent->touch = Touch_Item;
 	// using an item causes it to respawn
 	ent->use = Use_Item;
 
+#ifndef SMOKINGUNS
 	if ( ent->spawnflags & 1 ) {
 		// suspended
 		G_SetOrigin( ent, ent->s.origin );
 	} else {
+#else
+	if(ent->flags & FL_BUY_ITEM){
+		//only to be being bought not to sit around
+		G_SetOrigin( ent, ent->s.origin );
+		return;
+	}
+#endif
+
 		// drop to floor
 		VectorSet( dest, ent->s.origin[0], ent->s.origin[1], ent->s.origin[2] - 4096 );
 		trap_Trace( &tr, ent->s.origin, ent->r.mins, ent->r.maxs, dest, ent->s.number, MASK_SOLID );
+
 		if ( tr.startsolid ) {
+#ifndef SMOKINGUNS
 			G_Printf ("FinishSpawningItem: %s startsolid at %s\n", ent->classname, vtos(ent->s.origin));
 			G_FreeEntity( ent );
 			return;
+#else
+			if(ent->item->giType == IT_POWERUP && ent->item->giTag == PW_GOLD){
+				trap_Trace( &tr, ent->s.origin, mins, maxs, dest, ent->s.number, MASK_SOLID );
+			}
+
+			if(tr.startsolid){
+				G_Printf ("FinishSpawningItem: %s startsolid at %s\n", ent->classname, vtos(ent->s.origin));
+				G_FreeEntity( ent );
+				return;
+			}
+#endif
 		}
 
 		// allow to ride movers
 		ent->s.groundEntityNum = tr.entityNum;
 
 		G_SetOrigin( ent, tr.endpos );
-	}
 
-	// team members and targeted items aren't present at start
-	if ( ( ent->flags & FL_TEAMMEMBER ) || ent->targetname ) {
+#ifndef SMOKINGUNS
+	}
+#else
+		VectorCopy(ent->r.currentOrigin, ent->s.pos.trBase);
+		VectorCopy(ent->r.currentAngles, ent->s.apos.trBase);
+
+	if(ent->item->giType == IT_POWERUP && ent->item->giTag == PW_GOLD){
+		if(g_gametype.integer != GT_BR){
+			if(ent->count <= 0)
+				ent->count = 10;
+
+			ent->s.time2 = ent->count;
+			ent->s.apos.trBase[YAW] = ent->r.currentAngles[YAW] = rand()%360;
+		}
+	}
+#endif
+
+	// team slaves and targeted items aren't present at start
+	if ( ( ent->flags & FL_TEAMSLAVE ) || ent->targetname ) {
 		ent->s.eFlags |= EF_NODRAW;
 		ent->r.contents = 0;
 		return;
 	}
 
 	// powerups don't spawn in for a while
+#ifndef SMOKINGUNS
 	if ( ent->item->giType == IT_POWERUP ) {
 		float	respawn;
 
@@ -708,6 +1020,7 @@ void FinishSpawningItem( gentity_t *ent ) {
 		ent->think = RespawnItem;
 		return;
 	}
+#endif
 
 
 	trap_LinkEntity (ent);
@@ -726,6 +1039,7 @@ void G_CheckTeamItems( void ) {
 	// Set up team stuff
 	Team_InitGame();
 
+#ifndef SMOKINGUNS
 	if( g_gametype.integer == GT_CTF ) {
 		gitem_t	*item;
 
@@ -798,6 +1112,7 @@ void G_CheckTeamItems( void ) {
 		}
 	}
 #endif
+#endif
 }
 
 /*
@@ -806,6 +1121,34 @@ ClearRegisteredItems
 ==============
 */
 void ClearRegisteredItems( void ) {
+#ifdef SMOKINGUNS
+	int i;
+	memset( itemRegistered, 0, sizeof( itemRegistered ) );
+
+	// players always start with the base weapon
+	for(i = WP_KNIFE; i < WP_NUM_WEAPONS; i++){
+
+		if(g_gametype.integer == GT_DUEL && bg_weaponlist[i].wp_sort != WPS_PISTOL
+			&& i != WP_KNIFE)
+			continue;
+
+		RegisterItem(BG_FindItemForWeapon( i ));
+	}
+
+	// additional items
+	if(g_gametype.integer != GT_DUEL){
+		RegisterItem( BG_FindItemForClassname( "item_scope" ) );
+		RegisterItem( BG_FindItemForClassname( "item_boiler_plate" ) );
+		RegisterItem( BG_FindItemForClassname( "item_belt" ) );
+	}
+
+	// money-bag for bank robbery
+	if(g_gametype.integer == GT_BR)
+		RegisterItem( BG_FindItemForClassname( "item_money" ) );
+	else if(g_gametype.integer != GT_RTP)
+		RegisterItem( BG_FindItemForClassname( "pickup_money" ) );
+
+#else
 	memset( itemRegistered, 0, sizeof( itemRegistered ) );
 
 	// players always start with the base weapon
@@ -816,6 +1159,7 @@ void ClearRegisteredItems( void ) {
 		RegisterItem( BG_FindItem( "Red Cube" ) );
 		RegisterItem( BG_FindItem( "Blue Cube" ) );
 	}
+#endif
 #endif
 }
 
@@ -899,6 +1243,7 @@ void G_SpawnItem (gentity_t *ent, gitem_t *item) {
 	ent->nextthink = level.time + FRAMETIME * 2;
 	ent->think = FinishSpawningItem;
 
+#ifndef SMOKINGUNS
 	ent->physicsBounce = 0.50;		// items are bouncy
 
 	if ( item->giType == IT_POWERUP ) {
@@ -910,6 +1255,9 @@ void G_SpawnItem (gentity_t *ent, gitem_t *item) {
 	if ( item->giType == IT_PERSISTANT_POWERUP ) {
 		ent->s.generic1 = ent->spawnflags;
 	}
+#endif
+#else
+	ent->physicsBounce = 0.30f;		// items are bouncy
 #endif
 }
 
@@ -984,7 +1332,7 @@ void G_RunItem( gentity_t *ent ) {
 	} else {
 		mask = MASK_PLAYERSOLID & ~CONTENTS_BODY;//MASK_SOLID;
 	}
-	trap_Trace( &tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, origin, 
+	trap_Trace( &tr, ent->r.currentOrigin, ent->r.mins, ent->r.maxs, origin,
 		ent->r.ownerNum, mask );
 
 	VectorCopy( tr.endpos, ent->r.currentOrigin );
@@ -1001,6 +1349,11 @@ void G_RunItem( gentity_t *ent ) {
 	if ( tr.fraction == 1 ) {
 		return;
 	}
+
+	// check later if object has been removed in which knife stucks into
+#ifdef SMOKINGUNS
+	VectorCopy(origin, ent->s.origin2);
+#endif
 
 	// if it is in a nodrop volume, remove it
 	contents = trap_PointContents( ent->r.currentOrigin, -1 );

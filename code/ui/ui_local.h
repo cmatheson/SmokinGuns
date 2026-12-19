@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -32,21 +34,32 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 // global display context
 
+#ifdef SMOKINGUNS
+extern vmCvar_t	ui_specifyAddress;
+#endif
+
 extern vmCvar_t	ui_ffa_fraglimit;
 extern vmCvar_t	ui_ffa_timelimit;
 
+#ifndef SMOKINGUNS
 extern vmCvar_t	ui_tourney_fraglimit;
 extern vmCvar_t	ui_tourney_timelimit;
+#else
+extern vmCvar_t	ui_duel_fraglimit;
+extern vmCvar_t	ui_duel_timelimit;
+#endif
 
 extern vmCvar_t	ui_team_fraglimit;
 extern vmCvar_t	ui_team_timelimit;
 extern vmCvar_t	ui_team_friendly;
 
+#ifndef SMOKINGUNS
 extern vmCvar_t	ui_ctf_capturelimit;
 extern vmCvar_t	ui_ctf_timelimit;
 extern vmCvar_t	ui_ctf_friendly;
 
 extern vmCvar_t	ui_arenasFile;
+#endif
 extern vmCvar_t	ui_botsFile;
 extern vmCvar_t	ui_spScores1;
 extern vmCvar_t	ui_spScores2;
@@ -143,15 +156,15 @@ extern vmCvar_t ui_serverStatusTimeOut;
 #define	MAX_EDIT_LINE			256
 
 #define MAX_MENUDEPTH			8
-#define MAX_MENUITEMS			96
+#define MAX_MENUITEMS			128
 
 #define MTYPE_NULL				0
-#define MTYPE_SLIDER			1	
+#define MTYPE_SLIDER			1
 #define MTYPE_ACTION			2
 #define MTYPE_SPINCONTROL		3
 #define MTYPE_FIELD				4
 #define MTYPE_RADIOBUTTON		5
-#define MTYPE_BITMAP			6	
+#define MTYPE_BITMAP			6
 #define MTYPE_TEXT				7
 #define MTYPE_SCROLLLIST		8
 #define MTYPE_PTEXT				9
@@ -233,7 +246,7 @@ typedef struct
 	mfield_t		field;
 } menufield_s;
 
-typedef struct 
+typedef struct
 {
 	menucommon_s generic;
 
@@ -252,13 +265,13 @@ typedef struct
 	int curvalue;
 	int	numitems;
 	int	top;
-		
+
 	const char **itemnames;
 
 	int width;
 	int height;
 	int	columns;
-	int	separation;
+	int	seperation;
 } menulist_s;
 
 typedef struct
@@ -275,7 +288,7 @@ typedef struct
 typedef struct
 {
 	menucommon_s	generic;
-	char*			focuspic;	
+	char*			focuspic;
 	char*			errorpic;
 	qhandle_t		shader;
 	qhandle_t		focusshader;
@@ -306,11 +319,13 @@ extern void			Bitmap_Init( menubitmap_s *b );
 extern void			Bitmap_Draw( menubitmap_s *b );
 extern void			ScrollList_Draw( menulist_s *l );
 extern sfxHandle_t	ScrollList_Key( menulist_s *l, int key );
+#ifndef SMOKINGUNS
 extern sfxHandle_t	menu_in_sound;
 extern sfxHandle_t	menu_move_sound;
 extern sfxHandle_t	menu_out_sound;
 extern sfxHandle_t	menu_buzz_sound;
 extern sfxHandle_t	menu_null_sound;
+#endif
 extern sfxHandle_t	weaponChangeSound;
 extern vec4_t		menu_text_color;
 extern vec4_t		menu_grayed_color;
@@ -329,7 +344,7 @@ extern vec4_t		color_dim;
 extern vec4_t		name_color;
 extern vec4_t		list_color;
 extern vec4_t		listbar_color;
-extern vec4_t		text_color_disabled; 
+extern vec4_t		text_color_disabled;
 extern vec4_t		text_color_normal;
 extern vec4_t		text_color_highlight;
 
@@ -359,7 +374,6 @@ int UI_AdjustTimeByGame(int time);
 void UI_ShowPostGame(qboolean newHigh);
 void UI_ClearScores( void );
 void UI_LoadArenas(void);
-void UI_LoadArenasIntoMapList(void);
 
 //
 // ui_menu.c
@@ -534,9 +548,6 @@ typedef struct {
 
 	animation_t		animations[MAX_TOTALANIMATIONS];
 
-	qboolean		fixedlegs;		// true if legs yaw is always the same as torso yaw
-	qboolean		fixedtorso;		// true if torso never changes yaw
-
 	qhandle_t		weaponModel;
 	qhandle_t		barrelModel;
 	qhandle_t		flashModel;
@@ -572,33 +583,44 @@ typedef struct {
 } playerInfo_t;
 
 void UI_DrawPlayer( float x, float y, float w, float h, playerInfo_t *pi, int time );
+#ifndef SMOKINGUNS
 void UI_PlayerInfo_SetModel( playerInfo_t *pi, const char *model, const char *headmodel, char *teamName );
+#else
+void UI_PlayerInfo_SetModel( playerInfo_t *pi, const char *model );
+#endif
 void UI_PlayerInfo_SetInfo( playerInfo_t *pi, int legsAnim, int torsoAnim, vec3_t viewAngles, vec3_t moveAngles, weapon_t weaponNum, qboolean chat );
+#ifndef SMOKINGUNS
 qboolean UI_RegisterClientModelname( playerInfo_t *pi, const char *modelSkinName , const char *headName, const char *teamName);
+#else
+qboolean UI_RegisterClientModelname( playerInfo_t *pi, const char *modelSkinName);
+#endif
 
 //
 // ui_atoms.c
 //
 // this is only used in the old ui, the new ui has its own version
 typedef struct {
-	int					frametime;
-	int					realtime;
-	int					cursorx;
-	int					cursory;
-	glconfig_t 	glconfig;
+	int				frametime;
+	int				realtime;
+	int				cursorx;
+	int				cursory;
+	glconfig_t		glconfig;
 	qboolean		debug;
 	qhandle_t		whiteShader;
 	qhandle_t		menuBackShader;
 	qhandle_t		menuBackNoLogoShader;
 	qhandle_t		charset;
 	qhandle_t		charsetProp;
+#ifndef SMOKINGUNS
+// Tequila comment: Font glowing not used
 	qhandle_t		charsetPropGlow;
+#endif
 	qhandle_t		charsetPropB;
 	qhandle_t		cursor;
 	qhandle_t		rb_on;
 	qhandle_t		rb_off;
-	float				scale;
-	float				bias;
+	float			scale;
+	float			bias;
 	qboolean		demoversion;
 	qboolean		firstdraw;
 } uiStatic_t;
@@ -608,13 +630,20 @@ typedef struct {
 #define UI_NUMFX 7
 #define MAX_HEADS 64
 #define MAX_ALIASES 64
-#define MAX_HEADNAME  32
+#define MAX_HEADNAME 32
 #define MAX_TEAMS 64
 #define MAX_GAMETYPES 16
-#define MAX_MAPS MAX_ARENAS
+#define MAX_MAPS 128
+#define MAX_MAPCYCLES 16
 #define MAX_SPMAPS 16
 #define PLAYERS_PER_TEAM 5
+#ifndef MAX_PINGREQUESTS
+#ifndef SMOKINGUNS
 #define MAX_PINGREQUESTS		32
+#else
+#define MAX_PINGREQUESTS		16
+#endif
+#endif
 #define MAX_ADDRESSLENGTH		64
 #define MAX_HOSTNAMELENGTH		22
 #define MAX_MAPNAMELENGTH		16
@@ -640,12 +669,16 @@ typedef struct {
 
 
 typedef struct {
-  const char *name;
+	const char *name;
 	const char *imageName;
-  qhandle_t headImage;
+	qhandle_t headImage;
+#ifndef SMOKINGUNS
 	const char *base;
 	qboolean active;
 	int reference;
+#else
+	qboolean female;
+#endif
 } characterInfo;
 
 typedef struct {
@@ -655,27 +688,31 @@ typedef struct {
 } aliasInfo;
 
 typedef struct {
-  const char *teamName;
+	const char *teamName;
 	const char *imageName;
 	const char *teamMembers[TEAM_MEMBERS];
-  qhandle_t teamIcon;
-  qhandle_t teamIcon_Metal;
-  qhandle_t teamIcon_Name;
+	qhandle_t teamIcon;
+	qhandle_t teamIcon_Metal;
+	qhandle_t teamIcon_Name;
 	int cinematic;
 } teamInfo;
 
 typedef struct {
-  const char *gameType;
-  int gtEnum;
+	const char *gameType;
+	int gtEnum;
 } gameTypeInfo;
 
 typedef struct {
-  const char *mapName;
-  const char *mapLoadName;
+	const char *mapName;
+#ifdef SMOKINGUNS
+	const char *author;
+	const char *description[6];
+#endif
+	const char *mapLoadName;
 	const char *imageName;
 	const char *opponentName;
 	int teamMembers;
-  int typeBits;
+	int typeBits;
 	int cinematic;
 	int timeToBeat[MAX_GAMETYPES];
 	qhandle_t levelShot;
@@ -765,7 +802,7 @@ typedef struct {
 	qboolean newHighScore;
 	qboolean demoAvailable;
 	qboolean soundHighScore;
-	
+
 	int characterCount;
 	int botIndex;
 	characterInfo characterList[MAX_HEADS];
@@ -788,7 +825,7 @@ typedef struct {
 	int teamIndex;
 	int playerRefresh;
 	int playerIndex;
-	int playerNumber; 
+	int playerNumber;
 	qboolean teamLeader;
 	char playerNames[MAX_CLIENTS][MAX_NAME_LENGTH];
 	char teamNames[MAX_CLIENTS][MAX_NAME_LENGTH];
@@ -797,6 +834,9 @@ typedef struct {
 	int mapCount;
 	mapInfo mapList[MAX_MAPS];
 
+	char mapCycles[MAX_MAPCYCLES][MAX_NAME_LENGTH];
+	int mapCycleCount;
+	int mapCycleIndex;
 
 	int tierCount;
 	tierInfo tierList[MAX_TIERS];
@@ -841,7 +881,9 @@ typedef struct {
 	qhandle_t	q3HeadIcons[MAX_PLAYERMODELS];
 	int				q3SelectedHead;
 
+#ifndef SMOKINGUNS
 	int effectsColor;
+#endif
 
 	qboolean inGameLoad;
 
@@ -858,11 +900,11 @@ extern void			UI_Refresh( int realtime );
 extern qboolean		UI_ConsoleCommand( int realTime );
 extern float		UI_ClampCvar( float min, float max, float value );
 extern void			UI_DrawNamedPic( float x, float y, float width, float height, const char *picname );
-extern void			UI_DrawHandlePic( float x, float y, float w, float h, qhandle_t hShader ); 
+extern void			UI_DrawHandlePic( float x, float y, float w, float h, qhandle_t hShader );
 extern void			UI_FillRect( float x, float y, float width, float height, const float *color );
 extern void			UI_DrawRect( float x, float y, float width, float height, const float *color );
-extern void     UI_DrawTopBottom(float x, float y, float w, float h);
-extern void     UI_DrawSides(float x, float y, float w, float h);
+extern void			UI_DrawTopBottom(float x, float y, float w, float h);
+extern void			UI_DrawSides(float x, float y, float w, float h);
 extern void			UI_UpdateScreen( void );
 extern void			UI_SetColor( const float *rgba );
 extern void			UI_LerpColor(vec4_t a, vec4_t b, vec4_t c, float t);
@@ -918,7 +960,7 @@ void UI_SPSkillMenu_Cache( void );
 // ui_syscalls.c
 //
 void			trap_Print( const char *string );
-void			trap_Error(const char *string) Q_NO_RETURN;
+void			trap_Error(const char *string) __attribute__((noreturn));
 int				trap_Milliseconds( void );
 void			trap_Cvar_Register( vmCvar_t *vmCvar, const char *varName, const char *defaultValue, int flags );
 void			trap_Cvar_Update( vmCvar_t *vmCvar );
@@ -936,7 +978,7 @@ int				trap_FS_FOpenFile( const char *qpath, fileHandle_t *f, fsMode_t mode );
 void			trap_FS_Read( void *buffer, int len, fileHandle_t f );
 void			trap_FS_Write( const void *buffer, int len, fileHandle_t f );
 void			trap_FS_FCloseFile( fileHandle_t f );
-int				trap_FS_GetFileList(  const char *path, const char *extension, char *listbuf, int bufsize );
+int				trap_FS_GetFileList( const char *path, const char *extension, char *listbuf, int bufsize );
 int				trap_FS_Seek( fileHandle_t f, long offset, int origin ); // fsOrigin_t
 qhandle_t		trap_R_RegisterModel( const char *name );
 qhandle_t		trap_R_RegisterSkin( const char *name );
@@ -997,9 +1039,11 @@ void			trap_CIN_DrawCinematic (int handle);
 void			trap_CIN_SetExtents (int handle, int x, int y, int w, int h);
 int				trap_RealTime(qtime_t *qtime);
 void			trap_R_RemapShader( const char *oldShader, const char *newShader, const char *timeOffset );
+#ifndef SMOKINGUNS
 qboolean		trap_VerifyCDKey( const char *key, const char *chksum);
 
 void			trap_SetPbClStatus( int status );
+#endif
 
 //
 // ui_addbots.c
@@ -1080,7 +1124,7 @@ void UI_SetBestScore( int level, int score );
 int UI_TierCompleted( int levelWon );
 qboolean UI_ShowTierVideo( int tier );
 qboolean UI_CanShowTierVideo( int tier );
-int  UI_GetCurrentGame( void );
+int UI_GetCurrentGame( void );
 void UI_NewGame( void );
 void UI_LogAwardData( int award, int data );
 int UI_GetAwardLevel( int award );
@@ -1109,7 +1153,7 @@ void RankStatus_Cache( void );
 void UI_RankStatusMenu( void );
 
 
-// new ui 
+// new ui
 
 #define ASSET_BACKGROUND "uiBackground"
 

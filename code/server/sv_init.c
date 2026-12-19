@@ -444,7 +444,10 @@ void SV_SpawnServer( char *server, qboolean killBots ) {
 
 	// set nextmap to the same map, but it may be overriden
 	// by the game startup or another console command
+	// Smokin' Guns: don't clobber nextmap (breaks map rotation)
+#ifndef SMOKINGUNS
 	Cvar_Set( "nextmap", "map_restart 0");
+#endif
 //	Cvar_Set( "nextmap", va("map %s", server) );
 
 	for (i=0 ; i<sv_maxclients->integer ; i++) {

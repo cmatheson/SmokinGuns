@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2013 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -26,46 +28,56 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // q_shared.h -- included first by ALL program modules.
 // A user mod should never modify this file
 
-#ifdef STANDALONE
-  #define PRODUCT_NAME				"iofoo3"
-  #define BASEGAME					"foobar"
-  #define CLIENT_WINDOW_TITLE		"changeme"
-  #define CLIENT_WINDOW_MIN_TITLE	"changeme2"
-  #define HOMEPATH_NAME_UNIX_LEGACY	".foo"
-  #define HOMEPATH_NAME				"FooBar"
-  #define GAMENAME_FOR_MASTER		"foobar"	// must NOT contain whitespace
-  #define CINEMATICS_LOGO		"foologo.roq"
-  #define CINEMATICS_INTRO		"intro.roq"
-//  #define LEGACY_PROTOCOL	// You probably don't need this for your standalone game
-//  #define PROTOCOL_HANDLER		"foobar"
-  #define CONFIG_PREFIX			"fooconfig"
-#else
-  #define PRODUCT_NAME				"ioq3"
-  #define BASEGAME					"baseq3"
-  #define CLIENT_WINDOW_TITLE		"ioquake3"
-  #define CLIENT_WINDOW_MIN_TITLE	"ioq3"
-  #define HOMEPATH_NAME_UNIX_LEGACY	".q3a"
-  #define HOMEPATH_NAME				"Quake3"
-  #define GAMENAME_FOR_MASTER		"Quake3Arena"
-  #define CINEMATICS_LOGO		"idlogo.RoQ"
-  #define CINEMATICS_INTRO		"intro.RoQ"
-  #define LEGACY_PROTOCOL
-  #define PROTOCOL_HANDLER		"quake3"
-  #define CONFIG_PREFIX			"q3config"
+#ifndef SMOKINGUNS
+#define SMOKINGUNS
 #endif
 
-// Heartbeat for dpmaster protocol. You shouldn't change this unless you know what you're doing
-#define HEARTBEAT_FOR_MASTER		"DarkPlaces"
+// Smokin' Guns is a standalone game
+#ifdef MISSIONPACK
+#undef MISSIONPACK
+#endif
+#ifndef STANDALONE
+#define STANDALONE
+#endif
+
+#define PRODUCT_NAME				"Smokin' Guns"
+#define PRODUCT_SHORTNAME			"SmokinGuns"
+#define PRODUCT_URL				"http://www.smokin-guns.org"
+#define BASEGAME					"smokinguns"
+// SDK_BASEGAME: the old baseq3/pak0.pk3 shipped with Smokin' Guns
+#define SDK_BASEGAME				"baseq3"
+#define CLIENT_WINDOW_TITLE		PRODUCT_NAME
+#define CLIENT_WINDOW_MIN_TITLE	"SG"
+#define HOMEPATH_NAME_UNIX_LEGACY	".smokinguns"
+#define HOMEPATH_NAME				"SmokinGuns"
+#define GAMENAME_FOR_MASTER		"smokinguns"
+#define CINEMATICS_LOGO			"idlogo.RoQ"
+#define CINEMATICS_INTRO			"intro.RoQ"
+#define CONFIG_PREFIX				"smokinguns"
+
+// Heartbeat for dpmaster protocol.
+#define HEARTBEAT_FOR_MASTER		GAMENAME_FOR_MASTER
 
 // When com_gamename is LEGACY_MASTER_GAMENAME, use quake3 master protocol.
-// You shouldn't change this unless you know what you're doing
 #define LEGACY_MASTER_GAMENAME		"Quake3Arena"
 #define LEGACY_HEARTBEAT_FOR_MASTER	"QuakeArena-1"
 
-#define BASETA				"missionpack"
-
+// PRODUCT_VERSION will be used for sg_version cvar
 #ifndef PRODUCT_VERSION
-  #define PRODUCT_VERSION "1.36"
+  #define PRODUCT_VERSION	"2.0"
+#endif
+#ifndef PRODUCT_RELEASE
+  #define PRODUCT_RELEASE	__DATE__
+#endif
+
+//unlagged - lag simulation #2
+#define MAX_LATENT_CMDS 64
+
+#define AKIMBO
+
+#if defined Q3_VM || defined QAGAME || defined CGAME || defined UI
+// activate Smokin' Guns MOD only features
+#define SMOKINGUNS_MOD
 #endif
 
 #ifndef PRODUCT_DATE
@@ -235,11 +247,11 @@ typedef int		clipHandle_t;
 #define	MAX_TOKEN_CHARS		1024	// max length of an individual token
 
 #define	MAX_INFO_STRING		1024
-#define	MAX_INFO_KEY		  1024
+#define	MAX_INFO_KEY		1024
 #define	MAX_INFO_VALUE		1024
 
 #define	BIG_INFO_STRING		8192  // used for system info key only
-#define	BIG_INFO_KEY		  8192
+#define	BIG_INFO_KEY		8192
 #define	BIG_INFO_VALUE		8192
 
 
@@ -297,7 +309,11 @@ typedef enum {
 
 #define PROP_GAP_WIDTH			3
 #define PROP_SPACE_WIDTH		8
+#ifndef SMOKINGUNS
 #define PROP_HEIGHT				27
+#else
+#define PROP_HEIGHT				24
+#endif
 #define PROP_SMALL_SIZE_SCALE	0.75
 
 #define BLINK_DIVISOR			200
@@ -366,6 +382,15 @@ typedef	int	fixed16_t;
 #define M_PI		3.14159265358979323846f	// matches value in gcc v2 math.h
 #endif
 
+#ifdef SMOKINGUNS
+#ifndef M_PI_2
+#define M_PI_2		1.57079632679489661923f
+#endif
+#ifndef M_2xPI
+#define M_2xPI		6.28318530717958647692f
+#endif
+#endif
+
 #define NUMVERTEXNORMALS	162
 extern	vec3_t	bytedirs[NUMVERTEXNORMALS];
 
@@ -401,19 +426,22 @@ extern	vec4_t		colorDkGrey;
 #define Q_COLOR_ESCAPE	'^'
 qboolean Q_IsColorString(const char *p);  // ^[0-9a-zA-Z]
 
-#define COLOR_BLACK	'0'
-#define COLOR_RED	'1'
-#define COLOR_GREEN	'2'
+#define COLOR_BIT_MASK	0x1f
+#define NUM_COLORS		( COLOR_BIT_MASK + 1 )
+
+#define COLOR_BLACK		'0'
+#define COLOR_RED		'1'
+#define COLOR_GREEN		'2'
 #define COLOR_YELLOW	'3'
-#define COLOR_BLUE	'4'
-#define COLOR_CYAN	'5'
+#define COLOR_BLUE		'4'
+#define COLOR_CYAN		'5'
 #define COLOR_MAGENTA	'6'
 #define COLOR_WHITE	'7'
-#define ColorIndexForNumber(c) ((c) & 0x07)
+#define ColorIndexForNumber(c) ((c) & COLOR_BIT_MASK)
 #define ColorIndex(c) (ColorIndexForNumber((c) - '0'))
 
 #define S_COLOR_BLACK	"^0"
-#define S_COLOR_RED	"^1"
+#define S_COLOR_RED		"^1"
 #define S_COLOR_GREEN	"^2"
 #define S_COLOR_YELLOW	"^3"
 #define S_COLOR_BLUE	"^4"
@@ -421,7 +449,7 @@ qboolean Q_IsColorString(const char *p);  // ^[0-9a-zA-Z]
 #define S_COLOR_MAGENTA	"^6"
 #define S_COLOR_WHITE	"^7"
 
-extern vec4_t	g_color_table[8];
+extern vec4_t	g_color_table[NUM_COLORS];
 
 #define	MAKERGB( v, r, g, b ) v[0]=r;v[1]=g;v[2]=b
 #define	MAKERGBA( v, r, g, b, a ) v[0]=r;v[1]=g;v[2]=b;v[3]=a
@@ -497,7 +525,7 @@ int Q_isnan(float x);
 static ID_INLINE float Q_rsqrt( float number ) {
 		float x = 0.5f * number;
                 float y;
-#ifdef __GNUC__            
+#ifdef __GNUC__
                 asm("frsqrte %0,%1" : "=f" (y) : "f" (number));
 #else
 		y = __frsqrte( number );
@@ -505,10 +533,10 @@ static ID_INLINE float Q_rsqrt( float number ) {
 		return y * (1.5f - (x * y * y));
 	}
 
-#ifdef __GNUC__            
+#ifdef __GNUC__
 static ID_INLINE float Q_fabs(float x) {
     float abs_x;
-    
+
     asm("fabs %0,%1" : "=f" (abs_x) : "f" (x));
     return abs_x;
 }
@@ -522,6 +550,11 @@ float Q_rsqrt( float f );		// reciprocal square root
 #endif
 
 #define SQRTFAST( x ) ( (x) * Q_rsqrt( x ) )
+
+#ifdef SMOKINGUNS
+// Joe Kari: for consistencies... (I never remember this SQRTFAST...)
+#define Q_sqrt( x ) ( (x) * Q_rsqrt( x ) )
+#endif
 
 signed char ClampChar( int i );
 signed short ClampShort( int i );
@@ -571,6 +604,13 @@ typedef struct {
 #define QuatCopy(a,b)			((b)[0]=(a)[0],(b)[1]=(a)[1],(b)[2]=(a)[2],(b)[3]=(a)[3])
 
 #define	SnapVector(v) {v[0]=((int)(v[0]));v[1]=((int)(v[1]));v[2]=((int)(v[2]));}
+#ifdef SMOKINGUNS
+//unlagged - attack prediction #3
+// moved from g_weapon.c
+void SnapVectorTowards( vec3_t v, vec3_t to );
+//unlagged - attack prediction #3
+#endif
+
 // just in case you don't want to use the macros
 vec_t _DotProduct( const vec3_t v1, const vec3_t v2 );
 void _VectorSubtract( const vec3_t veca, const vec3_t vecb, vec3_t out );
@@ -592,7 +632,7 @@ void AddPointToBounds( const vec3_t v, vec3_t mins, vec3_t maxs );
 static ID_INLINE int VectorCompare( const vec3_t v1, const vec3_t v2 ) {
 	if (v1[0] != v2[0] || v1[1] != v2[1] || v1[2] != v2[2]) {
 		return 0;
-	}			
+	}
 	return 1;
 }
 
@@ -701,12 +741,18 @@ void	AnglesSubtract( vec3_t v1, vec3_t v2, vec3_t v3 );
 float AngleNormalize360 ( float angle );
 float AngleNormalize180 ( float angle );
 float AngleDelta ( float angle1, float angle2 );
+#ifdef SMOKINGUNS
+void AnglesNormalize180 (vec3_t angles);
+#endif
 
 qboolean PlaneFromPoints( vec4_t plane, const vec3_t a, const vec3_t b, const vec3_t c );
 void ProjectPointOnPlane( vec3_t dst, const vec3_t p, const vec3_t normal );
 void RotatePointAroundVector( vec3_t dst, const vec3_t dir, const vec3_t point, float degrees );
 void RotateAroundDirection( vec3_t axis[3], float yaw );
 void MakeNormalVectors( const vec3_t forward, vec3_t right, vec3_t up );
+#ifdef SMOKINGUNS
+void RotateVectorAroundVector( vec3_t origin, vec3_t angles, vec3_t point);
+#endif
 // perpendicular vector could be replaced by this
 
 //int	PlaneTypeForNormal (vec3_t normal);
@@ -1041,7 +1087,7 @@ typedef struct {
 // in order from highest priority to lowest
 // if none of the catchers are active, bound key strings will be executed
 #define KEYCATCH_CONSOLE		0x0001
-#define	KEYCATCH_UI					0x0002
+#define	KEYCATCH_UI				0x0002
 #define	KEYCATCH_MESSAGE		0x0004
 #define	KEYCATCH_CGAME			0x0008
 
@@ -1082,6 +1128,10 @@ typedef enum {
 #define	MAX_CLIENTS			64		// absolute limit
 #define MAX_LOCATIONS		64
 
+#ifdef SMOKINGUNS
+#define MAX_MAPPARTS		32		// used in duel
+#endif
+
 #define	GENTITYNUM_BITS		10		// don't need to send any more
 #define	MAX_GENTITIES		(1<<GENTITYNUM_BITS)
 
@@ -1117,9 +1167,16 @@ typedef struct {
 
 // bit field limits
 #define	MAX_STATS				16
+#ifndef SMOKINGUNS_MOD
 #define	MAX_PERSISTANT			16
 #define	MAX_POWERUPS			16
-#define	MAX_WEAPONS				16		
+#define	MAX_WEAPONS				16
+#else
+// Must be changed for Smokin' Guns MOD
+#define	MAX_PERSISTANT			10
+#define	MAX_POWERUPS			13
+#define	MAX_WEAPONS				21
+#endif
 
 #define	MAX_PS_EVENTS			2
 
@@ -1193,14 +1250,30 @@ typedef struct playerState_s {
 	int			powerups[MAX_POWERUPS];	// level.time that the powerup runs out
 	int			ammo[MAX_WEAPONS];
 
+#ifdef SMOKINGUNS_MOD	// Only used by SG mod
+	// stats for 2nd weapon
+	int			weapon2;
+	int			weapon2state;// important to be here because of PERS_SCORE
+	int			weapon2Time;
+
+	int			weaponAnim;
+	int			weapon2Anim;
+#endif
 	int			generic1;
 	int			loopSound;
+#ifndef SMOKINGUNS_MOD	// Not used by SG mod
 	int			jumppad_ent;	// jumppad entity hit this frame
+#endif
 
 	// not communicated over the net at all
 	int			ping;			// server to game info for scoreboard
+#ifdef SMOKINGUNS_MOD	// Only used by SG mod
+	int			oldbuttons;
+#endif
 	int			pmove_framecount;
+#ifndef SMOKINGUNS_MOD	// Not used by SG mod
 	int			jumppad_frame;
+#endif
 	int			entityEventSequence;
 } playerState_t;
 
@@ -1221,6 +1294,7 @@ typedef struct playerState_s {
 										// only generate a small move value for that frame
 										// walking will use different animations and
 										// won't generate footsteps
+#ifndef SMOKINGUNS
 #define BUTTON_AFFIRMATIVE	32
 #define	BUTTON_NEGATIVE		64
 
@@ -1228,6 +1302,16 @@ typedef struct playerState_s {
 #define BUTTON_GUARDBASE	256
 #define BUTTON_PATROL		512
 #define BUTTON_FOLLOWME		1024
+#else
+#define	BUTTON_RELOAD		32
+#define	BUTTON_ALT_ATTACK	64
+#define BUTTON_ACTIVATE		128
+#define BUTTON_BUYMENU		256			// +button8/-button8, open/close the buy menu
+#define BUTTON_CHOOSE_CANCEL 8192		// +button13, cancel weapon choose mode
+#define BUTTON_CHOOSE_MODE	16384		// +button14, to notify the server that the client
+#endif									// is in weapon choose mode, meaning that the
+										// next +attack press will be to select weapon,
+										// not to fire the gun
 
 #define	BUTTON_ANY			2048			// any key whatsoever
 
@@ -1239,7 +1323,7 @@ typedef struct usercmd_s {
 	int				serverTime;
 	int				angles[3];
 	int 			buttons;
-	byte			weapon;           // weapon 
+	byte			weapon;           // weapon
 	signed char	forwardmove, rightmove, upmove;
 } usercmd_t;
 
@@ -1254,7 +1338,13 @@ typedef enum {
 	TR_LINEAR,
 	TR_LINEAR_STOP,
 	TR_SINE,					// value = base + sin( time / duration ) * delta
+#ifndef SMOKINGUNS
 	TR_GRAVITY
+#else
+	TR_GRAVITY,
+	TR_GRAVITY_LOW,
+	TR_GRAVITY_LOW2
+#endif
 } trType_t;
 
 typedef struct {
@@ -1314,12 +1404,13 @@ typedef struct entityState_s {
 	int		torsoAnim;		// mask off ANIM_TOGGLEBIT
 
 	int		generic1;
+
 } entityState_t;
 
 typedef enum {
 	CA_UNINITIALIZED,
 	CA_DISCONNECTED, 	// not talking to a server
-	CA_AUTHORIZING,		// not used any more, was checking cd key 
+	CA_AUTHORIZING,		// not used any more, was checking cd key
 	CA_CONNECTING,		// sending request packets to the server
 	CA_CHALLENGING,		// sending challenge packets to the server
 	CA_CONNECTED,		// netchan_t established, getting gamestate
@@ -1329,7 +1420,7 @@ typedef enum {
 	CA_CINEMATIC		// playing a cinematic or a static pic, not connected to a server
 } connstate_t;
 
-// font support 
+// font support
 
 #define GLYPH_START 0
 #define GLYPH_END 255

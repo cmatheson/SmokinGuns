@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2012 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -55,9 +57,31 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "inv.h"
 #include "syn.h"
 
+#ifndef MAX_PATH
+#define MAX_PATH		144
+#endif
+
 
 //bot states
 bot_state_t	*botstates[MAX_CLIENTS];
+
+/*
+ * v20-Uebersicht:
+ * ai_main.c besitzt die Bot-Zustaende, registriert/aktualisiert alle neuen
+ * Cvars und erzeugt die BRDBG-Zeilen. BotAI_GetBotState() ist der kontrollierte
+ * Zugriff fuer die Lawmen-Verfolgung: Ein Verteidiger kann dadurch den
+ * naechsten Escape-Wegpunkt eines Bot-Geldtraegers uebernehmen. Die Debug-
+ * Ausgabe ist rein beobachtend und veraendert keine Entscheidung.
+ */
+
+#ifdef SMOKINGUNS
+bot_state_t *BotAI_GetBotState(int client){
+	if(client < 0 || client >= MAX_CLIENTS || !botstates[client] ||
+		!botstates[client]->inuse)
+		return NULL;
+	return botstates[client];
+}
+#endif
 //number of bots
 int numbots;
 //floating point time
@@ -75,6 +99,21 @@ vmCvar_t bot_pause;
 vmCvar_t bot_report;
 vmCvar_t bot_testsolid;
 vmCvar_t bot_testclusters;
+vmCvar_t bot_brdebug;
+vmCvar_t bot_brdebug_client;
+vmCvar_t bot_brdebug_interval;
+vmCvar_t bot_br_buy_dynamite;
+vmCvar_t bot_br_teamplan;
+vmCvar_t bot_br_freeze_defenders;
+vmCvar_t bot_enemy_lock_time;
+vmCvar_t bot_gatling_tactics;
+vmCvar_t bot_gatling_flank_distance;
+vmCvar_t bot_gatling_hold_time;
+vmCvar_t bot_gatling_max_team;
+vmCvar_t bot_gatling_debug;
+vmCvar_t bot_sniper_tactics;
+vmCvar_t bot_hearing;
+vmCvar_t bot_hearing_wallfire;
 vmCvar_t bot_developer;
 vmCvar_t bot_interbreedchar;
 vmCvar_t bot_interbreedbots;
@@ -83,6 +122,86 @@ vmCvar_t bot_interbreedwrite;
 
 
 void ExitLevel( void );
+
+#ifdef SMOKINGUNS
+static void BotBRDebugFlags(bot_state_t *bs, char *out, int size) {
+	out[0] = '\0';
+	if (bs->flags & BFL_MONEY)    Q_strcat(out, size, " MONEY");
+	if (bs->flags & BFL_ESCAPE)   Q_strcat(out, size, " ESCAPE");
+	if (bs->flags & BFL_ACTIVATE) Q_strcat(out, size, " ACTIVATE");
+	if (bs->flags & BFL_SEEK)     Q_strcat(out, size, " SEEK");
+	if (bs->flags & BFL_AVOID)    Q_strcat(out, size, " AVOID");
+	if (bs->flags & BFL_RETREAT)  Q_strcat(out, size, " RETREAT");
+	if (bs->flags & BFL_NOGOAL)   Q_strcat(out, size, " NOGOAL");
+	if (!out[0]) Q_strncpyz(out, " none", size);
+}
+
+static void BotBRDebugThink(bot_state_t *bs) {
+	static int nextPrint[MAX_CLIENTS];
+	bot_goal_t goal;
+	char goalname[128], flags[128], classname[64];
+	const char *role;
+	int interval, haveGoal, gold, activateEnt, activateWeapon;
+
+	if (!bot_brdebug.integer || g_gametype.integer != GT_BR) return;
+	if (bot_brdebug_client.integer >= 0 &&
+		bot_brdebug_client.integer != bs->client) return;
+
+	interval = bot_brdebug_interval.integer;
+	if (interval < 100) interval = 100;
+	if (level.time < nextPrint[bs->client]) return;
+	nextPrint[bs->client] = level.time + interval;
+
+	memset(&goal, 0, sizeof(goal));
+	goal.entitynum = -1;
+	goalname[0] = classname[0] = '\0';
+	haveGoal = trap_BotGetTopGoal(bs->gs, &goal);
+	if (!haveGoal && (bs->flags & BFL_SEEK) && bs->teamgoal.areanum) {
+		memcpy(&goal, &bs->teamgoal, sizeof(goal));
+		haveGoal = qtrue;
+		Q_strncpyz(goalname, "direct_br_goal", sizeof(goalname));
+	}
+
+	if (haveGoal) {
+		if (!goalname[0])
+			trap_BotGoalName(goal.number, goalname, sizeof(goalname));
+		if (goal.entitynum >= 0 && goal.entitynum < MAX_GENTITIES &&
+			g_entities[goal.entitynum].inuse &&
+			g_entities[goal.entitynum].classname) {
+			Q_strncpyz(classname, g_entities[goal.entitynum].classname, sizeof(classname));
+		} else {
+			Q_strncpyz(classname, "-", sizeof(classname));
+		}
+	} else {
+		Q_strncpyz(goalname, "-", sizeof(goalname));
+		Q_strncpyz(classname, "-", sizeof(classname));
+	}
+
+	BotBRDebugFlags(bs, flags, sizeof(flags));
+	role = bs->cur_ps.persistant[PERS_ROBBER] ? "OUTLAW" : "LAWMAN";
+	gold = bs->cur_ps.powerups[PW_GOLD] ? 1 : 0;
+	activateEnt = -1;
+	activateWeapon = 0;
+	if (bs->activatestack) {
+		activateEnt = bs->activatestack->goal.entitynum;
+		activateWeapon = bs->activatestack->weapon;
+	}
+
+	G_Printf(
+		"BRDBG c=%d role=%s area=%d pos=(%.0f %.0f %.0f) "
+		"vel=(%.0f %.0f %.0f) ltg=%d ltgT=%.1f nbgT=%.1f "
+		"goal=%d/%s/%s goalArea=%d enemy=%d lock=%.1f gold=%d "
+		"flags=[%s ] route=%d actEnt=%d actWpn=%d\n",
+		bs->client, role, bs->areanum,
+		bs->origin[0], bs->origin[1], bs->origin[2],
+		bs->velocity[0], bs->velocity[1], bs->velocity[2],
+		bs->ltgtype, bs->ltg_time, bs->nbg_time,
+		goal.entitynum, classname, goalname, goal.areanum,
+		bs->enemy, bs->enemy_lock_time, gold, flags,
+		bs->orientation.route_role, activateEnt, activateWeapon
+	);
+}
+#endif
 
 
 /*
@@ -135,7 +254,11 @@ BotAI_Trace
 void BotAI_Trace(bsp_trace_t *bsptrace, vec3_t start, vec3_t mins, vec3_t maxs, vec3_t end, int passent, int contentmask) {
 	trace_t trace;
 
+#ifndef SMOKINGUNS
 	trap_Trace(&trace, start, mins, maxs, end, passent, contentmask);
+#else
+	trap_Trace_New(&trace, start, mins, maxs, end, passent, contentmask);
+#endif
 	//copy the trace information
 	bsptrace->allsolid = trace.allsolid;
 	bsptrace->startsolid = trace.startsolid;
@@ -145,12 +268,15 @@ void BotAI_Trace(bsp_trace_t *bsptrace, vec3_t start, vec3_t mins, vec3_t maxs, 
 	VectorCopy(trace.plane.normal, bsptrace->plane.normal);
 	bsptrace->plane.signbits = trace.plane.signbits;
 	bsptrace->plane.type = trace.plane.type;
-	bsptrace->surface.value = 0;
-	bsptrace->surface.flags = trace.surfaceFlags;
+	bsptrace->surface.value = trace.surfaceFlags;
 	bsptrace->ent = trace.entityNum;
 	bsptrace->exp_dist = 0;
 	bsptrace->sidenum = 0;
+#ifndef SMOKINGUNS
 	bsptrace->contents = 0;
+#else
+	bsptrace->contents = trace.contents;
+#endif
 }
 
 /*
@@ -252,7 +378,7 @@ void BotTestAAS(vec3_t origin) {
 	if (bot_testsolid.integer) {
 		if (!trap_AAS_Initialized()) return;
 		areanum = BotPointAreaNum(origin);
-		if (areanum) BotAI_Print(PRT_MESSAGE, "\rempty area");
+		if (areanum) BotAI_Print(PRT_MESSAGE, "\remtpy area");
 		else BotAI_Print(PRT_MESSAGE, "\r^1SOLID area");
 	}
 	else if (bot_testclusters.integer) {
@@ -281,6 +407,7 @@ void BotReportStatus(bot_state_t *bs) {
 	if (Q_stricmp(netname, bs->teamleader) == 0) leader = "L";
 	else leader = " ";
 
+#ifndef SMOKINGUNS
 	strcpy(flagstatus, "  ");
 	if (gametype == GT_CTF) {
 		if (BotCTFCarryingFlag(bs)) {
@@ -301,6 +428,7 @@ void BotReportStatus(bot_state_t *bs) {
 			else Com_sprintf(flagstatus, sizeof(flagstatus), S_COLOR_BLUE"%2d", bs->inventory[INVENTORY_BLUECUBE]);
 		}
 	}
+#endif
 #endif
 
 	switch(bs->ltgtype) {
@@ -388,7 +516,7 @@ void BotTeamplayReport(void) {
 	char buf[MAX_INFO_STRING];
 
 	BotAI_Print(PRT_MESSAGE, S_COLOR_RED"RED\n");
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		//
 		if ( !botstates[i] || !botstates[i]->inuse ) continue;
 		//
@@ -401,7 +529,7 @@ void BotTeamplayReport(void) {
 		}
 	}
 	BotAI_Print(PRT_MESSAGE, S_COLOR_BLUE"BLUE\n");
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		//
 		if ( !botstates[i] || !botstates[i]->inuse ) continue;
 		//
@@ -431,6 +559,7 @@ void BotSetInfoConfigString(bot_state_t *bs) {
 	if (Q_stricmp(netname, bs->teamleader) == 0) leader = "L";
 	else leader = " ";
 
+#ifndef SMOKINGUNS
 	strcpy(carrying, "  ");
 	if (gametype == GT_CTF) {
 		if (BotCTFCarryingFlag(bs)) {
@@ -449,6 +578,7 @@ void BotSetInfoConfigString(bot_state_t *bs) {
 			else Com_sprintf(carrying, sizeof(carrying), "%2d", bs->inventory[INVENTORY_BLUECUBE]);
 		}
 	}
+#endif
 #endif
 
 	switch(bs->ltgtype) {
@@ -542,7 +672,7 @@ void BotUpdateInfoConfigStrings(void) {
 	int i;
 	char buf[MAX_INFO_STRING];
 
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		//
 		if ( !botstates[i] || !botstates[i]->inuse )
 			continue;
@@ -652,8 +782,13 @@ void BotInterbreeding(void) {
 	trap_Cvar_Update(&bot_interbreedchar);
 	if (!strlen(bot_interbreedchar.string)) return;
 	//make sure we are in tournament mode
+#ifndef SMOKINGUNS
 	if (gametype != GT_TOURNAMENT) {
 		trap_Cvar_Set("g_gametype", va("%d", GT_TOURNAMENT));
+#else
+	if (gametype != GT_DUEL) {
+		trap_Cvar_Set("g_gametype", va("%i", GT_DUEL));
+#endif
 		ExitLevel();
 		return;
 	}
@@ -777,7 +912,7 @@ void BotChangeViewAngles(bot_state_t *bs, float thinktime) {
 		//
 		if (bot_challenge.integer) {
 			//smooth slowdown view model
-			diff = fabs(AngleDifference(bs->viewangles[i], bs->ideal_viewangles[i]));
+			diff = abs(AngleDifference(bs->viewangles[i], bs->ideal_viewangles[i]));
 			anglespeed = diff * factor;
 			if (anglespeed > maxchange) anglespeed = maxchange;
 			bs->viewangles[i] = BotChangeViewAngle(bs->viewangles[i],
@@ -814,7 +949,11 @@ void BotChangeViewAngles(bot_state_t *bs, float thinktime) {
 BotInputToUserCommand
 ==============
 */
+#ifndef SMOKINGUNS
 void BotInputToUserCommand(bot_input_t *bi, usercmd_t *ucmd, int delta_angles[3], int time) {
+#else
+void BotInputToUserCommand(bot_state_t *bs, bot_input_t *bi, usercmd_t *ucmd, int delta_angles[3], int time) {
+#endif
 	vec3_t angles, forward, right;
 	short temp;
 	int j;
@@ -832,18 +971,51 @@ void BotInputToUserCommand(bot_input_t *bi, usercmd_t *ucmd, int delta_angles[3]
 	//set the buttons
 	if (bi->actionflags & ACTION_RESPAWN) ucmd->buttons = BUTTON_ATTACK;
 	if (bi->actionflags & ACTION_ATTACK) ucmd->buttons |= BUTTON_ATTACK;
+#ifdef SMOKINGUNS
+	if (bs->flags & BFL_ATTACK) ucmd->buttons |= BUTTON_ATTACK;
+	if (bs->flags & BFL_ATTACK2) ucmd->buttons |= BUTTON_ALT_ATTACK;
+#endif
+
 	if (bi->actionflags & ACTION_TALK) ucmd->buttons |= BUTTON_TALK;
 	if (bi->actionflags & ACTION_GESTURE) ucmd->buttons |= BUTTON_GESTURE;
 	if (bi->actionflags & ACTION_USE) ucmd->buttons |= BUTTON_USE_HOLDABLE;
 	if (bi->actionflags & ACTION_WALK) ucmd->buttons |= BUTTON_WALKING;
+#ifndef SMOKINGUNS
 	if (bi->actionflags & ACTION_AFFIRMATIVE) ucmd->buttons |= BUTTON_AFFIRMATIVE;
 	if (bi->actionflags & ACTION_NEGATIVE) ucmd->buttons |= BUTTON_NEGATIVE;
 	if (bi->actionflags & ACTION_GETFLAG) ucmd->buttons |= BUTTON_GETFLAG;
 	if (bi->actionflags & ACTION_GUARDBASE) ucmd->buttons |= BUTTON_GUARDBASE;
 	if (bi->actionflags & ACTION_PATROL) ucmd->buttons |= BUTTON_PATROL;
 	if (bi->actionflags & ACTION_FOLLOWME) ucmd->buttons |= BUTTON_FOLLOWME;
+#endif
+
+	// reloading
+#ifdef SMOKINGUNS
+	if (bs->flags & BFL_RELOAD){
+		ucmd->buttons |= BUTTON_RELOAD;
+
+		if(bs->cur_ps.weapon2)
+			ucmd->buttons |= BUTTON_ATTACK;
+	}
+
+	if (bs->flags & BFL_RELOAD2){
+		ucmd->buttons |= BUTTON_RELOAD;
+
+		if(bs->cur_ps.weapon2)
+			ucmd->buttons |= BUTTON_ALT_ATTACK;
+	}
+
+	if(bs->flags & BFL_ACT_BUTTON){
+		ucmd->buttons |= BUTTON_ACTIVATE;
+	}
+#endif
+
 	//
+#ifndef SMOKINGUNS
 	ucmd->weapon = bi->weapon;
+#else
+	ucmd->weapon = bs->cmdweapon;
+#endif
 	//set the view angles
 	//NOTE: the ucmd->angles are the angles WITHOUT the delta angles
 	ucmd->angles[PITCH] = ANGLE2SHORT(bi->viewangles[PITCH]);
@@ -874,7 +1046,7 @@ void BotInputToUserCommand(bot_input_t *bi, usercmd_t *ucmd, int delta_angles[3]
 	//set the view independent movement
 	f = DotProduct(forward, bi->dir);
 	r = DotProduct(right, bi->dir);
-	u = fabs(forward[2]) * bi->dir[2];
+	u = abs(forward[2]) * bi->dir[2];
 	m = fabs(f);
 
 	if (fabs(r) > m) {
@@ -927,7 +1099,11 @@ void BotUpdateInput(bot_state_t *bs, int time, int elapsed_time) {
 		if (bs->lastucmd.buttons & BUTTON_ATTACK) bi.actionflags &= ~(ACTION_RESPAWN|ACTION_ATTACK);
 	}
 	//convert the bot input to a usercmd
+#ifndef SMOKINGUNS
 	BotInputToUserCommand(&bi, &bs->lastucmd, bs->cur_ps.delta_angles, time);
+#else
+	BotInputToUserCommand(bs, &bi, &bs->lastucmd, bs->cur_ps.delta_angles, time);
+#endif
 	//subtract the delta angles
 	for (j = 0; j < 3; j++) {
 		bs->viewangles[j] = AngleMod(bs->viewangles[j] - SHORT2ANGLE(bs->cur_ps.delta_angles[j]));
@@ -986,10 +1162,8 @@ int BotAI(int client, float thinktime) {
 	}
 
 	//retrieve the current client state
-	if (!BotAI_GetClientState(client, &bs->cur_ps)) {
-		BotAI_Print(PRT_FATAL, "BotAI: failed to get player state for player %d\n", client);
-		return qfalse;
-	}
+	BotAI_GetClientState( client, &bs->cur_ps );
+
 	//retrieve any waiting server commands
 	while( trap_BotGetServerCommand(client, buf, sizeof(buf)) ) {
 		//have buf point to the command and args to the command arguments
@@ -1022,7 +1196,7 @@ int BotAI(int client, float thinktime) {
 			args[strlen(args)-1] = '\0';
 			trap_BotQueueConsoleMessage(bs->cs, CMS_CHAT, args);
 		}
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 		else if (!Q_stricmp(buf, "vchat")) {
 			BotVoiceChatCommand(bs, SAY_ALL, args);
 		}
@@ -1055,8 +1229,15 @@ int BotAI(int client, float thinktime) {
 	bs->areanum = BotPointAreaNum(bs->origin);
 	//the real AI
 	BotDeathmatchAI(bs, thinktime);
+#ifdef SMOKINGUNS
+	BotBRDebugThink(bs);
+#endif
 	//set the weapon selection every AI frame
+#ifndef SMOKINGUNS
 	trap_EA_SelectWeapon(bs->client, bs->weaponnum);
+#else
+	bs->cmdweapon = bs->weaponnum;
+#endif
 	//subtract the delta angles
 	for (j = 0; j < 3; j++) {
 		bs->viewangles[j] = AngleMod(bs->viewangles[j] - SHORT2ANGLE(bs->cur_ps.delta_angles[j]));
@@ -1098,8 +1279,7 @@ void BotWriteSessionData(bot_state_t *bs) {
 			"%i %i %i %i %i %i %i %i"
 			" %f %f %f"
 			" %f %f %f"
-			" %f %f %f"
-			" %f",
+			" %f %f %f",
 		bs->lastgoal_decisionmaker,
 		bs->lastgoal_ltgtype,
 		bs->lastgoal_teammate,
@@ -1116,8 +1296,7 @@ void BotWriteSessionData(bot_state_t *bs) {
 		bs->lastgoal_teamgoal.mins[2],
 		bs->lastgoal_teamgoal.maxs[0],
 		bs->lastgoal_teamgoal.maxs[1],
-		bs->lastgoal_teamgoal.maxs[2],
-		bs->formation_dist
+		bs->lastgoal_teamgoal.maxs[2]
 		);
 
 	var = va( "botsession%i", bs->client );
@@ -1141,8 +1320,7 @@ void BotReadSessionData(bot_state_t *bs) {
 			"%i %i %i %i %i %i %i %i"
 			" %f %f %f"
 			" %f %f %f"
-			" %f %f %f"
-			" %f",
+			" %f %f %f",
 		&bs->lastgoal_decisionmaker,
 		&bs->lastgoal_ltgtype,
 		&bs->lastgoal_teammate,
@@ -1159,8 +1337,7 @@ void BotReadSessionData(bot_state_t *bs) {
 		&bs->lastgoal_teamgoal.mins[2],
 		&bs->lastgoal_teamgoal.maxs[0],
 		&bs->lastgoal_teamgoal.maxs[1],
-		&bs->lastgoal_teamgoal.maxs[2],
-		&bs->formation_dist
+		&bs->lastgoal_teamgoal.maxs[2]
 		);
 }
 
@@ -1170,16 +1347,12 @@ BotAISetupClient
 ==============
 */
 int BotAISetupClient(int client, struct bot_settings_s *settings, qboolean restart) {
-	char filename[144], name[144], gender[144];
+	char filename[MAX_PATH], name[MAX_PATH], gender[MAX_PATH];
 	bot_state_t *bs;
 	int errnum;
 
 	if (!botstates[client]) botstates[client] = G_Alloc(sizeof(bot_state_t));
 	bs = botstates[client];
-
-	if (!bs) {
-		return qfalse;
-	}
 
 	if (bs && bs->inuse) {
 		BotAI_Print(PRT_FATAL, "BotAISetupClient: client %d already setup\n", client);
@@ -1202,7 +1375,7 @@ int BotAISetupClient(int client, struct bot_settings_s *settings, qboolean resta
 	//allocate a goal state
 	bs->gs = trap_BotAllocGoalState(client);
 	//load the item weights
-	trap_Characteristic_String(bs->character, CHARACTERISTIC_ITEMWEIGHTS, filename, sizeof(filename));
+	trap_Characteristic_String(bs->character, CHARACTERISTIC_ITEMWEIGHTS, filename, MAX_PATH);
 	errnum = trap_BotLoadItemWeights(bs->gs, filename);
 	if (errnum != BLERR_NOERROR) {
 		trap_BotFreeGoalState(bs->gs);
@@ -1211,7 +1384,7 @@ int BotAISetupClient(int client, struct bot_settings_s *settings, qboolean resta
 	//allocate a weapon state
 	bs->ws = trap_BotAllocWeaponState();
 	//load the weapon weights
-	trap_Characteristic_String(bs->character, CHARACTERISTIC_WEAPONWEIGHTS, filename, sizeof(filename));
+	trap_Characteristic_String(bs->character, CHARACTERISTIC_WEAPONWEIGHTS, filename, MAX_PATH);
 	errnum = trap_BotLoadWeaponWeights(bs->ws, filename);
 	if (errnum != BLERR_NOERROR) {
 		trap_BotFreeGoalState(bs->gs);
@@ -1221,8 +1394,8 @@ int BotAISetupClient(int client, struct bot_settings_s *settings, qboolean resta
 	//allocate a chat state
 	bs->cs = trap_BotAllocChatState();
 	//load the chat file
-	trap_Characteristic_String(bs->character, CHARACTERISTIC_CHAT_FILE, filename, sizeof(filename));
-	trap_Characteristic_String(bs->character, CHARACTERISTIC_CHAT_NAME, name, sizeof(name));
+	trap_Characteristic_String(bs->character, CHARACTERISTIC_CHAT_FILE, filename, MAX_PATH);
+	trap_Characteristic_String(bs->character, CHARACTERISTIC_CHAT_NAME, name, MAX_PATH);
 	errnum = trap_BotLoadChatFile(bs->cs, filename, name);
 	if (errnum != BLERR_NOERROR) {
 		trap_BotFreeChatState(bs->cs);
@@ -1231,7 +1404,7 @@ int BotAISetupClient(int client, struct bot_settings_s *settings, qboolean resta
 		return qfalse;
 	}
 	//get the gender characteristic
-	trap_Characteristic_String(bs->character, CHARACTERISTIC_GENDER, gender, sizeof(gender));
+	trap_Characteristic_String(bs->character, CHARACTERISTIC_GENDER, gender, MAX_PATH);
 	//set the chat gender
 	if (*gender == 'f' || *gender == 'F') trap_BotSetChatGender(bs->cs, CHAT_GENDERFEMALE);
 	else if (*gender == 'm' || *gender == 'M') trap_BotSetChatGender(bs->cs, CHAT_GENDERMALE);
@@ -1260,7 +1433,7 @@ int BotAISetupClient(int client, struct bot_settings_s *settings, qboolean resta
 	if (restart) {
 		BotReadSessionData(bs);
 	}
-	//bot has been setup successfully
+	//bot has been setup succesfully
 	return qtrue;
 }
 
@@ -1389,7 +1562,7 @@ int BotAILoadMap( int restart ) {
 	return qtrue;
 }
 
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 void ProximityMine_Trigger( gentity_t *trigger, gentity_t *other, trace_t *trace );
 #endif
 
@@ -1419,6 +1592,21 @@ int BotAIStartFrame(int time) {
 	trap_Cvar_Update(&bot_saveroutingcache);
 	trap_Cvar_Update(&bot_pause);
 	trap_Cvar_Update(&bot_report);
+	trap_Cvar_Update(&bot_brdebug);
+	trap_Cvar_Update(&bot_brdebug_client);
+	trap_Cvar_Update(&bot_brdebug_interval);
+	trap_Cvar_Update(&bot_gatling_tactics);
+	trap_Cvar_Update(&bot_gatling_flank_distance);
+	trap_Cvar_Update(&bot_gatling_hold_time);
+	trap_Cvar_Update(&bot_gatling_max_team);
+	trap_Cvar_Update(&bot_gatling_debug);
+	trap_Cvar_Update(&bot_sniper_tactics);
+	trap_Cvar_Update(&bot_hearing);
+	trap_Cvar_Update(&bot_hearing_wallfire);
+	trap_Cvar_Update(&bot_br_buy_dynamite);
+	trap_Cvar_Update(&bot_br_teamplan);
+	trap_Cvar_Update(&bot_br_freeze_defenders);
+	trap_Cvar_Update(&bot_enemy_lock_time);
 
 	if (bot_report.integer) {
 //		BotTeamplayReport();
@@ -1426,7 +1614,14 @@ int BotAIStartFrame(int time) {
 		BotUpdateInfoConfigStrings();
 	}
 
-	if (bot_pause.integer) {
+#define BOT_AUTOPAUSABLE 0
+
+#if BOT_AUTOPAUSABLE
+	// TheDoctor: make bots auto-pausable
+	if (bot_pause.integer && trap_AAS_Initialized()) || (bot_pause.integer == 2 && g_humancount==0) {
+#else
+	if (bot_pause.integer && trap_AAS_Initialized()) {
+#endif
 		// execute bot user commands every frame
 		for( i = 0; i < MAX_CLIENTS; i++ ) {
 			if( !botstates[i] || !botstates[i]->inuse ) {
@@ -1497,7 +1692,11 @@ int BotAIStartFrame(int time) {
 				continue;
 			}
 			// do not update missiles
+#ifndef SMOKINGUNS
 			if (ent->s.eType == ET_MISSILE && ent->s.weapon != WP_GRAPPLING_HOOK) {
+#else
+			if (ent->s.eType == ET_MISSILE) {
+#endif
 				trap_BotLibUpdateEntity(i, NULL);
 				continue;
 			}
@@ -1506,7 +1705,7 @@ int BotAIStartFrame(int time) {
 				trap_BotLibUpdateEntity(i, NULL);
 				continue;
 			}
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 			// never link prox mine triggers
 			if (ent->r.contents == CONTENTS_TRIGGER) {
 				if (ent->touch == ProximityMine_Trigger) {
@@ -1580,6 +1779,17 @@ int BotAIStartFrame(int time) {
 		}
 
 		BotUpdateInput(botstates[i], time, elapsed_time);
+		/*
+		 * BR route debugging: keep Lawmen at their current position while the
+		 * Outlaws continue to buy, navigate and execute the robbery normally.
+		 * Looking and firing remain enabled so this changes locomotion only.
+		 */
+		if(g_gametype.integer == GT_BR && bot_br_freeze_defenders.integer &&
+			!botstates[i]->cur_ps.persistant[PERS_ROBBER]){
+			botstates[i]->lastucmd.forwardmove = 0;
+			botstates[i]->lastucmd.rightmove = 0;
+			botstates[i]->lastucmd.upmove = 0;
+		}
 		trap_BotUserCommand(botstates[i]->client, &botstates[i]->lastucmd);
 	}
 
@@ -1595,7 +1805,8 @@ int BotInitLibrary(void) {
 	char buf[144];
 
 	//set the maxclients and maxentities library variables before calling BotSetupLibrary
-	Com_sprintf(buf, sizeof(buf), "%d", level.maxclients);
+	trap_Cvar_VariableStringBuffer("sv_maxclients", buf, sizeof(buf));
+	if (!strlen(buf)) strcpy(buf, "8");
 	trap_BotLibVarSet("maxclients", buf);
 	Com_sprintf(buf, sizeof(buf), "%d", MAX_GENTITIES);
 	trap_BotLibVarSet("maxentities", buf);
@@ -1647,8 +1858,11 @@ int BotInitLibrary(void) {
 	//game directory
 	trap_Cvar_VariableStringBuffer("fs_game", buf, sizeof(buf));
 	if (strlen(buf)) trap_BotLibVarSet("gamedir", buf);
+	//home directory
+	trap_Cvar_VariableStringBuffer("fs_homepath", buf, sizeof(buf));
+	if (strlen(buf)) trap_BotLibVarSet("homedir", buf);
 	//
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	trap_BotLibDefine("MISSIONPACK");
 #endif
 	//setup the bot library
@@ -1666,10 +1880,30 @@ int BotAISetup( int restart ) {
 	trap_Cvar_Register(&bot_thinktime, "bot_thinktime", "100", CVAR_CHEAT);
 	trap_Cvar_Register(&bot_memorydump, "bot_memorydump", "0", CVAR_CHEAT);
 	trap_Cvar_Register(&bot_saveroutingcache, "bot_saveroutingcache", "0", CVAR_CHEAT);
+#ifdef BOT_AUTOPAUSABLE
+	// TheDoctor: make bots pausable
+	trap_Cvar_Register(&bot_pause, "bot_pause", "0", 0);
+#else
 	trap_Cvar_Register(&bot_pause, "bot_pause", "0", CVAR_CHEAT);
+#endif
 	trap_Cvar_Register(&bot_report, "bot_report", "0", CVAR_CHEAT);
 	trap_Cvar_Register(&bot_testsolid, "bot_testsolid", "0", CVAR_CHEAT);
 	trap_Cvar_Register(&bot_testclusters, "bot_testclusters", "0", CVAR_CHEAT);
+	trap_Cvar_Register(&bot_brdebug, "bot_brdebug", "0", CVAR_CHEAT);
+	trap_Cvar_Register(&bot_brdebug_client, "bot_brdebug_client", "-1", CVAR_CHEAT);
+	trap_Cvar_Register(&bot_brdebug_interval, "bot_brdebug_interval", "500", CVAR_CHEAT);
+	trap_Cvar_Register(&bot_gatling_tactics, "bot_gatling_tactics", "0", 0);
+	trap_Cvar_Register(&bot_gatling_flank_distance, "bot_gatling_flank_distance", "400", 0);
+	trap_Cvar_Register(&bot_gatling_hold_time, "bot_gatling_hold_time", "8000", 0);
+	trap_Cvar_Register(&bot_gatling_max_team, "bot_gatling_max_team", "1", 0);
+	trap_Cvar_Register(&bot_gatling_debug, "bot_gatling_debug", "0", 0);
+	trap_Cvar_Register(&bot_sniper_tactics, "bot_sniper_tactics", "1", 0);
+	trap_Cvar_Register(&bot_hearing, "bot_hearing", "1", 0);
+	trap_Cvar_Register(&bot_hearing_wallfire, "bot_hearing_wallfire", "1", 0);
+	trap_Cvar_Register(&bot_br_buy_dynamite, "bot_br_buy_dynamite", "1", 0);
+	trap_Cvar_Register(&bot_br_teamplan, "bot_br_teamplan", "3", 0);
+	trap_Cvar_Register(&bot_br_freeze_defenders, "bot_br_freeze_defenders", "0", 0);
+	trap_Cvar_Register(&bot_enemy_lock_time, "bot_enemy_lock_time", "3.0", 0);
 	trap_Cvar_Register(&bot_developer, "bot_developer", "0", CVAR_CHEAT);
 	trap_Cvar_Register(&bot_interbreedchar, "bot_interbreedchar", "", 0);
 	trap_Cvar_Register(&bot_interbreedbots, "bot_interbreedbots", "10", 0);

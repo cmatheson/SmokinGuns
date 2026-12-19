@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -46,10 +48,11 @@ void Team_InitGame( void ) {
 	memset(&teamgame, 0, sizeof teamgame);
 
 	switch( g_gametype.integer ) {
+#ifndef SMOKINGUNS
 	case GT_CTF:
 		teamgame.redStatus = -1; // Invalid to force update
 		Team_SetFlagStatus( TEAM_RED, FLAG_ATBASE );
-		 teamgame.blueStatus = -1; // Invalid to force update
+		teamgame.blueStatus = -1; // Invalid to force update
 		Team_SetFlagStatus( TEAM_BLUE, FLAG_ATBASE );
 		break;
 #ifdef MISSIONPACK
@@ -57,6 +60,7 @@ void Team_InitGame( void ) {
 		teamgame.flagStatus = -1; // Invalid to force update
 		Team_SetFlagStatus( TEAM_FREE, FLAG_ATBASE );
 		break;
+#endif
 #endif
 	default:
 		break;
@@ -73,10 +77,19 @@ int OtherTeam(int team) {
 
 const char *TeamName(int team)  {
 	if (team==TEAM_RED)
+#ifndef SMOKINGUNS
 		return "RED";
+#else
+		return g_redteam.string;
+#endif
 	else if (team==TEAM_BLUE)
+#ifndef SMOKINGUNS
 		return "BLUE";
 	else if (team==TEAM_SPECTATOR)
+#else
+		return g_blueteam.string;
+	else if (team>=TEAM_SPECTATOR)
+#endif
 		return "SPECTATOR";
 	return "FREE";
 }
@@ -92,11 +105,11 @@ const char *TeamColorString(int team) {
 }
 
 // NULL for everyone
-static Q_PRINTF_FUNC(2, 3) void QDECL PrintMsg( gentity_t *ent, const char *fmt, ... ) {
+static __attribute__ ((format (printf, 2, 3))) void QDECL PrintMsg( gentity_t *ent, const char *fmt, ... ) {
 	char		msg[1024];
 	va_list		argptr;
 	char		*p;
-	
+
 	va_start (argptr,fmt);
 	if (Q_vsnprintf (msg, sizeof(msg), fmt, argptr) >= sizeof(msg)) {
 		G_Error ( "PrintMsg overrun" );
@@ -179,6 +192,7 @@ qboolean OnSameTeam( gentity_t *ent1, gentity_t *ent2 ) {
 }
 
 
+#ifndef SMOKINGUNS
 static char ctfFlagStatusRemap[] = { '0', '1', '*', '*', '2' };
 static char oneFlagStatusRemap[] = { '0', '1', '2', '3', '4' };
 
@@ -224,7 +238,9 @@ void Team_SetFlagStatus( int team, flagStatus_t status ) {
 		trap_SetConfigstring( CS_FLAGSTATUS, st );
 	}
 }
+#endif
 
+#ifndef SMOKINGUNS
 void Team_CheckDroppedItem( gentity_t *dropped ) {
 	if( dropped->item->giTag == PW_REDFLAG ) {
 		Team_SetFlagStatus( TEAM_RED, FLAG_DROPPED );
@@ -236,6 +252,7 @@ void Team_CheckDroppedItem( gentity_t *dropped ) {
 		Team_SetFlagStatus( TEAM_FREE, FLAG_DROPPED );
 	}
 }
+#endif
 
 /*
 ================
@@ -268,6 +285,7 @@ Note that bonuses are not cumulative.  You get one, they are in importance
 order.
 ================
 */
+#ifndef SMOKINGUNS
 void Team_FragBonuses(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker)
 {
 	int i;
@@ -300,9 +318,8 @@ void Team_FragBonuses(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker
 
 #ifdef MISSIONPACK
 	if (g_gametype.integer == GT_1FCTF) {
-		flag_pw = PW_NEUTRALFLAG;
 		enemy_flag_pw = PW_NEUTRALFLAG;
-	} 
+	}
 #endif
 
 	// did the attacker frag the flag carrier?
@@ -366,11 +383,28 @@ void Team_FragBonuses(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker
 		return;
 	}
 
+	if (targ->client->pers.teamState.lasthurtcarrier &&
+		level.time - targ->client->pers.teamState.lasthurtcarrier < CTF_CARRIER_DANGER_PROTECT_TIMEOUT) {
+		// attacker is on the same team as the skull carrier and
+		AddScore(attacker, targ->r.currentOrigin, CTF_CARRIER_DANGER_PROTECT_BONUS);
+
+		attacker->client->pers.teamState.carrierdefense++;
+		targ->client->pers.teamState.lasthurtcarrier = 0;
+
+		attacker->client->ps.persistant[PERS_DEFEND_COUNT]++;
+		// add the sprite over the player's head
+		attacker->client->ps.eFlags &= ~(EF_AWARD_IMPRESSIVE | EF_AWARD_EXCELLENT | EF_AWARD_GAUNTLET | EF_AWARD_ASSIST | EF_AWARD_DEFEND | EF_AWARD_CAP );
+		attacker->client->ps.eFlags |= EF_AWARD_DEFEND;
+		attacker->client->rewardTime = level.time + REWARD_SPRITE_TIME;
+
+		return;
+	}
+
 	// flag and flag carrier area defense bonuses
 
 	// we have to find the flag and carrier entities
 
-#ifdef MISSIONPACK	
+#ifdef MISSIONPACK
 	if( g_gametype.integer == GT_OBELISK ) {
 		// find the team obelisk
 		switch (attacker->client->sess.sessionTeam) {
@@ -379,11 +413,11 @@ void Team_FragBonuses(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker
 			break;
 		case TEAM_BLUE:
 			c = "team_blueobelisk";
-			break;		
+			break;
 		default:
 			return;
 		}
-		
+
 	} else if (g_gametype.integer == GT_HARVESTER ) {
 		// find the center obelisk
 		c = "team_neutralobelisk";
@@ -396,7 +430,7 @@ void Team_FragBonuses(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker
 		break;
 	case TEAM_BLUE:
 		c = "team_CTF_blueflag";
-		break;		
+		break;
 	default:
 		return;
 	}
@@ -446,7 +480,7 @@ void Team_FragBonuses(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker
 
 	if (carrier && carrier != attacker) {
 		VectorSubtract(targ->r.currentOrigin, carrier->r.currentOrigin, v1);
-		VectorSubtract(attacker->r.currentOrigin, carrier->r.currentOrigin, v2);
+		VectorSubtract(attacker->r.currentOrigin, carrier->r.currentOrigin, v1);
 
 		if ( ( ( VectorLength(v1) < CTF_ATTACKER_PROTECT_RADIUS &&
 			trap_InPVS(carrier->r.currentOrigin, targ->r.currentOrigin ) ) ||
@@ -466,6 +500,7 @@ void Team_FragBonuses(gentity_t *targ, gentity_t *inflictor, gentity_t *attacker
 		}
 	}
 }
+#endif
 
 /*
 ================
@@ -475,6 +510,7 @@ Check to see if attacker hurt the flag carrier.  Needed when handing out bonuses
 carrier defense.
 ================
 */
+#ifndef SMOKINGUNS
 void Team_CheckHurtCarrier(gentity_t *targ, gentity_t *attacker)
 {
 	int flag_pw;
@@ -487,12 +523,6 @@ void Team_CheckHurtCarrier(gentity_t *targ, gentity_t *attacker)
 	else
 		flag_pw = PW_REDFLAG;
 
-#ifdef MISSIONPACK
-	if (g_gametype.integer == GT_1FCTF) {
-		flag_pw = PW_NEUTRALFLAG;
-	}
-#endif
-
 	// flags
 	if (targ->client->ps.powerups[flag_pw] &&
 		targ->client->sess.sessionTeam != attacker->client->sess.sessionTeam)
@@ -503,8 +533,10 @@ void Team_CheckHurtCarrier(gentity_t *targ, gentity_t *attacker)
 		targ->client->sess.sessionTeam != attacker->client->sess.sessionTeam)
 		attacker->client->pers.teamState.lasthurtcarrier = level.time;
 }
+#endif
 
 
+#ifndef SMOKINGUNS
 gentity_t *Team_ResetFlag( int team ) {
 	char *c;
 	gentity_t *ent, *rent = NULL;
@@ -537,7 +569,9 @@ gentity_t *Team_ResetFlag( int team ) {
 
 	return rent;
 }
+#endif
 
+#ifndef SMOKINGUNS
 void Team_ResetFlags( void ) {
 	if( g_gametype.integer == GT_CTF ) {
 		Team_ResetFlag( TEAM_RED );
@@ -549,7 +583,9 @@ void Team_ResetFlags( void ) {
 	}
 #endif
 }
+#endif
 
+#ifndef SMOKINGUNS
 void Team_ReturnFlagSound( gentity_t *ent, int team ) {
 	gentity_t	*te;
 
@@ -567,7 +603,9 @@ void Team_ReturnFlagSound( gentity_t *ent, int team ) {
 	}
 	te->r.svFlags |= SVF_BROADCAST;
 }
+#endif
 
+#ifndef SMOKINGUNS
 void Team_TakeFlagSound( gentity_t *ent, int team ) {
 	gentity_t	*te;
 
@@ -605,7 +643,9 @@ void Team_TakeFlagSound( gentity_t *ent, int team ) {
 	}
 	te->r.svFlags |= SVF_BROADCAST;
 }
+#endif
 
+#ifndef SMOKINGUNS
 void Team_CaptureFlagSound( gentity_t *ent, int team ) {
 	gentity_t	*te;
 
@@ -623,7 +663,9 @@ void Team_CaptureFlagSound( gentity_t *ent, int team ) {
 	}
 	te->r.svFlags |= SVF_BROADCAST;
 }
+#endif
 
+#ifndef SMOKINGUNS
 void Team_ReturnFlag( int team ) {
 	Team_ReturnFlagSound(Team_ResetFlag(team), team);
 	if( team == TEAM_FREE ) {
@@ -633,8 +675,10 @@ void Team_ReturnFlag( int team ) {
 		PrintMsg(NULL, "The %s flag has returned!\n", TeamName(team));
 	}
 }
+#endif
 
 void Team_FreeEntity( gentity_t *ent ) {
+#ifndef SMOKINGUNS
 	if( ent->item->giTag == PW_REDFLAG ) {
 		Team_ReturnFlag( TEAM_RED );
 	}
@@ -644,6 +688,7 @@ void Team_FreeEntity( gentity_t *ent ) {
 	else if( ent->item->giTag == PW_NEUTRALFLAG ) {
 		Team_ReturnFlag( TEAM_FREE );
 	}
+#endif
 }
 
 /*
@@ -655,6 +700,7 @@ Automatically set in Launch_Item if the item is one of the flags
 Flags are unique in that if they are dropped, the base flag must be respawned when they time out
 ==============
 */
+#ifndef SMOKINGUNS
 void Team_DroppedFlagThink(gentity_t *ent) {
 	int		team = TEAM_FREE;
 
@@ -671,6 +717,7 @@ void Team_DroppedFlagThink(gentity_t *ent) {
 	Team_ReturnFlagSound( Team_ResetFlag( team ), team );
 	// Reset Flag will delete this entity
 }
+#endif
 
 
 /*
@@ -678,6 +725,7 @@ void Team_DroppedFlagThink(gentity_t *ent) {
 Team_DroppedFlagThink
 ==============
 */
+#ifndef SMOKINGUNS
 int Team_TouchOurFlag( gentity_t *ent, gentity_t *other, int team ) {
 	int			i;
 	gentity_t	*player;
@@ -698,7 +746,7 @@ int Team_TouchOurFlag( gentity_t *ent, gentity_t *other, int team ) {
 
 	if ( ent->flags & FL_DROPPED_ITEM ) {
 		// hey, it's not home.  return it by teleporting it back
-		PrintMsg( NULL, "%s" S_COLOR_WHITE " returned the %s flag!\n", 
+		PrintMsg( NULL, "%s" S_COLOR_WHITE " returned the %s flag!\n",
 			cl->pers.netname, TeamName(team));
 		AddScore(other, ent->r.currentOrigin, CTF_RECOVERY_BONUS);
 		other->client->pers.teamState.flagrecovery++;
@@ -764,7 +812,7 @@ int Team_TouchOurFlag( gentity_t *ent, gentity_t *other, int team ) {
 			AddScore(player, ent->r.currentOrigin, CTF_TEAM_BONUS);
 #endif
 			// award extra points for capture assists
-			if (player->client->pers.teamState.lastreturnedflag + 
+			if (player->client->pers.teamState.lastreturnedflag +
 				CTF_RETURN_FLAG_ASSIST_TIMEOUT > level.time) {
 				AddScore (player, ent->r.currentOrigin, CTF_RETURN_FLAG_ASSIST_BONUS);
 				other->client->pers.teamState.assists++;
@@ -794,7 +842,9 @@ int Team_TouchOurFlag( gentity_t *ent, gentity_t *other, int team ) {
 
 	return 0; // Do not respawn this automatically
 }
+#endif
 
+#ifndef SMOKINGUNS
 int Team_TouchEnemyFlag( gentity_t *ent, gentity_t *other, int team ) {
 	gclient_t *cl = other->client;
 
@@ -832,7 +882,9 @@ int Team_TouchEnemyFlag( gentity_t *ent, gentity_t *other, int team ) {
 
 	return -1; // Do not respawn this automatically, but do delete it if it was FL_DROPPED
 }
+#endif
 
+#ifndef SMOKINGUNS
 int Pickup_Team( gentity_t *ent, gentity_t *other ) {
 	int team;
 	gclient_t *cl = other->client;
@@ -886,6 +938,7 @@ int Pickup_Team( gentity_t *ent, gentity_t *other ) {
 	}
 	return Team_TouchEnemyFlag( ent, other, team );
 }
+#endif
 
 /*
 ===========
@@ -938,7 +991,7 @@ qboolean Team_GetLocationMsg(gentity_t *ent, char *loc, int loclen)
 	gentity_t *best;
 
 	best = Team_GetLocation( ent );
-	
+
 	if (!best)
 		return qfalse;
 
@@ -969,9 +1022,19 @@ gentity_t *SelectRandomTeamSpawnPoint( int teamstate, team_t team ) {
 	gentity_t	*spot;
 	int			count;
 	int			selection;
+#ifndef SMOKINGUNS
 	gentity_t	*spots[MAX_TEAM_SPAWN_POINTS];
+#else
+	gentity_t	*goodspots[MAX_TEAM_SPAWN_POINTS];
+	gentity_t	**spots = goodspots;
+	// Tequila: In the case, we would telefrag, we would really select
+	// a random spawnpoint for delayed respawn, so we need to know the badspots list
+	gentity_t	*badspots[MAX_TEAM_SPAWN_POINTS];
+	int badcount = 0;
+#endif
 	char		*classname;
 
+#ifndef SMOKINGUNS
 	if (teamstate == TEAM_BEGIN) {
 		if (team == TEAM_RED)
 			classname = "team_CTF_redplayer";
@@ -987,12 +1050,110 @@ gentity_t *SelectRandomTeamSpawnPoint( int teamstate, team_t team ) {
 		else
 			return NULL;
 	}
+#else
+	if(g_gametype.integer == GT_BR){
+
+		if(g_robteam == team)
+			classname = "team_CTF_blueplayer";
+		else
+			classname = "team_CTF_redplayer";
+
+	} else if (teamstate == TEAM_BEGIN) {
+		if (team == TEAM_RED)
+			if(g_gametype.integer == GT_RTP) {
+				switch(sg_redspawn){
+				case 0:
+					classname = "team_CTF_redplayer";
+					break;
+				case 1:
+					classname = "team_CTF_blueplayer";
+					break;
+				case 2:
+					classname = "team_CTF_redspawn";
+					break;
+				case 3:
+				default:
+					classname = "team_CTF_bluespawn";
+					break;
+				}
+			} else
+				classname = "team_CTF_redplayer";
+		else if (team == TEAM_BLUE)
+			if(g_gametype.integer == GT_RTP) {
+
+				switch(sg_bluespawn){
+				case 0:
+					classname = "team_CTF_redplayer";
+					break;
+				case 1:
+					classname = "team_CTF_blueplayer";
+					break;
+				case 2:
+					classname = "team_CTF_redspawn";
+					break;
+				case 3:
+				default:
+					classname = "team_CTF_bluespawn";
+					break;
+				}
+			} else
+				classname = "team_CTF_blueplayer";
+		else
+			return NULL;
+	} else {
+		if (team == TEAM_RED)
+			if(g_gametype.integer >= GT_RTP) {
+				switch(sg_redspawn){
+				case 0:
+					classname = "team_CTF_redplayer";
+					break;
+				case 1:
+					classname = "team_CTF_blueplayer";
+					break;
+				case 2:
+					classname = "team_CTF_redspawn";
+					break;
+				case 3:
+				default:
+					classname = "team_CTF_bluespawn";
+					break;
+				}
+			} else
+				classname = "team_CTF_redspawn";
+		else if (team == TEAM_BLUE)
+			if(g_gametype.integer >= GT_RTP) {
+				switch(sg_bluespawn){
+				case 0:
+					classname = "team_CTF_redplayer";
+					break;
+				case 1:
+					classname = "team_CTF_blueplayer";
+					break;
+				case 2:
+					classname = "team_CTF_redspawn";
+					break;
+				case 3:
+				default:
+					classname = "team_CTF_bluespawn";
+					break;
+				}
+			} else
+				classname = "team_CTF_bluespawn";
+		else
+			return NULL;
+	}
+#endif
 	count = 0;
 
 	spot = NULL;
 
 	while ((spot = G_Find (spot, FOFS(classname), classname)) != NULL) {
 		if ( SpotWouldTelefrag( spot ) ) {
+#ifdef SMOKINGUNS
+			badspots[ badcount ] = spot;
+			if (++badcount == MAX_TEAM_SPAWN_POINTS)
+				break;
+#endif
 			continue;
 		}
 		spots[ count ] = spot;
@@ -1001,7 +1162,14 @@ gentity_t *SelectRandomTeamSpawnPoint( int teamstate, team_t team ) {
 	}
 
 	if ( !count ) {	// no spots that won't telefrag
+#ifndef SMOKINGUNS
 		return G_Find( NULL, FOFS(classname), classname);
+#else
+		// Tequila: G_Find will always return the last spawnpoint, it's better
+		// now to return a random bad spawnpoint
+		spots = badspots ;
+		count = badcount ;
+#endif
 	}
 
 	selection = rand() % count;
@@ -1015,17 +1183,27 @@ SelectCTFSpawnPoint
 
 ============
 */
+#ifndef SMOKINGUNS
 gentity_t *SelectCTFSpawnPoint ( team_t team, int teamstate, vec3_t origin, vec3_t angles, qboolean isbot ) {
+#else
+gentity_t *SelectCTFSpawnPoint ( team_t team, int teamstate, vec3_t origin, vec3_t angles, qboolean isbot, int mappart ) {
+#endif
 	gentity_t	*spot;
 
 	spot = SelectRandomTeamSpawnPoint ( teamstate, team );
 
 	if (!spot) {
+#ifndef SMOKINGUNS
 		return SelectSpawnPoint( vec3_origin, origin, angles, isbot );
+#else
+		return SelectSpawnPoint( vec3_origin, origin, angles, isbot, mappart, NULL );
+#endif
 	}
 
 	VectorCopy (spot->s.origin, origin);
+#ifndef SMOKINGUNS
 	origin[2] += 9;
+#endif
 	VectorCopy (spot->s.angles, angles);
 
 	return spot;
@@ -1103,9 +1281,9 @@ void TeamplayInfoMessage( gentity_t *ent ) {
 			if (a < 0) a = 0;
 
 			Com_sprintf (entry, sizeof(entry),
-				" %i %i %i %i %i %i", 
-//				level.sortedClients[i], player->client->pers.teamState.location, h, a, 
-				i, player->client->pers.teamState.location, h, a, 
+				" %i %i %i %i %i %i",
+//				level.sortedClients[i], player->client->pers.teamState.location, h, a,
+				i, player->client->pers.teamState.location, h, a,
 				player->client->ps.weapon, player->s.powerups);
 			j = strlen(entry);
 			if (stringlength + j >= sizeof(string))
@@ -1188,7 +1366,7 @@ void SP_team_CTF_bluespawn(gentity_t *ent) {
 }
 
 
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 /*
 ================
 Obelisks
@@ -1270,8 +1448,8 @@ static void ObeliskTouch( gentity_t *self, gentity_t *other, trace_t *trace ) {
 		return;
 	}
 
-	PrintMsg(NULL, "%s" S_COLOR_WHITE " brought in %i %s.\n",
-					other->client->pers.netname, tokens, ( tokens == 1 ) ? "skull" : "skulls" );
+	PrintMsg(NULL, "%s" S_COLOR_WHITE " brought in %i skull%s.\n",
+					other->client->pers.netname, tokens, tokens ? "s" : "" );
 
 	AddTeamScore(self->s.pos.trBase, other->client->sess.sessionTeam, tokens);
 	Team_ForceGesture(other->client->sess.sessionTeam);
@@ -1283,7 +1461,7 @@ static void ObeliskTouch( gentity_t *self, gentity_t *other, trace_t *trace ) {
 	other->client->ps.eFlags |= EF_AWARD_CAP;
 	other->client->rewardTime = level.time + REWARD_SPRITE_TIME;
 	other->client->ps.persistant[PERS_CAPTURES] += tokens;
-	
+
 	other->client->ps.generic1 = 0;
 	CalculateRanks();
 
@@ -1303,8 +1481,9 @@ static void ObeliskPain( gentity_t *self, gentity_t *attacker, int damage ) {
 	AddScore(attacker, self->r.currentOrigin, actualDamage);
 }
 
-// spawn invisible damagable obelisk entity / harvester base trigger.
-gentity_t *SpawnObelisk( vec3_t origin, vec3_t mins, vec3_t maxs, int team ) {
+gentity_t *SpawnObelisk( vec3_t origin, int team, int spawnflags) {
+	trace_t		tr;
+	vec3_t		dest;
 	gentity_t	*ent;
 
 	ent = G_Spawn();
@@ -1313,8 +1492,8 @@ gentity_t *SpawnObelisk( vec3_t origin, vec3_t mins, vec3_t maxs, int team ) {
 	VectorCopy( origin, ent->s.pos.trBase );
 	VectorCopy( origin, ent->r.currentOrigin );
 
-	VectorCopy( mins, ent->r.mins );
-	VectorCopy( maxs, ent->r.maxs );
+	VectorSet( ent->r.mins, -15, -15, 0 );
+	VectorSet( ent->r.maxs, 15, 15, 87 );
 
 	ent->s.eType = ET_GENERAL;
 	ent->flags = FL_NO_KNOCKBACK;
@@ -1333,26 +1512,7 @@ gentity_t *SpawnObelisk( vec3_t origin, vec3_t mins, vec3_t maxs, int team ) {
 		ent->touch = ObeliskTouch;
 	}
 
-	G_SetOrigin( ent, ent->s.origin );
-
-	ent->spawnflags = team;
-
-	trap_LinkEntity( ent );
-
-	return ent;
-}
-
-// setup entity for team base model / obelisk model.
-void ObeliskInit( gentity_t *ent ) {
-	trace_t tr;
-	vec3_t dest;
-
-	ent->s.eType = ET_TEAM;
-
-	VectorSet( ent->r.mins, -15, -15, 0 );
-	VectorSet( ent->r.maxs, 15, 15, 87 );
-
-	if ( ent->spawnflags & 1 ) {
+	if ( spawnflags & 1 ) {
 		// suspended
 		G_SetOrigin( ent, ent->s.origin );
 	} else {
@@ -1376,6 +1536,12 @@ void ObeliskInit( gentity_t *ent ) {
 			G_SetOrigin( ent, tr.endpos );
 		}
 	}
+
+	ent->spawnflags = team;
+
+	trap_LinkEntity( ent );
+
+	return ent;
 }
 
 /*QUAKED team_redobelisk (1 0 0) (-16 -16 0) (16 16 8)
@@ -1387,16 +1553,16 @@ void SP_team_redobelisk( gentity_t *ent ) {
 		G_FreeEntity(ent);
 		return;
 	}
-	ObeliskInit( ent );
+	ent->s.eType = ET_TEAM;
 	if ( g_gametype.integer == GT_OBELISK ) {
-		obelisk = SpawnObelisk( ent->s.origin, ent->r.mins, ent->r.maxs, TEAM_RED );
+		obelisk = SpawnObelisk( ent->s.origin, TEAM_RED, ent->spawnflags );
 		obelisk->activator = ent;
 		// initial obelisk health value
 		ent->s.modelindex2 = 0xff;
 		ent->s.frame = 0;
 	}
 	if ( g_gametype.integer == GT_HARVESTER ) {
-		obelisk = SpawnObelisk( ent->s.origin, ent->r.mins, ent->r.maxs, TEAM_RED );
+		obelisk = SpawnObelisk( ent->s.origin, TEAM_RED, ent->spawnflags );
 		obelisk->activator = ent;
 	}
 	ent->s.modelindex = TEAM_RED;
@@ -1412,16 +1578,16 @@ void SP_team_blueobelisk( gentity_t *ent ) {
 		G_FreeEntity(ent);
 		return;
 	}
-	ObeliskInit( ent );
+	ent->s.eType = ET_TEAM;
 	if ( g_gametype.integer == GT_OBELISK ) {
-		obelisk = SpawnObelisk( ent->s.origin, ent->r.mins, ent->r.maxs, TEAM_BLUE );
+		obelisk = SpawnObelisk( ent->s.origin, TEAM_BLUE, ent->spawnflags );
 		obelisk->activator = ent;
 		// initial obelisk health value
 		ent->s.modelindex2 = 0xff;
 		ent->s.frame = 0;
 	}
 	if ( g_gametype.integer == GT_HARVESTER ) {
-		obelisk = SpawnObelisk( ent->s.origin, ent->r.mins, ent->r.maxs, TEAM_BLUE );
+		obelisk = SpawnObelisk( ent->s.origin, TEAM_BLUE, ent->spawnflags );
 		obelisk->activator = ent;
 	}
 	ent->s.modelindex = TEAM_BLUE;
@@ -1435,10 +1601,10 @@ void SP_team_neutralobelisk( gentity_t *ent ) {
 		G_FreeEntity(ent);
 		return;
 	}
-	ObeliskInit( ent );
+	ent->s.eType = ET_TEAM;
 	if ( g_gametype.integer == GT_HARVESTER) {
-		neutralObelisk = SpawnObelisk( ent->s.origin, ent->r.mins, ent->r.maxs, TEAM_FREE );
-		neutralObelisk->activator = ent;
+		neutralObelisk = SpawnObelisk( ent->s.origin, TEAM_FREE, ent->spawnflags);
+		neutralObelisk->spawnflags = TEAM_FREE;
 	}
 	ent->s.modelindex = TEAM_FREE;
 	trap_LinkEntity(ent);

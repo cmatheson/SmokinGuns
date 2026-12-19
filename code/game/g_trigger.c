@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -84,7 +86,7 @@ void Touch_Multi( gentity_t *self, gentity_t *other, trace_t *trace ) {
 	multi_trigger( self, other );
 }
 
-/*QUAKED trigger_multiple (.5 .5 .5) ? RED_ONLY BLUE_ONLY
+/*QUAKED trigger_multiple (.5 .5 .5) ?
 "wait" : Seconds between triggerings, 0.5 default, -1 = one time only.
 "random"	wait variance, default is 0
 Variable sized repeatable trigger.  Must be targeted at one or more entities.
@@ -107,6 +109,54 @@ void SP_trigger_multiple( gentity_t *ent ) {
 	trap_LinkEntity (ent);
 }
 
+#ifdef SMOKINGUNS
+void Touch_Escape( gentity_t *self, gentity_t *other, trace_t *trace ){
+
+	int reward ;
+	
+	if(!other->client)
+		return;
+
+	if(!other->client->ps.powerups[PW_GOLD])
+		return;
+
+	/*if(level.nextroundstart >= level.time)
+		return;*/
+	
+	// Reward for the one who rob the bank, added by Joe Kari:
+	if ( g_goldescaped )  return ;
+	
+	g_goldescaped = qtrue;
+	reward = g_robberReward.integer ;
+	if ( reward < MIN_POINT_ROBBER_REWARD )  reward = MIN_POINT_ROBBER_REWARD ;
+	else if ( reward > MAX_POINT_ROBBER_REWARD )  reward = MAX_POINT_ROBBER_REWARD ;
+	
+	other->client->pers.rob ++ ;
+	PushMinilogf( "ROB: %i" , other->s.number ) ;
+	AddScore( other , other->r.currentOrigin , reward ) ;
+}
+
+void SP_trigger_escape( gentity_t *ent ) {
+	vec3_t p;
+
+	ent->wait = 3;
+	ent->random = 0;
+
+	ent->touch = Touch_Escape;
+
+	InitTrigger( ent );
+
+	ent->s.eType = ET_ESCAPE;
+	ent->r.contents = 0;
+	ent->r.svFlags = 0;//SVF_BROADCAST; // send to client
+
+	// save the midpoint
+	VectorAdd(ent->r.absmax, ent->r.absmin, p);
+	VectorScale(p, 0.5f, ent->s.angles2);
+
+	trap_LinkEntity (ent);
+}
+#endif
 
 
 /*
@@ -140,6 +190,7 @@ trigger_push
 ==============================================================================
 */
 
+#ifndef SMOKINGUNS
 void trigger_push_touch (gentity_t *self, gentity_t *other, trace_t *trace ) {
 
 	if ( !other->client ) {
@@ -148,6 +199,7 @@ void trigger_push_touch (gentity_t *self, gentity_t *other, trace_t *trace ) {
 
 	BG_TouchJumpPad( &other->client->ps, &self->s );
 }
+#endif
 
 
 /*
@@ -196,6 +248,7 @@ void AimAtTarget( gentity_t *self ) {
 Must point at a target_position, which will be the apex of the leap.
 This will be client side predicted, unlike target_push
 */
+#ifndef SMOKINGUNS
 void SP_trigger_push( gentity_t *self ) {
 	InitTrigger (self);
 
@@ -211,6 +264,7 @@ void SP_trigger_push( gentity_t *self ) {
 	self->nextthink = level.time + FRAMETIME;
 	trap_LinkEntity (self);
 }
+#endif
 
 
 void Use_target_push( gentity_t *self, gentity_t *other, gentity_t *activator ) {
@@ -221,9 +275,11 @@ void Use_target_push( gentity_t *self, gentity_t *other, gentity_t *activator ) 
 	if ( activator->client->ps.pm_type != PM_NORMAL ) {
 		return;
 	}
+#ifndef SMOKINGUNS
 	if ( activator->client->ps.powerups[PW_FLIGHT] ) {
 		return;
 	}
+#endif
 
 	VectorCopy (self->s.origin2, activator->client->ps.velocity);
 
@@ -239,6 +295,7 @@ Pushes the activator in the direction.of angle, or towards a target apex.
 "speed"		defaults to 1000
 if "bouncepad", play bounce noise instead of windfly
 */
+#ifndef SMOKINGUNS
 void SP_target_push( gentity_t *self ) {
 	if (!self->speed) {
 		self->speed = 1000;
@@ -259,6 +316,7 @@ void SP_target_push( gentity_t *self ) {
 	}
 	self->use = Use_target_push;
 }
+#endif
 
 /*
 ==============================================================================
@@ -268,6 +326,7 @@ trigger_teleport
 ==============================================================================
 */
 
+#ifndef SMOKINGUNS
 void trigger_teleporter_touch (gentity_t *self, gentity_t *other, trace_t *trace ) {
 	gentity_t	*dest;
 
@@ -278,7 +337,7 @@ void trigger_teleporter_touch (gentity_t *self, gentity_t *other, trace_t *trace
 		return;
 	}
 	// Spectators only?
-	if ( ( self->spawnflags & 1 ) && 
+	if ( ( self->spawnflags & 1 ) &&
 		other->client->sess.sessionTeam != TEAM_SPECTATOR ) {
 		return;
 	}
@@ -292,6 +351,7 @@ void trigger_teleporter_touch (gentity_t *self, gentity_t *other, trace_t *trace
 
 	TeleportPlayer( other, dest->s.origin, dest->s.angles );
 }
+#endif
 
 
 /*QUAKED trigger_teleport (.5 .5 .5) ? SPECTATOR
@@ -302,6 +362,7 @@ If spectator is set, only spectators can use this teleport
 Spectator teleporters are not normally placed in the editor, but are created
 automatically near doors to allow spectators to move through them
 */
+#ifndef SMOKINGUNS
 void SP_trigger_teleport( gentity_t *self ) {
 	InitTrigger (self);
 
@@ -321,6 +382,7 @@ void SP_trigger_teleport( gentity_t *self ) {
 
 	trap_LinkEntity (self);
 }
+#endif
 
 
 /*
@@ -336,7 +398,7 @@ Any entity that touches this will be hurt.
 It does dmg points of damage each server frame
 Targeting the trigger will toggle its on / off state.
 
-SILENT			suppresses playing the sound
+SILENT			supresses playing the sound
 SLOW			changes the damage rate to once per second
 NO_PROTECTION	*nothing* stops the damage
 

@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -110,6 +112,17 @@ field_t fields[] = {
 	{"targetShaderName", FOFS(targetShaderName), F_STRING},
 	{"targetShaderNewName", FOFS(targetShaderNewName), F_STRING},
 
+	//new properties
+#ifdef SMOKINGUNS
+	{"part", FOFS(mappart), F_INT},
+	{"trio", FOFS(trio), F_INT},
+	{"name", FOFS(mappartname), F_STRING},
+	//new properties imported from WoP
+	{"animationStart",FOFS(animationStart),F_INT},
+	{"animationEnd",  FOFS(animationEnd),F_INT},
+	{"animationFPS",  FOFS(animationFPS),F_FLOAT},
+#endif
+
 	{NULL}
 };
 
@@ -130,14 +143,27 @@ void SP_func_bobbing (gentity_t *ent);
 void SP_func_pendulum( gentity_t *ent );
 void SP_func_button (gentity_t *ent);
 void SP_func_door (gentity_t *ent);
+//Spoon funcs
+#ifdef SMOKINGUNS
+void SP_func_door_rotating (gentity_t *ent);
+void SP_func_flare (gentity_t *ent);
+void SP_func_breakable (gentity_t *ent);
+void SP_func_smoke (gentity_t *ent);
+#endif
+
 void SP_func_train (gentity_t *ent);
 void SP_func_timer (gentity_t *self);
 
 void SP_trigger_always (gentity_t *ent);
 void SP_trigger_multiple (gentity_t *ent);
+#ifndef SMOKINGUNS
 void SP_trigger_push (gentity_t *ent);
 void SP_trigger_teleport (gentity_t *ent);
+#endif
 void SP_trigger_hurt (gentity_t *ent);
+#ifdef SMOKINGUNS
+void SP_trigger_escape (gentity_t *ent);
+#endif
 
 void SP_target_remove_powerups( gentity_t *ent );
 void SP_target_give (gentity_t *ent);
@@ -151,7 +177,9 @@ void SP_target_relay (gentity_t *ent);
 void SP_target_kill (gentity_t *ent);
 void SP_target_position (gentity_t *ent);
 void SP_target_location (gentity_t *ent);
+#ifndef SMOKINGUNS
 void SP_target_push (gentity_t *ent);
+#endif
 
 void SP_light (gentity_t *self);
 void SP_info_null (gentity_t *self);
@@ -161,12 +189,20 @@ void SP_path_corner (gentity_t *self);
 
 void SP_misc_teleporter_dest (gentity_t *self);
 void SP_misc_model(gentity_t *ent);
+#ifdef SMOKINGUNS
+void SP_misc_externalmodel(gentity_t *ent);
+#endif
 void SP_misc_portal_camera(gentity_t *ent);
 void SP_misc_portal_surface(gentity_t *ent);
 
+#ifndef SMOKINGUNS
 void SP_shooter_rocket( gentity_t *ent );
 void SP_shooter_plasma( gentity_t *ent );
 void SP_shooter_grenade( gentity_t *ent );
+#else
+void SP_shooter_dynamite( gentity_t *ent );
+void SP_shooter_molotov( gentity_t *ent );
+#endif
 
 void SP_team_CTF_redplayer( gentity_t *ent );
 void SP_team_CTF_blueplayer( gentity_t *ent );
@@ -174,7 +210,7 @@ void SP_team_CTF_blueplayer( gentity_t *ent );
 void SP_team_CTF_redspawn( gentity_t *ent );
 void SP_team_CTF_bluespawn( gentity_t *ent );
 
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 void SP_team_blueobelisk( gentity_t *ent );
 void SP_team_redobelisk( gentity_t *ent );
 void SP_team_neutralobelisk( gentity_t *ent );
@@ -194,6 +230,14 @@ spawn_t	spawns[] = {
 	{"func_plat", SP_func_plat},
 	{"func_button", SP_func_button},
 	{"func_door", SP_func_door},
+	//Spoon funcs
+#ifdef SMOKINGUNS
+	{"func_door_rotating", SP_func_door_rotating},
+	{"func_flare", SP_func_flare},
+	{"func_breakable", SP_func_breakable},
+	{"func_smoke", SP_func_smoke},
+#endif
+
 	{"func_static", SP_func_static},
 	{"func_rotating", SP_func_rotating},
 	{"func_bobbing", SP_func_bobbing},
@@ -209,9 +253,16 @@ spawn_t	spawns[] = {
 	// could not be client side predicted (push and teleport).
 	{"trigger_always", SP_trigger_always},
 	{"trigger_multiple", SP_trigger_multiple},
+#ifndef SMOKINGUNS
 	{"trigger_push", SP_trigger_push},
 	{"trigger_teleport", SP_trigger_teleport},
+#endif
 	{"trigger_hurt", SP_trigger_hurt},
+
+	//used for br when escaping
+#ifdef SMOKINGUNS
+	{"trigger_escape", SP_trigger_escape},
+#endif
 
 	// targets perform no action by themselves, but must be triggered
 	// by another entity
@@ -227,19 +278,32 @@ spawn_t	spawns[] = {
 	{"target_kill", SP_target_kill},
 	{"target_position", SP_target_position},
 	{"target_location", SP_target_location},
+#ifndef SMOKINGUNS
 	{"target_push", SP_target_push},
+#endif
 
 	{"light", SP_light},
 	{"path_corner", SP_path_corner},
 
 	{"misc_teleporter_dest", SP_misc_teleporter_dest},
 	{"misc_model", SP_misc_model},
+#ifdef SMOKINGUNS
+	//new entity class imported from WoP
+	{"misc_externalmodel",SP_misc_externalmodel},
+#endif
 	{"misc_portal_surface", SP_misc_portal_surface},
 	{"misc_portal_camera", SP_misc_portal_camera},
 
+#ifndef SMOKINGUNS
 	{"shooter_rocket", SP_shooter_rocket},
 	{"shooter_grenade", SP_shooter_grenade},
 	{"shooter_plasma", SP_shooter_plasma},
+#else
+	{"shooter_grenade", SP_shooter_dynamite},
+	{"shooter_plasma", SP_shooter_molotov},
+	{"shooter_dynamite", SP_shooter_dynamite},
+	{"shooter_molotov", SP_shooter_molotov},
+#endif
 
 	{"team_CTF_redplayer", SP_team_CTF_redplayer},
 	{"team_CTF_blueplayer", SP_team_CTF_blueplayer},
@@ -247,7 +311,7 @@ spawn_t	spawns[] = {
 	{"team_CTF_redspawn", SP_team_CTF_redspawn},
 	{"team_CTF_bluespawn", SP_team_CTF_bluespawn},
 
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	{"team_redobelisk", SP_team_redobelisk},
 	{"team_blueobelisk", SP_team_blueobelisk},
 	{"team_neutralobelisk", SP_team_neutralobelisk},
@@ -277,6 +341,15 @@ qboolean G_CallSpawn( gentity_t *ent ) {
 	// check item spawn functions
 	for ( item=bg_itemlist+1 ; item->classname ; item++ ) {
 		if ( !strcmp(item->classname, ent->classname) ) {
+
+#ifdef SMOKINGUNS
+			if(g_gametype.integer != GT_BR && !Q_stricmp(item->classname, "item_money"))
+				return qfalse;
+
+			if(g_gametype.integer >= GT_RTP && !Q_stricmp(item->classname, "pickup_money"))
+				return qfalse;
+#endif
+
 			G_SpawnItem( ent, item );
 			return qtrue;
 		}
@@ -305,7 +378,7 @@ so message texts can be multi-line
 char *G_NewString( const char *string ) {
 	char	*newb, *new_p;
 	int		i,l;
-	
+
 	l = strlen(string) + 1;
 
 	newb = G_Alloc( l );
@@ -325,7 +398,7 @@ char *G_NewString( const char *string ) {
 			*new_p++ = string[i];
 		}
 	}
-	
+
 	return newb;
 }
 
@@ -398,7 +471,11 @@ void G_SpawnGEntityFromSpawnVars( void ) {
 	int			i;
 	gentity_t	*ent;
 	char		*s, *value, *gametypeName;
+#ifndef SMOKINGUNS
 	static char *gametypeNames[] = {"ffa", "tournament", "single", "team", "ctf", "oneflag", "obelisk", "harvester"};
+#else
+	static char *gametypeNames[] = {"ffa", "duel", "single", "team", "rtp", "br"};
+#endif
 
 	// get the next free entity
 	ent = G_Spawn();
@@ -416,7 +493,7 @@ void G_SpawnGEntityFromSpawnVars( void ) {
 			return;
 		}
 	}
-	// check for "notteam" flag (GT_FFA, GT_TOURNAMENT, GT_SINGLE_PLAYER)
+	// check for "notteam" flag (GT_FFA, GT_DUEL, GT_SINGLE_PLAYER)
 	if ( g_gametype.integer >= GT_TEAM ) {
 		G_SpawnInt( "notteam", "0", &i );
 		if ( i ) {
@@ -433,6 +510,7 @@ void G_SpawnGEntityFromSpawnVars( void ) {
 		}
 	}
 
+#ifndef SMOKINGUNS
 #ifdef MISSIONPACK
 	G_SpawnInt( "notta", "0", &i );
 	if ( i ) {
@@ -447,6 +525,7 @@ void G_SpawnGEntityFromSpawnVars( void ) {
 		G_FreeEntity( ent );
 		return;
 	}
+#endif
 #endif
 
 	if( G_SpawnString( "gametype", NULL, &value ) ) {
@@ -523,7 +602,7 @@ qboolean G_ParseSpawnVars( void ) {
 	}
 
 	// go through all the key / value pairs
-	while ( 1 ) {	
+	while ( 1 ) {
 		// parse key
 		if ( !trap_GetEntityToken( keyname, sizeof( keyname ) ) ) {
 			G_Error( "G_ParseSpawnVars: EOF without closing brace" );
@@ -532,8 +611,8 @@ qboolean G_ParseSpawnVars( void ) {
 		if ( keyname[0] == '}' ) {
 			break;
 		}
-		
-		// parse value	
+
+		// parse value
 		if ( !trap_GetEntityToken( com_token, sizeof( com_token ) ) ) {
 			G_Error( "G_ParseSpawnVars: EOF without closing brace" );
 		}
@@ -551,6 +630,105 @@ qboolean G_ParseSpawnVars( void ) {
 
 	return qtrue;
 }
+
+#ifdef SMOKINGUNS
+qboolean G_ParseSpawnString( char *string ) {
+	char	keyname[MAX_TOKEN_CHARS];
+	char	*token;
+	int		developer = trap_Cvar_VariableIntegerValue("developer");
+
+	level.numSpawnVars = 0;
+	level.numSpawnVarChars = 0;
+
+	token = COM_Parse( &string );
+
+	// parse the opening brace
+	if (!strlen(token)) {
+		// end of spawn string
+		return qfalse;
+	}
+	if ( token[0] != '{' ) {
+		G_Printf( "Error: found %s when expecting {\n",token );
+		return qfalse;
+	}
+
+	// go through all the key / value pairs
+	while ( 1 ) {
+		// parse key
+		token = COM_Parse( &string );
+		if (!strlen(token)) {
+			G_Printf( "Error: EOF without closing brace\n" );
+			return qfalse;
+		}
+
+		if ( token[0] == '}' ) {
+			break;
+		}
+		Q_strncpyz(keyname,token,sizeof(keyname));
+		if (developer)
+			G_Printf( S_COLOR_CYAN "G_ParseSpawnString: keyname = '%s'\n", keyname );
+
+		// parse value
+		token = COM_Parse( &string );
+		if (!strlen(token)) {
+			G_Printf( "Error: EOF without closing brace\n" );
+			return qfalse;
+		}
+		if (developer)
+			G_Printf( S_COLOR_CYAN "G_ParseSpawnString: value = '%s'\n", token );
+
+		if ( token[0] == '}' ) {
+			G_Printf( "Error: closing brace without data\n" );
+			return qfalse;
+		}
+		if ( level.numSpawnVars == MAX_SPAWN_VARS ) {
+			G_Printf( "Error: MAX_SPAWN_VARS\n" );
+			return qfalse;
+		}
+		level.spawnVars[ level.numSpawnVars ][0] = G_AddSpawnVarToken( keyname );
+		level.spawnVars[ level.numSpawnVars ][1] = G_AddSpawnVarToken( token );
+		level.numSpawnVars++;
+	}
+
+	return qtrue;
+}
+
+void Svcmd_AddEntity_f( void ) {
+	int				len;
+	fileHandle_t	f;
+	char			entity[MAX_TOKEN_CHARS];
+
+	// resource
+	trap_Argv( 1, entity, sizeof( entity ) );
+	if ( !entity[0] ) {
+		G_Printf( S_COLOR_YELLOW "Usage: Addentity <entity>\n" );
+		return;
+	}
+
+	G_Printf( S_COLOR_CYAN "Adding entity %s\n", entity );
+
+	len = trap_FS_FOpenFile( entity, &f, FS_READ );
+	if (!len) {
+		G_Printf( S_COLOR_RED "Error: empty entity\n" );
+		trap_FS_FCloseFile(f);
+		return;
+	} else if (len>=sizeof(entity)) {
+		G_Printf( S_COLOR_RED "Error: too big entity\n" );
+		trap_FS_FCloseFile(f);
+		return;
+	}
+
+	trap_FS_Read( entity, len, f );
+	entity[len]=0;
+	trap_FS_FCloseFile(f);
+
+	if ( !G_ParseSpawnString( entity ) ) {
+		G_Printf( S_COLOR_RED "Error: no entity found\n" );
+	} else {
+		G_SpawnGEntityFromSpawnVars();
+	}
+}
+#endif
 
 
 
@@ -582,14 +760,20 @@ void SP_worldspawn( void ) {
 
 	trap_SetConfigstring( CS_MOTD, g_motd.string );		// message of the day
 
+#ifndef SMOKINGUNS
 	G_SpawnString( "gravity", "800", &s );
+#else
+	G_SpawnString( "gravity", "900", &s );
+#endif
 	trap_Cvar_Set( "g_gravity", s );
 
+#ifndef SMOKINGUNS
 	G_SpawnString( "enableDust", "0", &s );
 	trap_Cvar_Set( "g_enableDust", s );
 
 	G_SpawnString( "enableBreath", "0", &s );
 	trap_Cvar_Set( "g_enableBreath", s );
+#endif
 
 	g_entities[ENTITYNUM_WORLD].s.number = ENTITYNUM_WORLD;
 	g_entities[ENTITYNUM_WORLD].r.ownerNum = ENTITYNUM_NONE;
@@ -636,7 +820,7 @@ void G_SpawnEntitiesFromString( void ) {
 	// parse ents
 	while( G_ParseSpawnVars() ) {
 		G_SpawnGEntityFromSpawnVars();
-	}	
+	}
 
 	level.spawning = qfalse;			// any future calls to G_Spawn*() will be errors
 }

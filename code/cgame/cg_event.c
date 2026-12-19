@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2012 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -25,7 +27,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "cg_local.h"
 
 // for the voice chats
-#ifdef MISSIONPACK
+#ifdef SMOKINGUNS
 #include "../../ui/menudef.h"
 #endif
 //==========================================================================
@@ -48,6 +50,7 @@ const char	*CG_PlaceString( int rank ) {
 		t = "";
 	}
 
+#ifndef SMOKINGUNS
 	if ( rank == 1 ) {
 		s = S_COLOR_BLUE "1st" S_COLOR_WHITE;		// draw in blue
 	} else if ( rank == 2 ) {
@@ -69,10 +72,168 @@ const char	*CG_PlaceString( int rank ) {
 	} else {
 		s = va("%ith", rank);
 	}
+#else
+	if ( rank == 1 ) {
+		s = S_COLOR_BLUE "1st" S_COLOR_BLACK;		// draw in blue
+	} else if ( rank == 2 ) {
+		s = S_COLOR_RED "2nd" S_COLOR_BLACK;		// draw in red
+	} else if ( rank == 3 ) {
+		s = S_COLOR_YELLOW "3rd" S_COLOR_BLACK;		// draw in yellow
+	} else if ( rank == 11 ) {
+		s = S_COLOR_WHITE "11th" S_COLOR_BLACK;
+	} else if ( rank == 12 ) {
+		s = S_COLOR_WHITE "12th" S_COLOR_BLACK;
+	} else if ( rank == 13 ) {
+		s = S_COLOR_WHITE "13th" S_COLOR_BLACK;
+	} else if ( rank % 10 == 1 ) {
+		s = va("%s%ist%s", S_COLOR_WHITE, rank, S_COLOR_BLACK);
+	} else if ( rank % 10 == 2 ) {
+		s = va("%s%ind%s", S_COLOR_WHITE, rank, S_COLOR_BLACK);
+	} else if ( rank % 10 == 3 ) {
+		s = va("%s%ird%s", S_COLOR_WHITE, rank, S_COLOR_BLACK);
+	} else {
+		s = va("%s%ith%s", S_COLOR_WHITE, rank, S_COLOR_BLACK);
+	}
+#endif
 
 	Com_sprintf( str, sizeof( str ), "%s%s", t, s );
 	return str;
 }
+
+#ifdef SMOKINGUNS
+static void CG_Hit_Far_Message( float ratio, int otherEntityNum ) {
+	if ( otherEntityNum < 0 || otherEntityNum >= MAX_CLIENTS )
+		return;
+
+	if(!cg_hitmsg.value || ratio<cg_hitmsg.value)
+		return;
+
+	CG_Printf("^xAt this range, your weapon's damage was reduced to %.1f%%\n", 100-ratio);
+}
+
+static void CG_Hit_Message( entityState_t *ent ){
+	const char		*info;
+	char			name[32];
+	clientInfo_t	*ci;
+	int				target = ent->otherEntityNum, shooter = ent->otherEntityNum2;
+	int				nameNum;
+	int				count = 0;
+	int				i;
+
+	if(!cg_hitmsg.integer && shooter == cg.snap->ps.clientNum)
+		return;
+
+	if(!cg_ownhitmsg.integer && target == cg.snap->ps.clientNum)
+		return;
+
+	// is this client affected by the shoot?
+	if(shooter != cg.snap->ps.clientNum &&
+		target != cg.snap->ps.clientNum)
+		return;
+
+	// name must be the other player
+	if(target == cg.snap->ps.clientNum)
+		nameNum = shooter;
+	else
+		nameNum = target;
+
+	if ( nameNum < 0 || nameNum >= MAX_CLIENTS ) {
+		return;
+	}
+	ci = &cgs.clientinfo[nameNum];
+
+	info = CG_ConfigString( CS_PLAYERS + nameNum );
+	if ( !info ) {
+		return;
+	}
+	Q_strncpyz( name, Info_ValueForKey( info, "n" ), sizeof(name) - 2);
+	strcat( name, S_COLOR_WHITE );
+
+	// if we have to print several locations
+	for(i=0; i<3; i++){
+		int j;
+
+		if(ent->angles2[i] != -1) {
+			qboolean del = qfalse;
+
+			// check if this location is already stored
+			for(j = 0; j < i; j++){
+				if(ent->angles2[i] == ent->angles2[j]){
+
+					// front
+					if(ent->weapon){
+						if( !Q_stricmp(hit_info[(int)ent->angles2[i]].forename,
+							hit_info[(int)ent->angles2[j]].forename)){
+							del = qtrue;
+						}
+					} else if( !Q_stricmp(hit_info[(int)ent->angles2[i]].backname,
+						hit_info[(int)ent->angles2[j]].backname)){
+						del = qtrue;
+					}
+				}
+			}
+
+			// delete this location if nessecary
+			if(del){
+				for(j=i; j<2; j++){
+					ent->angles2[j] = ent->angles2[j+1];
+				}
+				ent->angles2[2] = -1;
+				continue;
+			}
+
+			count++;
+		}
+	}
+
+	if(count){
+		char part[3][10];
+
+		for(i=0;i<count;i++){
+
+			if((int)ent->angles2[i] < 0 || (int)ent->angles2[i] > NUM_HIT_LOCATIONS)
+				return;
+
+			if(ent->weapon)
+				strcpy(part[i], hit_info[(int)ent->angles2[i]].forename);
+			else
+				strcpy(part[i], hit_info[(int)ent->angles2[i]].backname);
+		}
+
+		if(target == cg.snap->ps.clientNum){
+			if(count == 3)
+				CG_Printf("^1Your %s, your %s and your %s are hit.\n", part[0], part[1], part[2]);
+			else if(count == 2)
+				CG_Printf("^1Your %s and your %s are hit.\n", part[0], part[1]);
+			else
+				CG_Printf("^1Your %s is hit.\n", part[0]);
+		} else {
+			if(count == 3)
+				CG_Printf("^2You hit ^7%s^2's %s, %s and %s.\n", name, part[0], part[1], part[2]);
+			else if(count == 2)
+				CG_Printf("^2You hit ^7%s^2's %s and %s.\n", name, part[0], part[1]);
+			else
+				CG_Printf("^2You hit ^7%s^2's %s.\n", name, part[0]);
+		}
+	} else {
+
+		if(ent->frame < 0 || ent->frame > NUM_HIT_LOCATIONS)
+			return;
+
+		if(target == cg.snap->ps.clientNum){
+			if(ent->weapon)
+				CG_Printf("^1Your %s is hit.\n", hit_info[ent->frame].forename);
+			else
+				CG_Printf("^1Your %s is hit.\n", hit_info[ent->frame].backname);
+		} else {
+			if(ent->weapon)
+				CG_Printf("^2You hit ^7%s^2's %s.\n", name, hit_info[ent->frame].forename);
+			else
+				CG_Printf("^2You hit ^7%s^2's %s.\n", name, hit_info[ent->frame].backname);
+		}
+	}
+}
+#endif
 
 /*
 =============
@@ -120,28 +281,57 @@ static void CG_Obituary( entityState_t *ent ) {
 
 	switch( mod ) {
 	case MOD_SUICIDE:
+#ifndef SMOKINGUNS
 		message = "suicides";
+#else
+		message = "couldn't take it anymore";
+#endif
 		break;
 	case MOD_FALLING:
+#ifndef SMOKINGUNS
 		message = "cratered";
+#else
+		gender = ci->gender;
+		if ( gender == GENDER_FEMALE )
+			message = "fell to her death";
+		else if ( gender == GENDER_NEUTER )
+			message = "fell to its death";
+		else
+			message = "fell to his death";
+		break;
+	case MOD_WATER:
+		message = "sleeps with the fish";
+#endif
 		break;
 	case MOD_CRUSH:
+#ifndef SMOKINGUNS
 		message = "was squished";
 		break;
 	case MOD_WATER:
 		message = "sank like a rock";
 		break;
+#endif
 	case MOD_SLIME:
+#ifndef SMOKINGUNS
 		message = "melted";
 		break;
+#endif
 	case MOD_LAVA:
+#ifndef SMOKINGUNS
 		message = "does a back flip into the lava";
 		break;
+#endif
 	case MOD_TARGET_LASER:
+#ifndef SMOKINGUNS
 		message = "saw the light";
 		break;
+#endif
 	case MOD_TRIGGER_HURT:
+#ifndef SMOKINGUNS
 		message = "was in the wrong place";
+#else
+		message = "had an accident";
+#endif
 		break;
 	default:
 		message = NULL;
@@ -151,6 +341,7 @@ static void CG_Obituary( entityState_t *ent ) {
 	if (attacker == target) {
 		gender = ci->gender;
 		switch (mod) {
+#ifndef SMOKINGUNS
 #ifdef MISSIONPACK
 		case MOD_KAMIKAZE:
 			message = "goes out with a bang";
@@ -194,6 +385,24 @@ static void CG_Obituary( entityState_t *ent ) {
 			}
 			break;
 #endif
+#else
+		case MOD_DYNAMITE:
+			if ( gender == GENDER_FEMALE )
+				message = "blew herself to smithereens";
+			else if ( gender == GENDER_NEUTER )
+				message = "blew itself to smithereens";
+			else
+				message = "blew himself to smithereens";
+			break;
+		case MOD_MOLOTOV:
+			if ( gender == GENDER_FEMALE )
+				message = "played with matches";
+			else if ( gender == GENDER_NEUTER )
+				message = "played with matches";
+			else
+				message = "played with matches";
+			break;
+#endif
 		default:
 			if ( gender == GENDER_FEMALE )
 				message = "killed herself";
@@ -210,6 +419,7 @@ static void CG_Obituary( entityState_t *ent ) {
 		return;
 	}
 
+#ifndef SMOKINGUNS
 	// check for kill messages from the current clientNum
 	if ( attacker == cg.snap->ps.clientNum ) {
 		char	*s;
@@ -231,6 +441,7 @@ static void CG_Obituary( entityState_t *ent ) {
 
 		// print the text message as well
 	}
+#endif
 
 	// check for double client messages
 	if ( !attackerInfo ) {
@@ -245,6 +456,7 @@ static void CG_Obituary( entityState_t *ent ) {
 		}
 	}
 
+#ifndef SMOKINGUNS
 	if ( attacker != ENTITYNUM_WORLD ) {
 		switch (mod) {
 		case MOD_GRAPPLE:
@@ -332,6 +544,47 @@ static void CG_Obituary( entityState_t *ent ) {
 
 	// we don't know what it was
 	CG_Printf( "%s died.\n", targetName );
+#else
+	if(mod ==MOD_TELEFRAG){
+		message = "tried to invade";
+		message2 = "'s personal space";
+		CG_Printf("%s %s %s%s.\n", attackerName, message, targetName, message2);
+		return;
+	}
+
+	if (attacker != ENTITYNUM_WORLD){
+		int i, weapon = 0;
+		//drag the old fields
+		for(i = MAX_DEATH_MESSAGES-1; i; i--){
+			if(cg.messagetime[i-1]){
+				strcpy(cg.attacker[i], cg.attacker[i-1]);
+				strcpy(cg.target[i], cg.target[i-1]);
+				cg.messagetime[i] = cg.messagetime[i-1];
+				cg.mod[i] = cg.mod[i-1];
+			}
+		}
+		//the new field
+		strcpy(cg.attacker[0], attackerName);
+		strcpy(cg.target[0], targetName);
+		cg.messagetime[0] = cg.time;
+		cg.mod[0] = mod;
+
+		if(mod > 0 && mod < WP_NUM_WEAPONS)
+			weapon = mod;
+
+		if(weapon){
+			if ( ent->eFlags & EF_SAME_TEAM )
+				CG_Printf("%s ^1teamkilled^7 %s with %s.\n", attackerName, targetName, bg_weaponlist[weapon].name );
+			else if ( cg_killmsg.integer == 1 )
+				// TheDoctor: optionally disable kill messages in chat window. They're still shown in the top right corner.
+				CG_Printf("%s killed %s with %s.\n", attackerName, targetName, bg_weaponlist[weapon].name );
+			return;
+		}
+	}
+
+	// we don't know what has happened
+	CG_Printf( "%s bit the dust\n", targetName );
+#endif
 }
 
 //==========================================================================
@@ -342,13 +595,14 @@ CG_UseItem
 ===============
 */
 static void CG_UseItem( centity_t *cent ) {
+#ifndef SMOKINGUNS
 	clientInfo_t *ci;
 	int			itemNum, clientNum;
 	gitem_t		*item;
 	entityState_t *es;
 
 	es = &cent->currentState;
-	
+
 	itemNum = (es->event & ~EV_EVENT_BITS) - EV_USE_ITEM0;
 	if ( itemNum < 0 || itemNum > HI_NUM_HOLDABLE ) {
 		itemNum = 0;
@@ -382,7 +636,6 @@ static void CG_UseItem( centity_t *cent ) {
 		trap_S_StartSound (NULL, es->number, CHAN_BODY, cgs.media.medkitSound );
 		break;
 
-#ifdef MISSIONPACK
 	case HI_KAMIKAZE:
 		break;
 
@@ -391,9 +644,9 @@ static void CG_UseItem( centity_t *cent ) {
 	case HI_INVULNERABILITY:
 		trap_S_StartSound (NULL, es->number, CHAN_BODY, cgs.media.useInvulnerabilitySound );
 		break;
-#endif
 	}
 
+#endif
 }
 
 /*
@@ -408,6 +661,7 @@ static void CG_ItemPickup( int itemNum ) {
 	cg.itemPickupTime = cg.time;
 	cg.itemPickupBlendTime = cg.time;
 	// see if it should be the grabbed weapon
+#ifndef SMOKINGUNS
 	if ( bg_itemlist[itemNum].giType == IT_WEAPON ) {
 		// select it immediately
 		if ( cg_autoswitch.integer && bg_itemlist[itemNum].giTag != WP_MACHINEGUN ) {
@@ -415,6 +669,7 @@ static void CG_ItemPickup( int itemNum ) {
 			cg.weaponSelect = bg_itemlist[itemNum].giTag;
 		}
 	}
+#endif
 
 }
 
@@ -428,28 +683,27 @@ Returns waterlevel for entity origin
 int CG_WaterLevel(centity_t *cent) {
 	vec3_t point;
 	int contents, sample1, sample2, anim, waterlevel;
-	int viewheight;
 
+	// get waterlevel, accounting for ducking
+	waterlevel = 0;
+	VectorCopy(cent->lerpOrigin, point);
+	point[2] += MINS_Z + 1;
 	anim = cent->currentState.legsAnim & ~ANIM_TOGGLEBIT;
 
+#ifndef SMOKINGUNS
 	if (anim == LEGS_WALKCR || anim == LEGS_IDLECR) {
-		viewheight = CROUCH_VIEWHEIGHT;
+#else
+	if (anim == LEGS_CROUCH_WALK || anim == LEGS_CROUCH_BACK || anim == LEGS_CROUCHED_IDLE) {
+#endif
+		point[2] += CROUCH_VIEWHEIGHT;
 	} else {
-		viewheight = DEFAULT_VIEWHEIGHT;
+		point[2] += DEFAULT_VIEWHEIGHT;
 	}
 
-	//
-	// get waterlevel, accounting for ducking
-	//
-	waterlevel = 0;
-
-	point[0] = cent->lerpOrigin[0];
-	point[1] = cent->lerpOrigin[1];
-	point[2] = cent->lerpOrigin[2] + MINS_Z + 1;
 	contents = CG_PointContents(point, -1);
 
 	if (contents & MASK_WATER) {
-		sample2 = viewheight - MINS_Z;
+		sample2 = point[2] - MINS_Z;
 		sample1 = sample2 / 2;
 		waterlevel = 1;
 		point[2] = cent->lerpOrigin[2] + MINS_Z + sample1;
@@ -494,7 +748,7 @@ void CG_PainEvent( centity_t *cent, int health ) {
 		snd = "*pain100_1.wav";
 	}
 	// play a gurp sound instead of a normal pain sound
-	if (CG_WaterLevel(cent) == 3) {
+	if (CG_WaterLevel(cent) >= 1) {
 		if (rand()&1) {
 			trap_S_StartSound(NULL, cent->currentState.number, CHAN_VOICE, CG_CustomSound(cent->currentState.number, "sound/player/gurp1.wav"));
 		} else {
@@ -526,6 +780,11 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 	const char		*s;
 	int				clientNum;
 	clientInfo_t	*ci;
+#ifdef SMOKINGUNS
+	vec3_t			dirs[ALC_COUNT];
+	int weapon = 0;
+	int anim = 0;
+#endif
 
 	es = &cent->currentState;
 	event = es->event & ~EV_EVENT_BITS;
@@ -552,47 +811,98 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 	case EV_FOOTSTEP:
 		DEBUGNAME("EV_FOOTSTEP");
 		if (cg_footsteps.integer) {
-			trap_S_StartSound (NULL, es->number, CHAN_BODY, 
+			trap_S_StartSound (NULL, es->number, CHAN_BODY,
 				cgs.media.footsteps[ ci->footsteps ][rand()&3] );
 		}
 		break;
+#ifdef SMOKINGUNS
+	case EV_FOOTSTEP_SNOW:
+		DEBUGNAME("EV_FOOTSTEP_SNOW");
+		if (cg_footsteps.integer) {
+			trap_S_StartSound (NULL, es->number, CHAN_BODY,
+				cgs.media.footsteps[ FOOTSTEP_SNOW ][rand()&3] );
+		}
+		break;
+	case EV_FOOTSTEP_SAND:
+		DEBUGNAME("EV_FOOTSTEP_SAND");
+		if (cg_footsteps.integer) {
+			trap_S_StartSound (NULL, es->number, CHAN_BODY,
+				cgs.media.footsteps[ FOOTSTEP_SAND ][rand()&3] );
+		}
+		break;
+	case EV_FOOTSTEP_CLOTH:
+		DEBUGNAME("EV_FOOTSTEP_CLOTH");
+		if (cg_footsteps.integer) {
+			trap_S_StartSound (NULL, es->number, CHAN_BODY,
+				cgs.media.footsteps[ FOOTSTEP_CLOTH ][rand()&3] );
+		}
+		break;
+	case EV_FOOTSTEP_GRASS:
+		DEBUGNAME("EV_FOOTSTEP_GRASS");
+		if (cg_footsteps.integer) {
+			trap_S_StartSound (NULL, es->number, CHAN_BODY,
+				cgs.media.footsteps[ FOOTSTEP_GRASS ][rand()&3] );
+		}
+		break;
+#endif
 	case EV_FOOTSTEP_METAL:
 		DEBUGNAME("EV_FOOTSTEP_METAL");
 		if (cg_footsteps.integer) {
-			trap_S_StartSound (NULL, es->number, CHAN_BODY, 
+			trap_S_StartSound (NULL, es->number, CHAN_BODY,
 				cgs.media.footsteps[ FOOTSTEP_METAL ][rand()&3] );
 		}
 		break;
 	case EV_FOOTSPLASH:
 		DEBUGNAME("EV_FOOTSPLASH");
 		if (cg_footsteps.integer) {
-			trap_S_StartSound (NULL, es->number, CHAN_BODY, 
+			trap_S_StartSound (NULL, es->number, CHAN_BODY,
 				cgs.media.footsteps[ FOOTSTEP_SPLASH ][rand()&3] );
 		}
 		break;
 	case EV_FOOTWADE:
 		DEBUGNAME("EV_FOOTWADE");
 		if (cg_footsteps.integer) {
-			trap_S_StartSound (NULL, es->number, CHAN_BODY, 
+			trap_S_StartSound (NULL, es->number, CHAN_BODY,
 				cgs.media.footsteps[ FOOTSTEP_SPLASH ][rand()&3] );
 		}
 		break;
 	case EV_SWIM:
 		DEBUGNAME("EV_SWIM");
 		if (cg_footsteps.integer) {
-			trap_S_StartSound (NULL, es->number, CHAN_BODY, 
+			trap_S_StartSound (NULL, es->number, CHAN_BODY,
 				cgs.media.footsteps[ FOOTSTEP_SPLASH ][rand()&3] );
 		}
 		break;
 
+#ifdef SMOKINGUNS
+	case EV_FALL_VERY_SHORT:
+		DEBUGNAME("EV_FALL_VERY_SHORT");
+		if (cg_footsteps.integer) {
+			trap_S_StartSound (NULL, es->number, CHAN_BODY,
+				cgs.media.footsteps[ ci->footsteps ][rand()&3] );
+		}
+		if ( clientNum == cg.predictedPlayerState.clientNum ) {
+			// smooth landing z changes
+			cg.landChange = -4;
+			cg.landTime = cg.time;
+			cg.landAngleChange = 0;
+		}
+		break;
+#endif
 
 	case EV_FALL_SHORT:
 		DEBUGNAME("EV_FALL_SHORT");
 		trap_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.landSound );
 		if ( clientNum == cg.predictedPlayerState.clientNum ) {
 			// smooth landing z changes
+#ifndef SMOKINGUNS
 			cg.landChange = -8;
 			cg.landTime = cg.time;
+#else
+			cg.landChange = -4;
+			cg.landTime = cg.time;
+			cg.landAngleChange = 0;
+#endif
 		}
 		break;
 	case EV_FALL_MEDIUM:
@@ -603,17 +913,74 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 			// smooth landing z changes
 			cg.landChange = -16;
 			cg.landTime = cg.time;
+#ifndef SMOKINGUNS
 		}
+#else
+			switch(rand()%2){
+			case 0:
+				cg.landAngleChange = 10;
+				break;
+			case 1:
+			default:
+				cg.landAngleChange = -10;
+				break;
+			}
+		}
+		//launch blood particle
+		VectorSet(dir, 0, 0, -1);
+		CG_LaunchImpactParticle(es->pos.trBase, dir, -1, -1, -1, qtrue);
+#endif
 		break;
 	case EV_FALL_FAR:
 		DEBUGNAME("EV_FALL_FAR");
+#ifdef SMOKINGUNS
+		// use normal pain sound
+		trap_S_StartSound( NULL, es->number, CHAN_VOICE, CG_CustomSound( es->number, "*pain100_1.wav" ) );
+		if ( clientNum == cg.predictedPlayerState.clientNum ) {
+			// smooth landing z changes
+			cg.landChange = -20;
+			cg.landTime = cg.time;
+
+			switch(rand()%2){
+			case 0:
+				cg.landAngleChange = 20;
+				break;
+			case 1:
+			default:
+				cg.landAngleChange = -20;
+				break;
+			}
+		}
+		//launch blood particle
+		VectorSet(dir, 0, 0, -1);
+		CG_LaunchImpactParticle(es->pos.trBase, dir, -1, -1, -1, qtrue);
+		break;
+	case EV_FALL_VERY_FAR:
+		DEBUGNAME("EV_FALL_VERY_FAR");
+#endif
 		trap_S_StartSound (NULL, es->number, CHAN_AUTO, CG_CustomSound( es->number, "*fall1.wav" ) );
 		cent->pe.painTime = cg.time;	// don't play a pain sound right after this
 		if ( clientNum == cg.predictedPlayerState.clientNum ) {
 			// smooth landing z changes
 			cg.landChange = -24;
 			cg.landTime = cg.time;
+#ifndef SMOKINGUNS
 		}
+#else
+			switch(rand()%2){
+			case 0:
+				cg.landAngleChange = 30;
+				break;
+			case 1:
+			default:
+				cg.landAngleChange = -30;
+				break;
+			}
+		}
+		//launch blood particle
+		VectorSet(dir, 0, 0, -1);
+		CG_LaunchImpactParticle(es->pos.trBase, dir, -1, -1, -1, qtrue);
+#endif
 		break;
 
 	case EV_STEP_4:
@@ -630,7 +997,11 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 			break;
 		}
 		// if we are interpolating, we don't need to smooth steps
+#ifndef SMOKINGUNS
 		if ( cg.demoPlayback || (cg.snap->ps.pm_flags & PMF_FOLLOW) ||
+#else
+		if ( cg.demoPlayback ||
+#endif
 			cg_nopredict.integer || cg_synchronousClients.integer ) {
 			break;
 		}
@@ -655,22 +1026,23 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 	case EV_JUMP_PAD:
 		DEBUGNAME("EV_JUMP_PAD");
 //		CG_Printf( "EV_JUMP_PAD w/effect #%i\n", es->eventParm );
+#ifndef SMOKINGUNS
 		{
 			vec3_t			up = {0, 0, 1};
-
 
 			CG_SmokePuff( cent->lerpOrigin, up, 
 						  32, 
 						  1, 1, 1, 0.33f,
-						  1000, 
+						  1000,
 						  cg.time, 0,
-						  LEF_PUFF_DONT_SCALE, 
+						  LEF_PUFF_DONT_SCALE,
 						  cgs.media.smokePuffShader );
 		}
 
 		// boing sound at origin, jump sound on player
 		trap_S_StartSound ( cent->lerpOrigin, -1, CHAN_VOICE, cgs.media.jumpPadSound );
 		trap_S_StartSound (NULL, es->number, CHAN_VOICE, CG_CustomSound( es->number, "*jump1.wav" ) );
+#endif
 		break;
 
 	case EV_JUMP:
@@ -679,9 +1051,16 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		break;
 	case EV_TAUNT:
 		DEBUGNAME("EV_TAUNT");
+#ifndef SMOKINGUNS
 		trap_S_StartSound (NULL, es->number, CHAN_VOICE, CG_CustomSound( es->number, "*taunt.wav" ) );
+#else
+		if(bg_weaponlist[cent->currentState.weapon].wp_sort == WPS_PISTOL)
+			trap_S_StartSound (NULL, es->number, CHAN_VOICE, cgs.media.taunt[1]);
+		else
+			trap_S_StartSound (NULL, es->number, CHAN_VOICE, cgs.media.taunt[0]);
+#endif
 		break;
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	case EV_TAUNT_YES:
 		DEBUGNAME("EV_TAUNT_YES");
 		CG_VoiceChatLocal(SAY_TEAM, qfalse, es->number, COLOR_CYAN, VOICECHAT_YES);
@@ -724,6 +1103,44 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		trap_S_StartSound (NULL, es->number, CHAN_AUTO, CG_CustomSound( es->number, "*gasp.wav" ) );
 		break;
 
+#ifdef SMOKINGUNS
+	case EV_MARKED_ITEM:
+		DEBUGNAME("EV_MARKED_ITEM");
+		cg.marked_item_index = es->eventParm;
+		VectorCopy(es->origin, cg.marked_item_mins);
+		VectorCopy(es->origin2, cg.marked_item_maxs);
+		cg.marked_item_time = cg.time;
+		break;
+
+	case EV_MONEY_PICKUP:
+		DEBUGNAME("EV_MONEY_PICKUP");
+		{
+			gitem_t	*item;
+
+			int		quantity;
+			int		index = 1;
+			quantity = es->eventParm;		// player predicted
+
+			item = bg_itemlist + 1;
+			for( ;item->classname; item++){
+				if(!Q_stricmp(item->classname, "pickup_money"))
+					break;
+				index++;
+			}
+
+			trap_S_StartSound (NULL, es->number, CHAN_AUTO,	trap_S_RegisterSound( item->pickup_sound, qfalse ) );
+
+			// show icon and name on status bar
+			if ( es->number == cg.snap->ps.clientNum ) {
+				cg.itemPickupQuant = quantity;
+				cg.itemPickup = index;
+				cg.itemPickupTime = cg.time;
+				cg.itemPickupBlendTime = cg.time;
+			}
+		}
+		break;
+#endif
+
 	case EV_ITEM_PICKUP:
 		DEBUGNAME("EV_ITEM_PICKUP");
 		{
@@ -739,6 +1156,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 
 			// powerups and team items will have a separate global sound, this one
 			// will be played at prediction time
+#ifndef SMOKINGUNS
 			if ( item->giType == IT_POWERUP || item->giType == IT_TEAM) {
 				trap_S_StartSound (NULL, es->number, CHAN_AUTO,	cgs.media.n_healthSound );
 			} else if (item->giType == IT_PERSISTANT_POWERUP) {
@@ -761,6 +1179,9 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 			} else {
 				trap_S_StartSound (NULL, es->number, CHAN_AUTO,	trap_S_RegisterSound( item->pickup_sound, qfalse ) );
 			}
+#else
+			trap_S_StartSound (NULL, es->number, CHAN_AUTO,	trap_S_RegisterSound( item->pickup_sound, qfalse ) );
+#endif
 
 			// show icon and name on status bar
 			if ( es->number == cg.snap->ps.clientNum ) {
@@ -769,6 +1190,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		}
 		break;
 
+#ifndef SMOKINGUNS
 	case EV_GLOBAL_ITEM_PICKUP:
 		DEBUGNAME("EV_GLOBAL_ITEM_PICKUP");
 		{
@@ -792,6 +1214,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 			}
 		}
 		break;
+#endif
 
 	//
 	// weapon events
@@ -805,11 +1228,186 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		break;
 	case EV_CHANGE_WEAPON:
 		DEBUGNAME("EV_CHANGE_WEAPON");
-		trap_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.selectSound );
+#ifdef SMOKINGUNS
+		if(cg.introend < cg.time)
+#endif
+			trap_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.selectSound );
 		break;
+
+#ifdef SMOKINGUNS
+	case EV_CHANGETO_SOUND:
+		DEBUGNAME("EV_CHANGETO_SOUND");
+		if(cg.introend < cg.time){
+			if(bg_weaponlist[es->eventParm].wp_sort == WPS_PISTOL)
+				trap_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.snd_pistol_raise );
+			else {
+				switch (es->eventParm) {
+				case WP_WINCHESTER66:
+					trap_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.snd_winch66_raise );
+					break;
+				case WP_LIGHTNING:
+					trap_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.snd_lightn_raise );
+					break;
+				case WP_SHARPS:
+					trap_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.snd_sharps_raise );
+					break;
+				case WP_REMINGTON_GAUGE:
+					trap_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.snd_shotgun_raise );
+					break;
+				case WP_WINCH97:
+					trap_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.snd_winch97_raise );
+					break;
+				}
+			}
+		}
+		break;
+
+	case EV_CHANGE_TO_WEAPON:
+		DEBUGNAME("EV_CHANGE_TO_WEAPON");
+		if(cent->currentState.clientNum == cg.snap->ps.clientNum)
+			cg.weaponSelect = es->eventParm;
+		break;
+
+	case EV_CHOOSE_WEAPON:
+		/*DEBUGNAME("EV_CHOOSE_WEAPON");
+		if(cent->currentState.clientNum == cg.snap->ps.clientNum){
+			cg.weaponSelect = cg.markedweapon;
+			cg.weaponSelectTime = cg.time;
+			cg.markedweapon = 0;
+		}*/
+		//trap_SendConsoleCommand("wp_choose_off\n");
+		break;
+
+	case EV_RELOAD:
+		DEBUGNAME("EV_RELOAD");
+
+		//if(cg.snap->ps.clientNum == cent->currentState.clientNum)
+		//	break;
+
+		CG_PlayReloadSound(es->eventParm, cent, qfalse);
+		break;
+
+	case EV_RELOAD2:
+		DEBUGNAME("EV_RELOAD2");
+
+		CG_PlayReloadSound(es->eventParm, cent, qtrue);
+		break;
+
+	case EV_LIGHT_DYNAMITE:
+		DEBUGNAME("EV_LIGHT_DYNAMIT");
+
+		trap_S_StartSound (NULL, cent->currentState.number, CHAN_WEAPON, cgs.media.dynamitezundan );
+		break;
+
+	case EV_ALT_FIRE_WEAPON:
+		DEBUGNAME("EV_ALT_FIRE_WEAPON");
+
+		anim = cent->currentState.eventParm;
+
+		if(cent->currentState.clientNum == cg.snap->ps.clientNum
+			&& cent->currentState.weapon != WP_KNIFE){
+			cg.shootAngleChange = 2;
+			cg.shootTime = cg.time;
+			cg.shootChange = 0;
+
+			//cent->pe.weapon.weaponAnim = ( ( cent->pe.weapon.weaponAnim & ANIM_TOGGLEBIT ) ^ ANIM_TOGGLEBIT )
+			//		| anim;
+		}
+
+		//cg.firingtime = cg.time + BG_AnimLength(anim, cg.snap->ps.weapon);
+		CG_FireWeapon( cent, qtrue, cent->currentState.weapon );
+		break;
+
+	case EV_FIRE_WEAPON2:
+#endif
 	case EV_FIRE_WEAPON:
 		DEBUGNAME("EV_FIRE_WEAPON");
+#ifndef SMOKINGUNS
 		CG_FireWeapon( cent );
+#else
+		if(cg.markedweapon)
+			return;
+
+		anim = cent->currentState.eventParm;
+
+		if(event == EV_FIRE_WEAPON2)
+			weapon = cent->currentState.frame;
+		else
+			weapon = cent->currentState.weapon;
+
+
+		if(cent->currentState.clientNum == cg.snap->ps.clientNum){
+
+			if(bg_weaponlist[cent->currentState.weapon].wp_sort == WPS_PISTOL){
+				cg.shootAngleChange = 5;
+				cg.shootTime = cg.time;
+				cg.shootChange = 0;
+			} else if(cent->currentState.weapon == WP_SHARPS){
+				cg.shootAngleChange = 6;
+				cg.shootTime = cg.time;
+				cg.shootChange = 0;
+			} else if(cent->currentState.weapon != WP_KNIFE &&
+				cent->currentState.weapon < WP_GATLING){
+				cg.shootAngleChange = 4;
+				cg.shootTime = cg.time;
+				cg.shootChange = 0;
+			}
+		}
+
+		CG_FireWeapon( cent, (event == EV_FIRE_WEAPON2), weapon );
+		break;
+
+	// 2nd Pistol
+	case EV_FIRE_WEAPON_DELAY:
+		DEBUGNAME("EV_FIRE_WEAPON_DELAY");
+		break;
+
+	case EV_ALT_WEAPON_MODE:
+		break;
+
+	case EV_GATLING_NOTPLANAR:
+		if(cent->currentState.clientNum == cg.snap->ps.clientNum)
+			CG_Printf("The ground is not flat enough.\n");
+		break;
+
+	case EV_GATLING_NOSPACE:
+		if(cent->currentState.clientNum == cg.snap->ps.clientNum)
+			CG_Printf("Not enough room for the gatling here.\n");
+		break;
+
+	case EV_GATLING_TOODEEP:
+		if(cent->currentState.clientNum == cg.snap->ps.clientNum)
+			CG_Printf("The water is too deep.\n");
+		break;
+
+	case EV_BUILD_TURRET:
+		trap_S_StartSound (NULL, es->number, CHAN_WEAPON, cgs.media.gatling_build );
+		break;
+
+	case EV_DISM_TURRET:
+		trap_S_StartSound (NULL, es->number, CHAN_WEAPON, cgs.media.gatling_dism );
+		break;
+
+	case EV_SCOPE_PUT:
+		trap_S_StartSound (NULL, es->number, CHAN_WEAPON, cgs.media.scopePutSound );
+		break;
+
+	case EV_UNDERWATER:
+		DEBUGNAME("EV_UNDERWATER");
+		if(cent->currentState.clientNum == cg.snap->ps.clientNum)
+			trap_S_AddLoopingSound(es->number, cent->lerpOrigin, vec3_origin, cgs.media.underwater );
+		break;
+
+	//Spoon Sounds, ok perhaps not mine ;) hoho that's so funny! asshole!
+	case EV_DBURN:
+		DEBUGNAME("EV_DBURN");
+		trap_S_AddLoopingSound(es->number, cent->lerpOrigin, vec3_origin, cgs.media.dynamiteburn );
+		break;
+
+	case EV_NOAMMO_CLIP:
+		DEBUGNAME("EV_WEAPONBLOCK");
+		trap_S_StartSound (NULL, es->number, CHAN_WEAPON, cgs.media.noAmmoSound );
+#endif
 		break;
 
 	case EV_USE_ITEM0:
@@ -872,10 +1470,6 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		DEBUGNAME("EV_USE_ITEM14");
 		CG_UseItem( cent );
 		break;
-	case EV_USE_ITEM15:
-		DEBUGNAME("EV_USE_ITEM15");
-		CG_UseItem( cent );
-		break;
 
 	//=================================================================
 
@@ -884,36 +1478,46 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 	//
 	case EV_PLAYER_TELEPORT_IN:
 		DEBUGNAME("EV_PLAYER_TELEPORT_IN");
+#ifndef SMOKINGUNS
 		trap_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.teleInSound );
 		CG_SpawnEffect( position);
+#endif
 		break;
 
 	case EV_PLAYER_TELEPORT_OUT:
 		DEBUGNAME("EV_PLAYER_TELEPORT_OUT");
+#ifndef SMOKINGUNS
 		trap_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.teleOutSound );
 		CG_SpawnEffect(  position);
+#endif
 		break;
 
 	case EV_ITEM_POP:
 		DEBUGNAME("EV_ITEM_POP");
+#ifndef SMOKINGUNS
 		trap_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.respawnSound );
+#endif
 		break;
 	case EV_ITEM_RESPAWN:
 		DEBUGNAME("EV_ITEM_RESPAWN");
 		cent->miscTime = cg.time;	// scale up from this
+#ifndef SMOKINGUNS
 		trap_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.respawnSound );
+#endif
 		break;
 
 	case EV_GRENADE_BOUNCE:
 		DEBUGNAME("EV_GRENADE_BOUNCE");
+#ifndef SMOKINGUNS
 		if ( rand() & 1 ) {
 			trap_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.hgrenb1aSound );
 		} else {
 			trap_S_StartSound (NULL, es->number, CHAN_AUTO, cgs.media.hgrenb2aSound );
 		}
+#endif
 		break;
 
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	case EV_PROXIMITY_MINE_STICK:
 		DEBUGNAME("EV_PROXIMITY_MINE_STICK");
 		if( es->eventParm & SURF_FLESH ) {
@@ -953,15 +1557,34 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		DEBUGNAME("EV_LIGHTNINGBOLT");
 		CG_LightningBoltBeam(es->origin2, es->pos.trBase);
 		break;
-#endif
 	case EV_SCOREPLUM:
 		DEBUGNAME("EV_SCOREPLUM");
 		CG_ScorePlum( cent->currentState.otherEntityNum, cent->lerpOrigin, cent->currentState.time );
 		break;
+#else
 
 	//
 	// missile impacts
 	//
+	case EV_WHISKEY_BURNS:
+		ByteToDir(es->eventParm, dir);
+		CG_CreateFire(position, dir);
+		break;
+
+	case EV_MISSILE_FIRE:
+		ByteToDir(es->eventParm, dir);
+		BG_EntityStateToDirs(es, dirs);
+		CG_MissileHitWall( es->weapon, 0, position, dir, IMPACTSOUND_DEFAULT, -1, -1, qtrue, dirs, -1);
+		break;
+
+	// not used anymore
+	case EV_MISSILE_ALCOHOL:
+		//DEBUGNAME("EV_MISSILE_ALCOHOL");
+		//ByteToDir( es->eventParm, dir);
+		//CG_MissileHitWall( es->weapon, 0, position, dir, IMPACTSOUND_DEFAULT, -1, -1, qtrue, NULL);
+		break;
+#endif
+
 	case EV_MISSILE_HIT:
 		DEBUGNAME("EV_MISSILE_HIT");
 		ByteToDir( es->eventParm, dir );
@@ -971,15 +1594,25 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 	case EV_MISSILE_MISS:
 		DEBUGNAME("EV_MISSILE_MISS");
 		ByteToDir( es->eventParm, dir );
+#ifndef SMOKINGUNS
 		CG_MissileHitWall( es->weapon, 0, position, dir, IMPACTSOUND_DEFAULT );
+#else
+		BG_EntityStateToDirs(es, dirs);
+		CG_MissileHitWall( es->weapon, 0, position, dir, IMPACTSOUND_DEFAULT, -1, -1, qfalse, dirs, -1 );
+#endif
 		break;
 
 	case EV_MISSILE_MISS_METAL:
 		DEBUGNAME("EV_MISSILE_MISS_METAL");
 		ByteToDir( es->eventParm, dir );
+#ifndef SMOKINGUNS
 		CG_MissileHitWall( es->weapon, 0, position, dir, IMPACTSOUND_METAL );
+#else
+		CG_MissileHitWall( es->weapon, 0, position, dir, IMPACTSOUND_METAL, -1, -1, qfalse, NULL, -1 );
+#endif
 		break;
 
+#ifndef SMOKINGUNS
 	case EV_RAILTRAIL:
 		DEBUGNAME("EV_RAILTRAIL");
 		cent->currentState.weapon = WP_RAILGUN;
@@ -1000,22 +1633,106 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 			CG_MissileHitWall( es->weapon, es->clientNum, position, dir, IMPACTSOUND_DEFAULT );
 		}
 		break;
+#else
+
+	//func events
+	case EV_FUNCBREAKABLE:
+		CG_LaunchFuncBreakable(cent);
+		break;
+
+	case EV_BULLET:
+		break;
+
+	case EV_BULLET_HIT_BOILER:
+		DEBUGNAME("EV_BULLET_HIT_BOILER");
+		ByteToDir( es->eventParm, dir );
+		trap_S_StartSound ( NULL, es->number, CHAN_AUTO, cgs.media.boilerhit);
+		trap_S_StartSound ( NULL, es->number, CHAN_AUTO, cgs.media.boilerhit);
+		trap_S_StartSound ( NULL, es->number, CHAN_AUTO, cgs.media.boilerhit);
+		CG_Bullet( es->pos.trBase, es->otherEntityNum, dir, qfalse, ENTITYNUM_WORLD, es->time, SURF_METAL, -1, -1 );
+		//CG_Printf("Your Boiler Plate was hit (debugging)\n");
+		if(es->eventParm == cg.snap->ps.clientNum){
+			//"shake" the view
+			cg.landAngleChange = (rand()%40)-20;
+			cg.landTime = cg.time;
+			cg.landChange = 0;
+		}
+		break;
+
+	case EV_KNIFEHIT:
+		DEBUGNAME("EV_KNIFEHIT");
+		trap_S_StartSound(es->pos.trBase, es->number, CHAN_WEAPON, cgs.media.knifehit );
+
+		// wall was hit
+		if( es->torsoAnim != -1){
+			CG_LaunchImpactParticle( es->pos.trBase, dir, es->time2,
+				es->torsoAnim, WP_KNIFE, qfalse);
+			break;
+		}
+
+		if(es->weapon < MAX_CLIENTS && es->weapon >= 0){
+			CG_LaunchImpactParticle(es->pos.trBase, dir, -1, -1, -1, qtrue);
+		}
+
+		if(es->eventParm == cg.snap->ps.clientNum){
+			//"shake" the view
+			cg.landAngleChange = (rand()%30)-15;
+			cg.landTime = cg.time;
+			cg.landChange = 0;
+		}
+		break;
+
+	case EV_BOILER_HIT:
+		DEBUGNAME("EV_BOILER_HIT"); //only sound
+		trap_S_StartSound ( NULL, es->number, CHAN_AUTO, cgs.media.boilerhit);
+		if(es->eventParm == cg.snap->ps.clientNum){
+			//"shake" the view
+			cg.landAngleChange = (rand()%40)-20;
+			cg.landTime = cg.time;
+			cg.landChange = 0;
+		}
+		break;
+#endif
 
 	case EV_BULLET_HIT_WALL:
 		DEBUGNAME("EV_BULLET_HIT_WALL");
 		ByteToDir( es->eventParm, dir );
+#ifndef SMOKINGUNS
 		CG_Bullet( es->pos.trBase, es->otherEntityNum, dir, qfalse, ENTITYNUM_WORLD );
+#else
+		CG_Bullet( es->pos.trBase, es->otherEntityNum, dir, qfalse, ENTITYNUM_WORLD, es->time, es->time2, es->torsoAnim, es->otherEntityNum2 );
+#endif
 		break;
 
 	case EV_BULLET_HIT_FLESH:
 		DEBUGNAME("EV_BULLET_HIT_FLESH");
+#ifndef SMOKINGUNS
 		CG_Bullet( es->pos.trBase, es->otherEntityNum, dir, qtrue, es->eventParm );
-		break;
+#else
+		ByteToDir( es->eventParm, dir );
+		CG_Bullet( es->pos.trBase, es->otherEntityNum, dir, qtrue, es->eventParm, es->time, -1, -1, -1);
+		if(es->eventParm == cg.snap->ps.clientNum){
+			//"shake" the view
+			cg.landAngleChange = (rand()%30)-15;
+			cg.landTime = cg.time;
+			cg.landChange = 0;
+		}
+#endif
+	break;
 
 	case EV_SHOTGUN:
 		DEBUGNAME("EV_SHOTGUN");
 		CG_ShotgunFire( es );
 		break;
+
+#ifdef SMOKINGUNS
+	case EV_SMOKE:
+		DEBUGNAME("EV_SMOKE");
+		if(es->frame != cg.snap->ps.clientNum || cg.renderingThirdPerson ||
+			!cg_gunsmoke.integer)
+			CG_MakeSmokePuff(es);
+		break;
+#endif
 
 	case EV_GENERAL_SOUND:
 		DEBUGNAME("EV_GENERAL_SOUND");
@@ -1026,6 +1743,54 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 			trap_S_StartSound (NULL, es->number, CHAN_VOICE, CG_CustomSound( es->number, s ) );
 		}
 		break;
+
+#ifdef SMOKINGUNS
+	case EV_ROUND_START:
+		DEBUGNAME("EV_ROUND_START");
+		CG_DeleteRoundEntities();
+		break;
+
+	case EV_ROUND_TIME:
+		DEBUGNAME("EV_ROUND_TIME");
+
+		//if(es->time2)
+			cg.roundendtime = es->time2;
+		//if(es->time)
+			cg.roundstarttime = es->time;
+		break;
+
+	case EV_HIT_CHECK:
+		/*if(ai_nodepointer >= MAX_AINODES)
+			break;
+
+		VectorCopy(es->pos.trBase, ai_nodes[ai_nodepointer]);
+		VectorCopy(es->angles, ai_angles[ai_nodepointer]);
+		ai_nodepointer++;*/
+		break;
+
+	case EV_DUEL_WON:
+
+		trap_S_StartSound(NULL, cg.snap->ps.clientNum, CHAN_ANNOUNCER,
+			cgs.media.du_won_snd);
+		break;
+
+
+	case EV_DUEL_INTRO:
+		DEBUGNAME("EV_DUEL_INTRO");
+
+		// look if this info is for the current cgame
+		/*if((int)es->angles[0] == cg.snap->ps.clientNum ||
+			(int)es->angles[1] == cg.snap->ps.clientNum ||
+			(int)es->origin[0] == cg.snap->ps.clientNum ||
+			(int)es->origin[1] == cg.snap->ps.clientNum ){
+
+			cg.currentmappart = es->eventParm;
+		}*/
+
+		cg.roundstarttime = es->time;
+		cg.round = es->time2;
+		break;
+#endif
 
 	case EV_GLOBAL_SOUND:	// play from the player's head so it never diminishes
 		DEBUGNAME("EV_GLOBAL_SOUND");
@@ -1039,6 +1804,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 
 	case EV_GLOBAL_TEAM_SOUND:	// play from the player's head so it never diminishes
 		{
+#ifndef SMOKINGUNS
 			DEBUGNAME("EV_GLOBAL_TEAM_SOUND");
 			switch( es->eventParm ) {
 				case GTS_RED_CAPTURE: // CTF: red team captured the blue flag, 1FCTF: red team captured the neutral flag
@@ -1077,7 +1843,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 					else {
 						if (cg.snap->ps.persistant[PERS_TEAM] == TEAM_BLUE) {
 #ifdef MISSIONPACK
-							if (cgs.gametype == GT_1FCTF) 
+							if (cgs.gametype == GT_1FCTF)
 								CG_AddBufferedSound( cgs.media.yourTeamTookTheFlagSound );
 							else
 #endif
@@ -1152,6 +1918,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 				default:
 					break;
 			}
+#endif
 			break;
 		}
 
@@ -1164,19 +1931,42 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		}
 		break;
 
+#ifndef SMOKINGUNS
 	case EV_DEATH1:
 	case EV_DEATH2:
 	case EV_DEATH3:
+#else
+	case EV_DEATH_DEFAULT:
+	case EV_DEATH_HEAD:
+	case EV_DEATH_ARM_L:
+	case EV_DEATH_ARM_R:
+	case EV_DEATH_CHEST:
+	case EV_DEATH_STOMACH:
+	case EV_DEATH_LEG_L:
+	case EV_DEATH_LEG_R:
+	case EV_DEATH_FALL:
+	case EV_DEATH_FALL_BACK:
+#endif
 		DEBUGNAME("EV_DEATHx");
 
-		if (CG_WaterLevel(cent) == 3) {
+		if (CG_WaterLevel(cent) >= 1) {
 			trap_S_StartSound(NULL, es->number, CHAN_VOICE, CG_CustomSound(es->number, "*drown.wav"));
 		} else {
+#ifndef SMOKINGUNS
 			trap_S_StartSound(NULL, es->number, CHAN_VOICE, CG_CustomSound(es->number, va("*death%i.wav", event - EV_DEATH1 + 1)));
+#else
+			trap_S_StartSound(NULL, es->number, CHAN_VOICE, cgs.media.snd_death[event-EV_DEATH_DEFAULT]);
+#endif
 		}
 
 		break;
 
+#ifdef SMOKINGUNS
+	case EV_HIT_MESSAGE:
+		DEBUGNAME("EV_HIT_MESSAGE");
+		CG_Hit_Message( es );
+#endif
+		break;
 
 	case EV_OBITUARY:
 		DEBUGNAME("EV_OBITUARY");
@@ -1188,27 +1978,33 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 	//
 	case EV_POWERUP_QUAD:
 		DEBUGNAME("EV_POWERUP_QUAD");
+#ifndef SMOKINGUNS
 		if ( es->number == cg.snap->ps.clientNum ) {
 			cg.powerupActive = PW_QUAD;
 			cg.powerupTime = cg.time;
 		}
 		trap_S_StartSound (NULL, es->number, CHAN_ITEM, cgs.media.quadSound );
+#endif
 		break;
 	case EV_POWERUP_BATTLESUIT:
 		DEBUGNAME("EV_POWERUP_BATTLESUIT");
+#ifndef SMOKINGUNS
 		if ( es->number == cg.snap->ps.clientNum ) {
 			cg.powerupActive = PW_BATTLESUIT;
 			cg.powerupTime = cg.time;
 		}
 		trap_S_StartSound (NULL, es->number, CHAN_ITEM, cgs.media.protectSound );
+#endif
 		break;
 	case EV_POWERUP_REGEN:
 		DEBUGNAME("EV_POWERUP_REGEN");
+#ifndef SMOKINGUNS
 		if ( es->number == cg.snap->ps.clientNum ) {
 			cg.powerupActive = PW_REGEN;
 			cg.powerupTime = cg.time;
 		}
 		trap_S_StartSound (NULL, es->number, CHAN_ITEM, cgs.media.regenSound );
+#endif
 		break;
 
 	case EV_GIB_PLAYER:
@@ -1216,9 +2012,11 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		// don't play gib sound when using the kamikaze because it interferes
 		// with the kamikaze sound, downside is that the gib sound will also
 		// not be played when someone is gibbed while just carrying the kamikaze
+#ifndef SMOKINGUNS
 		if ( !(es->eFlags & EF_KAMIKAZE) ) {
 			trap_S_StartSound( NULL, es->number, CHAN_BODY, cgs.media.gibSound );
 		}
+#endif
 		CG_GibPlayer( cent->lerpOrigin );
 		break;
 
@@ -1232,6 +2030,23 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		DEBUGNAME("EV_DEBUG_LINE");
 		CG_Beam( cent );
 		break;
+
+#ifdef SMOKINGUNS
+	case EV_DEBUG_BULLET:
+		DEBUGNAME("EV_DEBUG_BULLET");
+		CG_BulletTracer( es->pos.trBase, es->origin2, es->eventParm, es->otherEntityNum );
+		break;
+
+	case EV_HIT_FAR:
+		DEBUGNAME("EV_HIT_FAR");
+		CG_Hit_Far_Message( es->angles2[0], es->otherEntityNum );
+		break;
+
+	case EV_NOTHING:
+		DEBUGNAME("EV_NOTHING");
+		CG_Printf("who called that event 77?\n");
+		break;
+#endif
 
 	default:
 		DEBUGNAME("UNKNOWN");
@@ -1254,10 +2069,12 @@ void CG_CheckEvents( centity_t *cent ) {
 		if ( cent->previousEvent ) {
 			return;	// already fired
 		}
+#ifndef SMOKINGUNS
 		// if this is a player event set the entity number of the client entity number
 		if ( cent->currentState.eFlags & EF_PLAYER_EVENT ) {
 			cent->currentState.number = cent->currentState.otherEntityNum;
 		}
+#endif
 
 		cent->previousEvent = 1;
 

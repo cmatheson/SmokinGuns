@@ -1,21 +1,22 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -35,6 +36,10 @@ extern qboolean loadCamera(const char *name);
 extern void startCamera(int time);
 extern qboolean getCameraInfo(int time, vec3_t *origin, vec3_t *angles);
 
+#ifdef SMOKINGUNS
+char **badWords = NULL;
+int numWords;
+#endif
 /*
 ====================
 CL_GetGameState
@@ -158,7 +163,7 @@ qboolean	CL_GetSnapshot( int snapshotNumber, snapshot_t *snapshot ) {
 	}
 	snapshot->numEntities = count;
 	for ( i = 0 ; i < count ; i++ ) {
-		snapshot->entities[i] = 
+		snapshot->entities[i] =
 			cl.parseEntities[ ( clSnap->parseEntitiesNum + i ) & (MAX_PARSE_ENTITIES-1) ];
 	}
 
@@ -218,7 +223,7 @@ void CL_ConfigstringModified( void ) {
 
 	// leave the first 0 for uninitialized strings
 	cl.gameState.dataCount = 1;
-		
+
 	for ( i = 0 ; i < MAX_CONFIGSTRINGS ; i++ ) {
 		if ( i == index ) {
 			dup = s;
@@ -402,6 +407,44 @@ static int	FloatAsInt( float f ) {
 
 /*
 ====================
+Bad Word Filter 
+
+====================
+*/
+#ifdef SMOKINGUNS
+char* fixBadWords(char *str)
+{
+	char *at;
+	char wordBuf[4096];
+	int cIndex;
+	int i;
+
+	for( i=0;i<numWords;++i )
+	{
+		at = str;
+
+		while( ( at = (char *)Q_stristr( at, badWords[i] ) ) )
+		{
+#ifndef min
+#define min(a, b)	(a) < (b) ? a : b
+#endif
+			cIndex = min( strspn( at, "ABCDEFGHIIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz" ), sizeof( wordBuf ) - 1 );
+			memcpy( wordBuf, at, cIndex );
+			wordBuf[cIndex] = '\0';
+
+			if( ( Q_stricmp(badWords[i], wordBuf) == 0 ) && ( at == str || ( at[-1] == ' ' ) || ( at > ( str + 1 ) && at[-2] == '^' ) ) )
+				Com_Memset( at, ' ', cIndex );
+
+			++at;
+		}	
+	}
+
+	return str;
+}
+#endif
+
+/*
+====================
 CL_CgameSystemCalls
 
 The cgame module is making a system call
@@ -410,7 +453,11 @@ The cgame module is making a system call
 intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 	switch( args[0] ) {
 	case CG_PRINT:
+#ifndef SMOKINGUNS
 		Com_Printf( "%s", (const char*)VMA(1) );
+#else
+		Com_Printf( "%s", (const char*)fixBadWords( VMA(1) ) );
+#endif
 		return 0;
 	case CG_ERROR:
 		Com_Error( ERR_DROP, "%s", (const char*)VMA(1) );
@@ -418,7 +465,7 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 	case CG_MILLISECONDS:
 		return Sys_Milliseconds();
 	case CG_CVAR_REGISTER:
-		Cvar_Register( VMA(1), VMA(2), VMA(3), args[4] ); 
+		Cvar_Register( VMA(1), VMA(2), VMA(3), args[4] );
 		return 0;
 	case CG_CVAR_UPDATE:
 		Cvar_Update( VMA(1) );
@@ -530,7 +577,7 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 		return 0;
 	case CG_R_LOADWORLDMAP:
 		re.LoadWorld( VMA(1) );
-		return 0; 
+		return 0;
 	case CG_R_REGISTERMODEL:
 		return re.RegisterModel( VMA(1) );
 	case CG_R_REGISTERSKIN:
@@ -598,15 +645,15 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 		return 0;
 	case CG_MEMORY_REMAINING:
 		return Hunk_MemoryRemaining();
-  case CG_KEY_ISDOWN:
+	case CG_KEY_ISDOWN:
 		return Key_IsDown( args[1] );
-  case CG_KEY_GETCATCHER:
+	case CG_KEY_GETCATCHER:
 		return Key_GetCatcher();
-  case CG_KEY_SETCATCHER:
+	case CG_KEY_SETCATCHER:
 		// Don't allow the cgame module to close the console
 		Key_SetCatcher( args[1] | ( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) );
-    return 0;
-  case CG_KEY_GETKEY:
+		return 0;
+	case CG_KEY_GETKEY:
 		return Key_GetKey( VMA(1) );
 
 
@@ -657,21 +704,21 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 		return 0;
 
 	case CG_CIN_PLAYCINEMATIC:
-	  return CIN_PlayCinematic(VMA(1), args[2], args[3], args[4], args[5], args[6]);
+		return CIN_PlayCinematic(VMA(1), args[2], args[3], args[4], args[5], args[6]);
 
 	case CG_CIN_STOPCINEMATIC:
-	  return CIN_StopCinematic(args[1]);
+		return CIN_StopCinematic(args[1]);
 
 	case CG_CIN_RUNCINEMATIC:
-	  return CIN_RunCinematic(args[1]);
+		return CIN_RunCinematic(args[1]);
 
 	case CG_CIN_DRAWCINEMATIC:
-	  CIN_DrawCinematic(args[1]);
-	  return 0;
+		CIN_DrawCinematic(args[1]);
+		return 0;
 
 	case CG_CIN_SETEXTENTS:
-	  CIN_SetExtents(args[1], args[2], args[3], args[4], args[5]);
-	  return 0;
+		CIN_SetExtents(args[1], args[2], args[3], args[4], args[5]);
+		return 0;
 
 	case CG_R_REMAP_SHADER:
 		re.RemapShader( VMA(1), VMA(2), VMA(3) );
@@ -690,11 +737,23 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 */
 	case CG_GET_ENTITY_TOKEN:
 		return re.GetEntityToken( VMA(1), args[2] );
+#ifdef SMOKINGUNS
+	case CG_R_CULL_BBOX:
+		return re.CullBox( VMA(1) );
+	case CG_R_CULL_SPHERE:
+		return re.CullPointAndRadius( VMA(1), VMF(2) );
+	case CG_R_FRUSTUM_PLANE:
+		re.GetFrustumPlane( VMA(1) );
+		return 0;
+	case CG_GETENV:
+		Q_strncpyz( VMA(2), Sys_GetEnv( VMA(1) ), args[3] );
+		return 0;
+#endif
 	case CG_R_INPVS:
 		return re.inPVS( VMA(1), VMA(2) );
 
 	default:
-	        assert(0);
+		assert(0);
 		Com_Error( ERR_DROP, "Bad cgame system trap: %ld", (long int) args[0] );
 	}
 	return 0;
@@ -713,8 +772,60 @@ void CL_InitCGame( void ) {
 	const char			*mapname;
 	int					t1, t2;
 	vmInterpret_t		interpret;
+#ifdef SMOKINGUNS
+	int					l;
+	char				*at;
+	char				blockThis[255];
+	char				*buf;
+	char				**tempBuf;
+	int					capacity = 40;
+#endif
 
 	t1 = Sys_Milliseconds();
+
+	// Load language filter
+#ifdef SMOKINGUNS
+	if( !badWords )
+	{
+		numWords = 0;
+
+		buf = Cvar_VariableString( "cg_filterWords" );
+
+		if( strlen( buf ) > 0 )
+		{
+			l = 0;
+
+			badWords = Z_Malloc( capacity * sizeof( char* ) );
+
+			at = buf;
+			while( ( at = strchr( buf, ',' ) ) )
+			{
+				if( ( l-1 ) > capacity )					// ( l-1 ) because we want to leave room for the last word
+				{
+					tempBuf = Z_Malloc( ( capacity + 40 ) * sizeof( char** ) );
+					Com_Memcpy( tempBuf, badWords, capacity * sizeof( char** ) );
+					Z_Free( badWords );
+					badWords = tempBuf;
+
+					capacity += 40;
+				}
+
+				strncpy( blockThis, buf, ( strchr( buf, ',' ) - buf ) );
+				blockThis[( strchr( buf, ',' ) - buf )] = '\0';
+				badWords[l] = strdup( blockThis );
+				buf = at + 1;
+				++l;
+			}
+
+			badWords[l] = strdup( buf );
+			++l;
+
+			numWords = l;
+		}
+		else
+			Com_Printf( "No filter loaded.\n" );
+	}
+#endif
 
 	// put away the console
 	Con_Close();
@@ -961,7 +1072,7 @@ void CL_SetCGameTime( void ) {
 		if ( clc.state != CA_ACTIVE ) {
 			return;
 		}
-	}	
+	}
 
 	// if we have gotten to this point, cl.snap is guaranteed to be valid
 	if ( !cl.snap.valid ) {
@@ -987,10 +1098,10 @@ void CL_SetCGameTime( void ) {
 
 	} else {
 		// cl_timeNudge is a user adjustable cvar that allows more
-		// or less latency to be added in the interest of better 
+		// or less latency to be added in the interest of better
 		// smoothness or better responsiveness.
 		int tn;
-		
+
 		tn = cl_timeNudge->integer;
 		if (tn<-30) {
 			tn = -30;

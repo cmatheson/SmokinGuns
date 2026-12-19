@@ -1,21 +1,22 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -148,8 +149,8 @@ static void SCR_DrawChar( int x, int y, float size, int ch ) {
 	size = 0.0625;
 
 	re.DrawStretchPic( ax, ay, aw, ah,
-					   fcol, frow, 
-					   fcol + size, frow + size, 
+					   fcol, frow,
+					   fcol + size, frow + size,
 					   cls.charSetShader );
 }
 
@@ -316,7 +317,7 @@ static int SCR_Strlen( const char *str ) {
 
 /*
 ** SCR_GetBigStringWidth
-*/ 
+*/
 int	SCR_GetBigStringWidth( const char *str ) {
 	return SCR_Strlen( str ) * BIGCHAR_WIDTH;
 }
@@ -384,6 +385,85 @@ void SCR_DrawVoipMeter( void ) {
 	sprintf( string, "VoIP: [%s]", buffer );
 	SCR_DrawStringExt( 320 - strlen( string ) * 4, 10, 8, string, g_color_table[7], qtrue, qfalse );
 }
+
+/*
+=================
+SCR_DrawVoipSender
+Imported and adapted from Tremfusion, thanks to Amanieu work
+=================
+*/
+#ifdef SMOKINGUNS
+void SCR_DrawVoipSender( void ) {
+	char	string[256];
+	char	teamColor;
+	int		dx, y;
+
+	// Little bit of a hack here, but its the only thing i could come up with :|
+	if( cls.voipTime < cls.realtime )
+		return;
+
+	if (!cl_voipShowSender->integer)
+		return; // They don't want this on :(
+	else if (clc.state != CA_ACTIVE)
+		return;  // not connected to a server.
+	else if (!clc.voipEnabled)
+		return;  // server doesn't support VoIP.
+	else if (clc.demoplaying)
+		return;  // playing back a demo.
+	else if (!cl_voip->integer)
+		return;  // client has VoIP support disabled.
+
+	switch (atoi(Info_ValueForKey(cl.gameState.stringData +
+		cl.gameState.stringOffsets[CS_PLAYERS + cls.voipSender], "t")))
+	{
+		case TEAM_FREE:
+			teamColor = '3'; break;
+		case TEAM_RED:
+		case TEAM_RED_SPECTATOR:
+			teamColor = '1'; break;
+		case TEAM_BLUE:
+		case TEAM_BLUE_SPECTATOR:
+			teamColor = '4'; break;
+		default:
+			teamColor = '7';
+	}
+
+	Com_sprintf( string, sizeof(string), "^%cVoIP: %s", teamColor,
+		Info_ValueForKey(cl.gameState.stringData + cl.gameState.stringOffsets[CS_PLAYERS + cls.voipSender], "n") );
+
+	dx = Q_PrintStrlen( string );
+
+	switch (cl_voipSenderPos->integer)
+	{
+	case 1:
+		dx *= 17 ;
+		y= 365 ;
+		break;
+	case 2:
+		dx *= -9 ;
+		y= 100 ;
+		break;
+	case 3:
+		dx *= 4 ;
+		y= 30 ;
+		break;
+	case 4:
+		dx *= 4 ;
+		y= 400 ;
+		break;
+	case 5:
+		dx *= -8 ;
+		y= 380 ;
+		break;
+	default:
+		dx *= -8 ;
+		y= 365 ;
+		break;
+	}
+
+	SCR_DrawStringExt( 320-dx, y, 8, string, g_color_table[7], qfalse, qfalse );
+}
+#endif
 #endif
 
 
@@ -428,7 +508,7 @@ void SCR_DrawDebugGraph (void)
 	x = 0;
 	y = cls.glconfig.vidHeight;
 	re.SetColor( g_color_table[0] );
-	re.DrawStretchPic(x, y - cl_graphheight->integer, 
+	re.DrawStretchPic(x, y - cl_graphheight->integer,
 		w, cl_graphheight->integer, 0, 0, 0, 0, cls.whiteShader );
 	re.SetColor( NULL );
 
@@ -437,7 +517,7 @@ void SCR_DrawDebugGraph (void)
 		i = (ARRAY_LEN(values)+current-1-(a % ARRAY_LEN(values))) % ARRAY_LEN(values);
 		v = values[i];
 		v = v * cl_graphscale->integer + cl_graphshift->integer;
-		
+
 		if (v < 0)
 			v += cl_graphheight->integer * (1+(int)(-v / cl_graphheight->integer));
 		h = (int)v % cl_graphheight->integer;
@@ -529,6 +609,9 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 			SCR_DrawDemoRecording();
 #ifdef USE_VOIP
 			SCR_DrawVoipMeter();
+#ifdef SMOKINGUNS
+			SCR_DrawVoipSender();
+#endif
 #endif
 			break;
 		}
@@ -588,7 +671,7 @@ void SCR_UpdateScreen( void ) {
 			re.EndFrame( NULL, NULL );
 		}
 	}
-	
+
 	recursive = 0;
 }
 

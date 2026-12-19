@@ -1,31 +1,33 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 //
 // cg_servercmds.c -- reliably sequenced text commands sent by the server
-// these are processed at snapshot transition time, so there will definitely
+// these are processed at snapshot transition time, so there will definately
 // be a valid snapshot this frame
 
 #include "cg_local.h"
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 #include "../../ui/menudef.h"
 
 typedef struct {
@@ -78,6 +80,7 @@ static void CG_ParseScores( void ) {
 	memset( cg.scores, 0, sizeof( cg.scores ) );
 	for ( i = 0 ; i < cg.numScores ; i++ ) {
 		//
+#ifndef SMOKINGUNS
 		cg.scores[i].client = atoi( CG_Argv( i * 14 + 4 ) );
 		cg.scores[i].score = atoi( CG_Argv( i * 14 + 5 ) );
 		cg.scores[i].ping = atoi( CG_Argv( i * 14 + 6 ) );
@@ -92,6 +95,24 @@ static void CG_ParseScores( void ) {
 		cg.scores[i].assistCount = atoi(CG_Argv(i * 14 + 15));
 		cg.scores[i].perfect = atoi(CG_Argv(i * 14 + 16));
 		cg.scores[i].captures = atoi(CG_Argv(i * 14 + 17));
+#else
+		cg.scores[i].client = atoi( CG_Argv( i * 8 + 4 ) );
+		cg.scores[i].score = atoi( CG_Argv( i * 8 + 5 ) );
+		cg.scores[i].ping = atoi( CG_Argv( i * 8 + 6 ) );
+		cg.scores[i].time = atoi( CG_Argv( i * 8 + 7 ) );
+		cg.scores[i].scoreFlags = atoi( CG_Argv( i * 8 + 8 ) );
+		powerups = atoi( CG_Argv( i * 8 + 9 ) );
+		cg.scores[i].realspec = atoi( CG_Argv( i * 8 + 10 ) );
+		cg.scores[i].won = atoi( CG_Argv( i * 8 + 11) );
+		cg.scores[i].accuracy = 0;
+		cg.scores[i].impressiveCount = 0;
+		cg.scores[i].excellentCount = 0;
+		cg.scores[i].guantletCount = 0;
+		cg.scores[i].defendCount = 0;
+		cg.scores[i].assistCount = 0;
+		cg.scores[i].perfect = 0;
+		cg.scores[i].captures = 0;
+#endif
 
 		if ( cg.scores[i].client < 0 || cg.scores[i].client >= MAX_CLIENTS ) {
 			cg.scores[i].client = 0;
@@ -101,7 +122,7 @@ static void CG_ParseScores( void ) {
 
 		cg.scores[i].team = cgs.clientinfo[cg.scores[i].client].team;
 	}
-#ifdef MISSIONPACK
+#ifdef SMOKINGUNS
 	CG_SetScoreSelection(NULL);
 #endif
 
@@ -155,14 +176,30 @@ and whenever the server updates any serverinfo flagged cvars
 void CG_ParseServerinfo( void ) {
 	const char	*info;
 	char	*mapname;
+#ifdef SMOKINGUNS
+	char	*s;
+#endif
 
 	info = CG_ConfigString( CS_SERVERINFO );
 	cgs.gametype = atoi( Info_ValueForKey( info, "g_gametype" ) );
 	trap_Cvar_Set("g_gametype", va("%i", cgs.gametype));
 	cgs.dmflags = atoi( Info_ValueForKey( info, "dmflags" ) );
 	cgs.teamflags = atoi( Info_ValueForKey( info, "teamflags" ) );
+#ifndef SMOKINGUNS
 	cgs.fraglimit = atoi( Info_ValueForKey( info, "fraglimit" ) );
 	cgs.capturelimit = atoi( Info_ValueForKey( info, "capturelimit" ) );
+#else
+	s = Info_ValueForKey( info, "fraglimit" );
+	trap_Cvar_Set("cg_serverfraglimit", s);
+	cgs.fraglimit = cg_serverfraglimit.integer;
+
+	s = Info_ValueForKey( info, "duellimit" );
+	trap_Cvar_Set("cg_serverduellimit", s);
+	cgs.duellimit = cg_serverduellimit.integer;
+
+	cgs.scorelimit = atoi( Info_ValueForKey( info, "scorelimit" ) );
+	cgs.specsareflies = atoi( Info_ValueForKey( info, "g_specsareflies"));
+#endif
 	cgs.timelimit = atoi( Info_ValueForKey( info, "timelimit" ) );
 	cgs.maxclients = atoi( Info_ValueForKey( info, "sv_maxclients" ) );
 	mapname = Info_ValueForKey( info, "mapname" );
@@ -171,6 +208,26 @@ void CG_ParseServerinfo( void ) {
 	trap_Cvar_Set("g_redTeam", cgs.redTeam);
 	Q_strncpyz( cgs.blueTeam, Info_ValueForKey( info, "g_blueTeam" ), sizeof(cgs.blueTeam) );
 	trap_Cvar_Set("g_blueTeam", cgs.blueTeam);
+
+#ifdef SMOKINGUNS
+	s = Info_ValueForKey( info, "g_newShotgunPattern" );
+	trap_Cvar_Set("cg_newShotgunPattern", s);
+	cgs.newShotgunPattern = cg_newShotgunPattern.integer;
+
+	s = Info_ValueForKey( info, "g_maxMoney" );
+	trap_Cvar_Set("cg_maxMoney", s);
+	cgs.maxMoney = cg_maxMoney.integer;
+
+	s = Info_ValueForKey( info, "g_roundNoMoveTime" );
+	trap_Cvar_Set("cg_roundNoMoveTime", s);
+	cgs.roundNoMoveTime = (int)(cg_roundNoMoveTime.value * 1000);
+
+//unlagged - server options
+	// we'll need this for deciding whether or not to predict weapon effects
+	cgs.delagHitscan = atoi( Info_ValueForKey( info, "g_delagHitscan" ) );
+	trap_Cvar_Set("g_delagHitscan", va("%i", cgs.delagHitscan));
+//unlagged - server options
+#endif
 }
 
 /*
@@ -190,6 +247,7 @@ static void CG_ParseWarmup( void ) {
 	if ( warmup == 0 && cg.warmup ) {
 
 	} else if ( warmup > 0 && cg.warmup <= 0 ) {
+#ifndef SMOKINGUNS
 #ifdef MISSIONPACK
 		if (cgs.gametype >= GT_CTF && cgs.gametype <= GT_HARVESTER) {
 			trap_S_StartLocalSound( cgs.media.countPrepareTeamSound, CHAN_ANNOUNCER );
@@ -198,6 +256,7 @@ static void CG_ParseWarmup( void ) {
 		{
 			trap_S_StartLocalSound( cgs.media.countPrepareSound, CHAN_ANNOUNCER );
 		}
+#endif
 	}
 
 	cg.warmup = warmup;
@@ -211,11 +270,14 @@ Called on load to set the initial values from configure strings
 ================
 */
 void CG_SetConfigValues( void ) {
+#ifndef SMOKINGUNS
 	const char *s;
+#endif
 
 	cgs.scores1 = atoi( CG_ConfigString( CS_SCORES1 ) );
 	cgs.scores2 = atoi( CG_ConfigString( CS_SCORES2 ) );
 	cgs.levelStartTime = atoi( CG_ConfigString( CS_LEVEL_START_TIME ) );
+#ifndef SMOKINGUNS
 	if( cgs.gametype == GT_CTF ) {
 		s = CG_ConfigString( CS_FLAGSTATUS );
 		cgs.redflag = s[0] - '0';
@@ -226,6 +288,7 @@ void CG_SetConfigValues( void ) {
 		s = CG_ConfigString( CS_FLAGSTATUS );
 		cgs.flagStatus = s[0] - '0';
 	}
+#endif
 #endif
 	cg.warmup = atoi( CG_ConfigString( CS_WARMUP ) );
 }
@@ -241,36 +304,26 @@ void CG_ShaderStateChanged(void) {
 	char timeOffset[16];
 	const char *o;
 	char *n,*t;
-	int length;
 
 	o = CG_ConfigString( CS_SHADERSTATE );
 	while (o && *o) {
 		n = strstr(o, "=");
 		if (n && *n) {
-			length = n-o+1;
-			if (length > sizeof(originalShader)) {
-				length = sizeof(originalShader);
-			}
-			Q_strncpyz(originalShader, o, length);
+			strncpy(originalShader, o, n-o);
+			originalShader[n-o] = 0;
 			n++;
 			t = strstr(n, ":");
 			if (t && *t) {
-				length = t-n+1;
-				if (length > sizeof(newShader)) {
-					length = sizeof(newShader);
-				}
-				Q_strncpyz(newShader, n, length);
+				strncpy(newShader, n, t-n);
+				newShader[t-n] = 0;
 			} else {
 				break;
 			}
 			t++;
 			o = strstr(t, "@");
 			if (o) {
-				length = o-t+1;
-				if (length > sizeof(timeOffset)) {
-					length = sizeof(timeOffset);
-				}
-				Q_strncpyz(timeOffset, t, length);
+				strncpy(timeOffset, t, o-t);
+				timeOffset[o-t] = 0;
 				o++;
 				trap_R_RemapShader( originalShader, newShader, timeOffset );
 			}
@@ -301,7 +354,11 @@ static void CG_ConfigStringModified( void ) {
 
 	// do something with it if necessary
 	if ( num == CS_MUSIC ) {
+#ifndef SMOKINGUNS
 		CG_StartMusic();
+#else
+		CG_SelectMusic();
+#endif
 	} else if ( num == CS_SERVERINFO ) {
 		CG_ParseServerinfo();
 	} else if ( num == CS_WARMUP ) {
@@ -323,7 +380,7 @@ static void CG_ConfigStringModified( void ) {
 		cgs.voteModified = qtrue;
 	} else if ( num == CS_VOTE_STRING ) {
 		Q_strncpyz( cgs.voteString, str, sizeof( cgs.voteString ) );
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 		trap_S_StartLocalSound( cgs.media.voteNow, CHAN_ANNOUNCER );
 #endif //MISSIONPACK
 	} else if ( num >= CS_TEAMVOTE_TIME && num <= CS_TEAMVOTE_TIME + 1) {
@@ -336,8 +393,8 @@ static void CG_ConfigStringModified( void ) {
 		cgs.teamVoteNo[num-CS_TEAMVOTE_NO] = atoi( str );
 		cgs.teamVoteModified[num-CS_TEAMVOTE_NO] = qtrue;
 	} else if ( num >= CS_TEAMVOTE_STRING && num <= CS_TEAMVOTE_STRING + 1) {
-		Q_strncpyz( cgs.teamVoteString[num-CS_TEAMVOTE_STRING], str, sizeof( cgs.teamVoteString[0] ) );
-#ifdef MISSIONPACK
+		Q_strncpyz( cgs.teamVoteString[num-CS_TEAMVOTE_STRING], str, sizeof( cgs.teamVoteString ) );
+#ifndef SMOKINGUNS
 		trap_S_StartLocalSound( cgs.media.voteNow, CHAN_ANNOUNCER );
 #endif
 	} else if ( num == CS_INTERMISSION ) {
@@ -352,6 +409,7 @@ static void CG_ConfigStringModified( void ) {
 		CG_NewClientInfo( num - CS_PLAYERS );
 		CG_BuildSpectatorString();
 	} else if ( num == CS_FLAGSTATUS ) {
+#ifndef SMOKINGUNS
 		if( cgs.gametype == GT_CTF ) {
 			// format is rb where its red/blue, 0 is at base, 1 is taken, 2 is dropped
 			cgs.redflag = str[0] - '0';
@@ -362,11 +420,12 @@ static void CG_ConfigStringModified( void ) {
 			cgs.flagStatus = str[0] - '0';
 		}
 #endif
+#endif
 	}
 	else if ( num == CS_SHADERSTATE ) {
 		CG_ShaderStateChanged();
 	}
-		
+
 }
 
 
@@ -376,6 +435,7 @@ CG_AddToTeamChat
 
 =======================
 */
+#ifndef SMOKINGUNS
 static void CG_AddToTeamChat( const char *str ) {
 	int len;
 	char *p, *ls;
@@ -442,6 +502,86 @@ static void CG_AddToTeamChat( const char *str ) {
 	if (cgs.teamChatPos - cgs.teamLastChatPos > chatHeight)
 		cgs.teamLastChatPos = cgs.teamChatPos - chatHeight;
 }
+#else
+/*
+=======================
+CG_AddToChat
+Based on vanilla CG_AddToTeamChat
+=======================
+*/
+static void CG_AddToChat( const char *str ) {
+	int len;
+	char *p, *ls;
+	int lastcolor;
+	int chatHeight, chatWidth;
+
+	if (cg_chatHeight.integer < CHAT_HEIGHT) {
+		chatHeight = cg_chatHeight.integer;
+	} else {
+		chatHeight = CHAT_HEIGHT;
+	}
+
+	if (chatHeight <= 0 || cg_chatTime.integer <= 0) {
+		// chat disabled, dump into normal chat
+		cgs.ChatPos = cgs.LastChatPos = 0;
+		return;
+	}
+
+	if (cg_chatWidth.integer < CHAT_WIDTH) {
+		chatWidth = cg_chatWidth.integer;
+	} else {
+		chatWidth = CHAT_WIDTH;
+	}
+
+	len = 0;
+
+	p = cgs.ChatMsgs[cgs.ChatPos % chatHeight];
+	*p = 0;
+
+	lastcolor = '7';
+
+	ls = NULL;
+	while (*str) {
+		if (len > chatWidth-1) {
+			if (ls) {
+				str -= (p - ls);
+				str++;
+				p -= (p - ls);
+			}
+			*p = 0;
+
+			cgs.ChatMsgTimes[cgs.ChatPos % chatHeight] = cg.time;
+
+			cgs.ChatPos++;
+			p = cgs.ChatMsgs[cgs.ChatPos % chatHeight];
+			*p = 0;
+			*p++ = Q_COLOR_ESCAPE;
+			*p++ = lastcolor;
+			len = 0;
+			ls = NULL;
+		}
+
+		if ( Q_IsColorString( str ) ) {
+			*p++ = *str++;
+			lastcolor = *str;
+			*p++ = *str++;
+			continue;
+		}
+		if (*str == ' ') {
+			ls = p;
+		}
+		*p++ = *str++;
+		len++;
+	}
+	*p = 0;
+
+	cgs.ChatMsgTimes[cgs.ChatPos % chatHeight] = cg.time;
+	cgs.ChatPos++;
+
+	if (cgs.ChatPos - cgs.LastChatPos > chatHeight)
+		cgs.LastChatPos = cgs.ChatPos - chatHeight;
+}
+#endif
 
 /*
 ===============
@@ -461,7 +601,9 @@ static void CG_MapRestart( void ) {
 
 	CG_InitLocalEntities();
 	CG_InitMarkPolys();
+#ifndef SMOKINGUNS
 	CG_ClearParticles ();
+#endif
 
 	// make sure the "3 frags left" warnings play again
 	cg.fraglimitWarnings = 0;
@@ -476,29 +618,41 @@ static void CG_MapRestart( void ) {
 
 	cg.mapRestart = qtrue;
 
+#ifndef SMOKINGUNS
 	CG_StartMusic();
+#else
+	CG_SelectMusic();
+#endif
 
 	trap_S_ClearLoopingSounds(qtrue);
+
+#ifdef SMOKINGUNS
+	trap_Cvar_Set("cl_menu", "0");
+#endif
 
 	// we really should clear more parts of cg here and stop sounds
 
 	// play the "fight" sound if this is a restart without warmup
+#ifndef SMOKINGUNS
 	if ( cg.warmup == 0 /* && cgs.gametype == GT_TOURNAMENT */) {
 		trap_S_StartLocalSound( cgs.media.countFightSound, CHAN_ANNOUNCER );
 		CG_CenterPrint( "FIGHT!", 120, GIANTCHAR_WIDTH*2 );
 	}
-#ifdef MISSIONPACK
+#else
 	if (cg_singlePlayerActive.integer) {
 		trap_Cvar_Set("ui_matchStartTime", va("%i", cg.time));
-		if (cg_recordSPDemo.integer && *cg_recordSPDemoName.string) {
+		if (cg_recordSPDemo.integer && cg_recordSPDemoName.string && *cg_recordSPDemoName.string) {
 			trap_SendConsoleCommand(va("set g_synchronousclients 1 ; record %s \n", cg_recordSPDemoName.string));
 		}
 	}
 #endif
+#ifndef SMOKINGUNS
 	trap_Cvar_Set("cg_thirdPerson", "0");
+#endif
 }
 
-#ifdef MISSIONPACK
+// disable voice chat
+#ifndef SMOKINGUNS
 
 #define MAX_VOICEFILESIZE	16384
 #define MAX_VOICEFILES		8
@@ -576,7 +730,7 @@ int CG_ParseVoiceChats( const char *filename, voiceChatList_t *voiceChatList, in
 		voiceChats[i].id[0] = 0;
 	}
 	token = COM_ParseExt(p, qtrue);
-	if (!token[0]) {
+	if (!token || token[0] == 0) {
 		return qtrue;
 	}
 	if (!Q_stricmp(token, "female")) {
@@ -596,7 +750,7 @@ int CG_ParseVoiceChats( const char *filename, voiceChatList_t *voiceChatList, in
 	voiceChatList->numVoiceChats = 0;
 	while ( 1 ) {
 		token = COM_ParseExt(p, qtrue);
-		if (!token[0]) {
+		if (!token || token[0] == 0) {
 			return qtrue;
 		}
 		Com_sprintf(voiceChats[voiceChatList->numVoiceChats].id, sizeof( voiceChats[voiceChatList->numVoiceChats].id ), "%s", token);
@@ -608,7 +762,7 @@ int CG_ParseVoiceChats( const char *filename, voiceChatList_t *voiceChatList, in
 		voiceChats[voiceChatList->numVoiceChats].numSounds = 0;
 		while(1) {
 			token = COM_ParseExt(p, qtrue);
-			if (!token[0]) {
+			if (!token || token[0] == 0) {
 				return qtrue;
 			}
 			if (!Q_stricmp(token, "}"))
@@ -616,7 +770,7 @@ int CG_ParseVoiceChats( const char *filename, voiceChatList_t *voiceChatList, in
 			sound = trap_S_RegisterSound( token, compress );
 			voiceChats[voiceChatList->numVoiceChats].sounds[voiceChats[voiceChatList->numVoiceChats].numSounds] = sound;
 			token = COM_ParseExt(p, qtrue);
-			if (!token[0]) {
+			if (!token || token[0] == 0) {
 				return qtrue;
 			}
 			Com_sprintf(voiceChats[voiceChatList->numVoiceChats].chats[
@@ -684,7 +838,7 @@ int CG_HeadModelVoiceChats( char *filename ) {
 	p = &ptr;
 
 	token = COM_ParseExt(p, qtrue);
-	if ( !token[0] ) {
+	if (!token || token[0] == 0) {
 		return -1;
 	}
 
@@ -830,6 +984,7 @@ CG_PlayVoiceChat
 =================
 */
 void CG_PlayVoiceChat( bufferedVoiceChat_t *vchat ) {
+#ifdef MISSIONPACK
 	// if we are going into the intermission, don't start any voices
 	if ( cg.intermissionStarted ) {
 		return;
@@ -854,6 +1009,7 @@ void CG_PlayVoiceChat( bufferedVoiceChat_t *vchat ) {
 		CG_Printf( "%s\n", vchat->message );
 	}
 	voiceChatBuffer[cg.voiceChatBufferOut].snd = 0;
+#endif
 }
 
 /*
@@ -862,6 +1018,7 @@ CG_PlayBufferedVoieChats
 =====================
 */
 void CG_PlayBufferedVoiceChats( void ) {
+#ifdef MISSIONPACK
 	if ( cg.voiceChatTime < cg.time ) {
 		if (cg.voiceChatBufferOut != cg.voiceChatBufferIn && voiceChatBuffer[cg.voiceChatBufferOut].snd) {
 			//
@@ -871,6 +1028,7 @@ void CG_PlayBufferedVoiceChats( void ) {
 			cg.voiceChatTime = cg.time + 1000;
 		}
 	}
+#endif
 }
 
 /*
@@ -879,6 +1037,7 @@ CG_AddBufferedVoiceChat
 =====================
 */
 void CG_AddBufferedVoiceChat( bufferedVoiceChat_t *vchat ) {
+#ifdef MISSIONPACK
 	// if we are going into the intermission, don't start any voices
 	if ( cg.intermissionStarted ) {
 		return;
@@ -890,6 +1049,7 @@ void CG_AddBufferedVoiceChat( bufferedVoiceChat_t *vchat ) {
 		CG_PlayVoiceChat( &voiceChatBuffer[cg.voiceChatBufferOut] );
 		cg.voiceChatBufferOut++;
 	}
+#endif
 }
 
 /*
@@ -898,6 +1058,7 @@ CG_VoiceChatLocal
 =================
 */
 void CG_VoiceChatLocal( int mode, qboolean voiceOnly, int clientNum, int color, const char *cmd ) {
+#ifdef MISSIONPACK
 	char *chat;
 	voiceChatList_t *voiceChatList;
 	clientInfo_t *ci;
@@ -906,10 +1067,6 @@ void CG_VoiceChatLocal( int mode, qboolean voiceOnly, int clientNum, int color, 
 
 	// if we are going into the intermission, don't start any voices
 	if ( cg.intermissionStarted ) {
-		return;
-	}
-
-	if ( mode == SAY_ALL && cgs.gametype >= GT_TEAM && cg_teamChatsOnly.integer ) {
 		return;
 	}
 
@@ -923,21 +1080,25 @@ void CG_VoiceChatLocal( int mode, qboolean voiceOnly, int clientNum, int color, 
 	voiceChatList = CG_VoiceChatListForClient( clientNum );
 
 	if ( CG_GetVoiceChat( voiceChatList, cmd, &snd, &chat ) ) {
-		vchat.clientNum = clientNum;
-		vchat.snd = snd;
-		vchat.voiceOnly = voiceOnly;
-		Q_strncpyz(vchat.cmd, cmd, sizeof(vchat.cmd));
-		if ( mode == SAY_TELL ) {
-			Com_sprintf(vchat.message, sizeof(vchat.message), "[%s]: %c%c%s", ci->name, Q_COLOR_ESCAPE, color, chat);
+		//
+		if ( mode == SAY_TEAM || !cg_teamChatsOnly.integer ) {
+			vchat.clientNum = clientNum;
+			vchat.snd = snd;
+			vchat.voiceOnly = voiceOnly;
+			Q_strncpyz(vchat.cmd, cmd, sizeof(vchat.cmd));
+			if ( mode == SAY_TELL ) {
+				Com_sprintf(vchat.message, sizeof(vchat.message), "[%s]: %c%c%s", ci->name, Q_COLOR_ESCAPE, color, chat);
+			}
+			else if ( mode == SAY_TEAM ) {
+				Com_sprintf(vchat.message, sizeof(vchat.message), "(%s): %c%c%s", ci->name, Q_COLOR_ESCAPE, color, chat);
+			}
+			else {
+				Com_sprintf(vchat.message, sizeof(vchat.message), "%s: %c%c%s", ci->name, Q_COLOR_ESCAPE, color, chat);
+			}
+			CG_AddBufferedVoiceChat(&vchat);
 		}
-		else if ( mode == SAY_TEAM ) {
-			Com_sprintf(vchat.message, sizeof(vchat.message), "(%s): %c%c%s", ci->name, Q_COLOR_ESCAPE, color, chat);
-		}
-		else {
-			Com_sprintf(vchat.message, sizeof(vchat.message), "%s: %c%c%s", ci->name, Q_COLOR_ESCAPE, color, chat);
-		}
-		CG_AddBufferedVoiceChat(&vchat);
 	}
+#endif
 }
 
 /*
@@ -965,7 +1126,7 @@ void CG_VoiceChat( int mode ) {
 
 	CG_VoiceChatLocal( mode, voiceOnly, clientNum, color, cmd );
 }
-#endif // MISSIONPACK
+#endif
 
 /*
 =================
@@ -1008,6 +1169,13 @@ static void CG_ServerCommand( void ) {
 		return;
 	}
 
+#ifdef SMOKINGUNS
+	if( !strcmp( cmd, "cmappart" ) ){
+		cg.currentmappart = atoi(CG_Argv(1));
+		return;
+	}
+#endif
+
 	if ( !strcmp( cmd, "cs" ) ) {
 		CG_ConfigStringModified();
 		return;
@@ -1015,7 +1183,7 @@ static void CG_ServerCommand( void ) {
 
 	if ( !strcmp( cmd, "print" ) ) {
 		CG_Printf( "%s", CG_Argv(1) );
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 		cmd = CG_Argv(1);			// yes, this is obviously a hack, but so is the way we hear about
 									// votes passing or failing
 		if ( !Q_stricmpn( cmd, "vote failed", 11 ) || !Q_stricmpn( cmd, "team vote failed", 16 )) {
@@ -1028,27 +1196,51 @@ static void CG_ServerCommand( void ) {
 	}
 
 	if ( !strcmp( cmd, "chat" ) ) {
-		if ( cgs.gametype >= GT_TEAM && cg_teamChatsOnly.integer ) {
-			return;
+#ifndef SMOKINGUNS
+		if ( !cg_teamChatsOnly.integer ) {
+			trap_S_StartLocalSound( cgs.media.talkSound, CHAN_LOCAL_SOUND );
+			Q_strncpyz( text, CG_Argv(1), MAX_SAY_TEXT );
+			CG_RemoveChatEscapeChar( text );
+			CG_Printf( "%s\n", text );
 		}
-
-		trap_S_StartLocalSound( cgs.media.talkSound, CHAN_LOCAL_SOUND );
-		Q_strncpyz( text, CG_Argv(1), MAX_SAY_TEXT );
-		CG_RemoveChatEscapeChar( text );
-		CG_Printf( "%s\n", text );
+#else
+		if ( cg_chatMode.integer < 2 ) {
+			CG_PlayTalkSound();
+			Q_strncpyz( text, CG_Argv(1), MAX_SAY_TEXT );
+			CG_RemoveChatEscapeChar( text );
+			if ( !cg_chatMode.integer ) {
+				CG_Printf( "%s\n", text );
+			} else {
+				CG_AddToChat( text );
+				CG_Printf( "[skipnotify]%s\n", text );
+			}
+		}
+#endif
 		return;
 	}
 
 	if ( !strcmp( cmd, "tchat" ) ) {
+#ifndef SMOKINGUNS
 		trap_S_StartLocalSound( cgs.media.talkSound, CHAN_LOCAL_SOUND );
 		Q_strncpyz( text, CG_Argv(1), MAX_SAY_TEXT );
 		CG_RemoveChatEscapeChar( text );
 		CG_AddToTeamChat( text );
 		CG_Printf( "%s\n", text );
+#else
+		CG_PlayTalkSound();
+		Q_strncpyz( text, CG_Argv(1), MAX_SAY_TEXT );
+		CG_RemoveChatEscapeChar( text );
+		if ( !cg_chatMode.integer ) {
+			CG_Printf( "%s\n", text );
+		} else {
+			CG_AddToChat( text );
+			CG_Printf( "[skipnotify]%s\n", text );
+		}
+#endif
 		return;
 	}
 
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 	if ( !strcmp( cmd, "vchat" ) ) {
 		CG_VoiceChat( SAY_ALL );
 		return;
@@ -1094,7 +1286,7 @@ static void CG_ServerCommand( void ) {
 
 			trap_R_RemapShader(shader1, shader2, shader3);
 		}
-		
+
 		return;
 	}
 

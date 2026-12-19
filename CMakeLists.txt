@@ -17,7 +17,7 @@ option(BUILD_RENDERER_GL1 "Build GL1 renderer" ON)
 option(BUILD_RENDERER_GL2 "Build GL2 renderer" ON)
 option(BUILD_GAME_LIBRARIES "Build game module libraries" ON)
 option(BUILD_GAME_QVMS "Build game module qvms" ON)
-option(BUILD_STANDALONE "Build binaries for standalone games" OFF)
+option(BUILD_STANDALONE "Build binaries for standalone games" ON)
 
 option(USE_RENDERER_DLOPEN "Dynamically load the renderer(s)" ON)
 option(USE_OPENAL "OpenAL audio" ON)
@@ -80,7 +80,7 @@ if(NOT PRODUCT_VERSION)
     endif()
 endif()
 
-add_compile_definitions(PRODUCT_VERSION="${PRODUCT_VERSION}")
+add_compile_definitions(PRODUCT_VERSION="${PRODUCT_VERSION}" SMOKINGUNS STANDALONE)
 
 # For CI to read from
 file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/version.txt CONTENT ${PRODUCT_VERSION})
@@ -101,7 +101,6 @@ include(renderer_gl1)
 include(renderer_gl2)
 include(client)
 include(basegame)
-include(missionpack)
 
 include(post_configure)
 include(installer)

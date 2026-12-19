@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -52,16 +54,43 @@ vec4_t	colorLtGrey = {0.75f, 0.75f, 0.75f, 1.0f};
 vec4_t	colorMdGrey = {0.5f,  0.5f,  0.5f,  1.0f};
 vec4_t	colorDkGrey = {0.25f, 0.25f, 0.25f, 1.0f};
 
-vec4_t	g_color_table[8] =
+vec4_t	g_color_table[NUM_COLORS] =
 {
-	{0.0f, 0.0f, 0.0f, 1.0f},
-	{1.0f, 0.0f, 0.0f, 1.0f},
-	{0.0f, 1.0f, 0.0f, 1.0f},
-	{1.0f, 1.0f, 0.0f, 1.0f},
-	{0.0f, 0.0f, 1.0f, 1.0f},
-	{0.0f, 1.0f, 1.0f, 1.0f},
-	{1.0f, 0.0f, 1.0f, 1.0f},
-	{1.0f, 1.0f, 1.0f, 1.0f},
+	{0.0, 0.0, 0.0, 1.0},
+	{1.0, 0.0, 0.0, 1.0},
+	{0.0, 1.0, 0.0, 1.0},
+	{1.0, 1.0, 0.0, 1.0},
+	{0.0, 0.0, 1.0, 1.0},
+	{0.0, 1.0, 1.0, 1.0},
+	{1.0, 0.0, 1.0, 1.0},
+	{1.0, 1.0, 1.0, 1.0},
+
+	{1.0, 0.5, 0.0, 1.0},
+	{0.5, 0.5, 0.5, 1.0},
+	{0.75, 0.75, 0.75, 1.0},
+	{0.75, 0.75, 0.75, 1.0},
+	{0.0, 0.5, 0.0, 1.0},
+	{0.5, 0.5, 0.0, 1.0},
+	{0.0, 0.0, 0.5, 1.0},
+	{0.5, 0.0, 0.0, 1.0},
+
+	{0.5, 0.25, 0.0, 1.0},
+	{1.0, 0.6, 0.1, 1.0},
+	{0.0, 0.5, 0.5, 1.0},
+	{0.5, 0.0, 0.5, 1.0},
+	{0.0, 0.5, 1.0, 1.0},
+	{0.5, 0.0, 1.0, 1.0},
+	{0.2, 0.6, 0.8, 1.0},
+	{0.8, 1.0, 0.8, 1.0},
+
+	{0.0, 0.4, 0.2, 1.0},
+	{1.0, 0.0, 0.2, 1.0},
+	{0.7, 0.1, 0.1, 1.0},
+	{0.6, 0.2, 0.0, 1.0},
+	{0.8, 0.6, 0.2, 1.0},
+	{0.6, 0.6, 0.2, 1.0},
+	{1.0, 1.0, 0.75, 1.0},
+	{1.0, 1.0, 0.5, 1.0},
 };
 
 
@@ -244,7 +273,7 @@ unsigned ColorBytes4 (float r, float g, float b, float a) {
 
 float NormalizeColor( const vec3_t in, vec3_t out ) {
 	float	max;
-	
+
 	max = in[0];
 	if ( in[1] > max ) {
 		max = in[1];
@@ -285,6 +314,38 @@ qboolean PlaneFromPoints( vec4_t plane, const vec3_t a, const vec3_t b, const ve
 	plane[3] = DotProduct( a, plane );
 	return qtrue;
 }
+
+/*
+===============
+RotateVectorAroundVector
+===============
+*/
+#ifdef SMOKINGUNS
+void RotateVectorAroundVector( vec3_t origin, vec3_t deg_angles, vec3_t point){
+	vec3_t p, p1, p2;
+	vec3_t angles;
+
+	VectorCopy(deg_angles, angles);
+	VectorSet(angles, DEG2RAD(angles[0]), DEG2RAD(angles[1]), DEG2RAD(angles[2]));
+
+	//zx //x axis rotation
+	p[2] = point[2] * cos(angles[0]) - point[0]* sin(angles[0]);
+	p[0] = point[2] * sin(angles[0]) + point[0]* cos(angles[0]);
+	p[1] = point[1];
+
+	//xy //z axis rotation
+	p1[0] = p[0] * cos(angles[1]) - p[1]* sin(angles[1]);
+	p1[1] = p[0] * sin(angles[1]) + p[1]* cos(angles[1]);
+	p1[2] = p[2];
+
+	//yz //y axis rotation
+	p2[1] = p1[1] * cos(angles[2]) - p1[2]* sin(angles[2]);
+	p2[2] = p1[1] * sin(angles[2]) + p1[2]* cos(angles[2]);
+	p2[0] = p1[0];
+
+	VectorCopy(p2, point);
+}
+#endif
 
 /*
 ===============
@@ -356,7 +417,7 @@ RotateAroundDirection
 */
 void RotateAroundDirection( vec3_t axis[3], float yaw ) {
 
-	// create an arbitrary axis[1] 
+	// create an arbitrary axis[1]
 	PerpendicularVector( axis[1], axis[0] );
 
 	// rotate it around axis[0] by yaw
@@ -376,7 +437,7 @@ void RotateAroundDirection( vec3_t axis[3], float yaw ) {
 void vectoangles( const vec3_t value1, vec3_t angles ) {
 	float	forward;
 	float	yaw, pitch;
-	
+
 	if ( value1[1] == 0 && value1[0] == 0 ) {
 		yaw = 0;
 		if ( value1[2] > 0 ) {
@@ -411,6 +472,7 @@ void vectoangles( const vec3_t value1, vec3_t angles ) {
 	angles[YAW] = yaw;
 	angles[ROLL] = 0;
 }
+
 
 
 /*
@@ -612,6 +674,21 @@ float AngleNormalize180 ( float angle ) {
 	return angle;
 }
 
+#ifdef SMOKINGUNS
+void AnglesNormalize180 (vec3_t angles){
+	int i;
+
+	for(i=0;i<3;i++){
+		angles[i] = AngleNormalize360( angles[i]);
+		if (angles[i] > 180.0){
+			angles[i] -= 360.0;
+		}
+		if (angles[i] < -180.0){
+			angles[i] += 360.0;
+		}
+	}
+}
+#endif
 
 /*
 =================
@@ -802,7 +879,7 @@ vec_t VectorNormalize( vec3_t v ) {
 		v[1] *= ilength;
 		v[2] *= ilength;
 	}
-		
+
 	return length;
 }
 
@@ -823,7 +900,7 @@ vec_t VectorNormalize2( const vec3_t v, vec3_t out) {
 	} else {
 		VectorClear( out );
 	}
-		
+
 	return length;
 
 }
@@ -896,7 +973,7 @@ int	PlaneTypeForNormal (vec3_t normal) {
 		return PLANE_Y;
 	if ( normal[2] == 1.0 )
 		return PLANE_Z;
-	
+
 	return PLANE_NON_AXIAL;
 }
 */

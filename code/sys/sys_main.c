@@ -409,7 +409,7 @@ void Sys_AnsiColorPrint( const char *msg )
 			{
 				// Print the color code (reset first to clear potential inverse (black))
 				Com_sprintf( buffer, sizeof( buffer ), "\033[0m\033[%dm",
-						q3ToAnsi[ ColorIndex( *( msg + 1 ) ) ] );
+						q3ToAnsi[ ColorIndex( *( msg + 1 ) ) & 7 ] );
 				fputs( buffer, stderr );
 				msg += 2;
 			}
@@ -879,6 +879,9 @@ int main( int argc, char **argv )
 
 	CON_Init( );
 	Com_Init( commandLine );
+
+	// Let the game modules know the Smokin' Guns standalone engine is in use
+	Cvar_Get( "sa_engine_inuse", "1", CVAR_ROM );
 	NET_Init( );
 
 	signal( SIGILL, Sys_SigHandler );
@@ -897,4 +900,17 @@ int main( int argc, char **argv )
 #endif
 
 	return 0;
+}
+
+/*
+=================
+Sys_GetEnv
+
+Never returns NULL (used by the cgame CG_GETENV trap)
+=================
+*/
+const char *Sys_GetEnv( const char *name )
+{
+	const char *value = getenv( name );
+	return value ? value : "";
 }

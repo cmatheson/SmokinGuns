@@ -24,9 +24,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 //#define	DEBUG_VM
 #ifdef DEBUG_VM
 static char	*opnames[256] = {
-	"OP_UNDEF", 
+	"OP_UNDEF",
 
-	"OP_IGNORE", 
+	"OP_IGNORE",
 
 	"OP_BREAK",
 
@@ -237,14 +237,14 @@ void VM_PrepareInterpreter( vm_t *vm, vmHeader_t *header ) {
 	}
 	int_pc = 0;
 	instruction = 0;
-	
+
 	// Now that the code has been expanded to int-sized opcodes, we'll translate instruction index
 	//into an index into codeBase[], which contains opcodes and operands.
 	while ( instruction < header->instructionCount ) {
 		op = codeBase[ int_pc ];
 		instruction++;
 		int_pc++;
-		
+
 		switch ( op ) {
 		// These ops need to translate addresses in jumps from instruction index to int index
 		case OP_EQ:
@@ -342,7 +342,7 @@ int	VM_CallInterpreted( vm_t *vm, int *args ) {
 	// uncomment this for debugging breakpoints
 	vm->breakFunction = 0;
 #endif
-	// set up the stack frame 
+	// set up the stack frame
 
 	image = vm->dataBase;
 	codeImage = (int *)vm->codeBase;
@@ -474,7 +474,7 @@ nextInstruction2:
 		case OP_CALL:
 			// save current program counter
 			*(int *)&image[ programStack ] = programCounter;
-			
+
 			// jump to the location on the stack
 			programCounter = r0;
 			opStackOfs--;

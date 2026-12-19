@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -81,22 +83,24 @@ void BotPrintTeamGoal(bot_state_t *bs) {
 			BotAI_Print(PRT_MESSAGE, "%s: I'm gonna accompany a team mate for %1.0f secs\n", netname, t);
 			break;
 		}
+#ifndef SMOKINGUNS
 		case LTG_GETFLAG:
 		{
 			BotAI_Print(PRT_MESSAGE, "%s: I'm gonna get the flag for %1.0f secs\n", netname, t);
 			break;
 		}
+#endif
 		case LTG_RUSHBASE:
 		{
 			BotAI_Print(PRT_MESSAGE, "%s: I'm gonna rush to the base for %1.0f secs\n", netname, t);
 			break;
 		}
+#ifndef SMOKINGUNS
 		case LTG_RETURNFLAG:
 		{
 			BotAI_Print(PRT_MESSAGE, "%s: I'm gonna try to return the flag for %1.0f secs\n", netname, t);
 			break;
 		}
-#ifdef MISSIONPACK
 		case LTG_ATTACKENEMYBASE:
 		{
 			BotAI_Print(PRT_MESSAGE, "%s: I'm gonna attack the enemy base for %1.0f secs\n", netname, t);
@@ -237,12 +241,15 @@ FindClientByName
 int FindClientByName(char *name) {
 	int i;
 	char buf[MAX_INFO_STRING];
+	static int maxclients;
 
-	for (i = 0; i < level.maxclients; i++) {
+	if (!maxclients)
+		maxclients = trap_Cvar_VariableIntegerValue("sv_maxclients");
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		ClientName(i, buf, sizeof(buf));
 		if (!Q_stricmp(buf, name)) return i;
 	}
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		ClientName(i, buf, sizeof(buf));
 		if (stristr(buf, name)) return i;
 	}
@@ -257,13 +264,16 @@ FindEnemyByName
 int FindEnemyByName(bot_state_t *bs, char *name) {
 	int i;
 	char buf[MAX_INFO_STRING];
+	static int maxclients;
 
-	for (i = 0; i < level.maxclients; i++) {
+	if (!maxclients)
+		maxclients = trap_Cvar_VariableIntegerValue("sv_maxclients");
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		if (BotSameTeam(bs, i)) continue;
 		ClientName(i, buf, sizeof(buf));
 		if (!Q_stricmp(buf, name)) return i;
 	}
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		if (BotSameTeam(bs, i)) continue;
 		ClientName(i, buf, sizeof(buf));
 		if (stristr(buf, name)) return i;
@@ -279,9 +289,13 @@ NumPlayersOnSameTeam
 int NumPlayersOnSameTeam(bot_state_t *bs) {
 	int i, num;
 	char buf[MAX_INFO_STRING];
+	static int maxclients;
+
+	if (!maxclients)
+		maxclients = trap_Cvar_VariableIntegerValue("sv_maxclients");
 
 	num = 0;
-	for (i = 0; i < level.maxclients; i++) {
+	for (i = 0; i < maxclients && i < MAX_CLIENTS; i++) {
 		trap_GetConfigstring(CS_PLAYERS+i, buf, MAX_INFO_STRING);
 		if (strlen(buf)) {
 			if (BotSameTeam(bs, i+1)) num++;
@@ -816,6 +830,7 @@ void BotMatch_Patrol(bot_state_t *bs, bot_match_t *match) {
 BotMatch_GetFlag
 ==================
 */
+#ifndef SMOKINGUNS
 void BotMatch_GetFlag(bot_state_t *bs, bot_match_t *match) {
 	char netname[MAX_MESSAGE_SIZE];
 	int client;
@@ -862,12 +877,14 @@ void BotMatch_GetFlag(bot_state_t *bs, bot_match_t *match) {
 	BotPrintTeamGoal(bs);
 #endif //DEBUG
 }
+#endif
 
 /*
 ==================
 BotMatch_AttackEnemyBase
 ==================
 */
+#ifndef SMOKINGUNS
 void BotMatch_AttackEnemyBase(bot_state_t *bs, bot_match_t *match) {
 	char netname[MAX_MESSAGE_SIZE];
 	int client;
@@ -909,8 +926,9 @@ void BotMatch_AttackEnemyBase(bot_state_t *bs, bot_match_t *match) {
 	BotPrintTeamGoal(bs);
 #endif //DEBUG
 }
+#endif
 
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 /*
 ==================
 BotMatch_Harvest
@@ -959,6 +977,7 @@ void BotMatch_Harvest(bot_state_t *bs, bot_match_t *match) {
 BotMatch_RushBase
 ==================
 */
+#ifndef SMOKINGUNS
 void BotMatch_RushBase(bot_state_t *bs, bot_match_t *match) {
 	char netname[MAX_MESSAGE_SIZE];
 	int client;
@@ -999,12 +1018,14 @@ void BotMatch_RushBase(bot_state_t *bs, bot_match_t *match) {
 	BotPrintTeamGoal(bs);
 #endif //DEBUG
 }
+#endif
 
 /*
 ==================
 BotMatch_TaskPreference
 ==================
 */
+#ifndef SMOKINGUNS
 void BotMatch_TaskPreference(bot_state_t *bs, bot_match_t *match) {
 	char netname[MAX_NETNAME];
 	char teammatename[MAX_MESSAGE_SIZE];
@@ -1046,12 +1067,14 @@ void BotMatch_TaskPreference(bot_state_t *bs, bot_match_t *match) {
 	BotVoiceChatOnly(bs, teammate, VOICECHAT_YES);
 	trap_EA_Action(bs->client, ACTION_AFFIRMATIVE);
 }
+#endif
 
 /*
 ==================
 BotMatch_ReturnFlag
 ==================
 */
+#ifndef SMOKINGUNS
 void BotMatch_ReturnFlag(bot_state_t *bs, bot_match_t *match) {
 	char netname[MAX_MESSAGE_SIZE];
 	int client;
@@ -1088,6 +1111,7 @@ void BotMatch_ReturnFlag(bot_state_t *bs, bot_match_t *match) {
 	BotPrintTeamGoal(bs);
 #endif //DEBUG
 }
+#endif
 
 /*
 ==================
@@ -1105,7 +1129,8 @@ void BotMatch_JoinSubteam(bot_state_t *bs, bot_match_t *match) {
 	//get the sub team name
 	trap_BotMatchVariable(match, TEAMNAME, teammate, sizeof(teammate));
 	//set the sub team name
-	Q_strncpyz(bs->subteam, teammate, sizeof(bs->subteam));
+	strncpy(bs->subteam, teammate, 32);
+	bs->subteam[31] = '\0';
 	//
 	trap_BotMatchVariable(match, NETNAME, netname, sizeof(netname));
 	BotAI_BotInitialChat(bs, "joinedteam", teammate, NULL);
@@ -1296,7 +1321,8 @@ void BotMatch_StartTeamLeaderShip(bot_state_t *bs, bot_match_t *match) {
 	if (match->subtype & ST_I) {
 		//get the team mate that will be the team leader
 		trap_BotMatchVariable(match, NETNAME, teammate, sizeof(teammate));
-		Q_strncpyz(bs->teamleader, teammate, sizeof(bs->teamleader));
+		strncpy(bs->teamleader, teammate, sizeof(bs->teamleader));
+		bs->teamleader[sizeof(bs->teamleader)-1] = '\0';
 	}
 	//chats for someone else
 	else {
@@ -1342,6 +1368,7 @@ void BotMatch_StopTeamLeaderShip(bot_state_t *bs, bot_match_t *match) {
 BotMatch_WhoIsTeamLeader
 ==================
 */
+#ifndef SMOKINGUNS
 void BotMatch_WhoIsTeamLeader(bot_state_t *bs, bot_match_t *match) {
 	char netname[MAX_MESSAGE_SIZE];
 
@@ -1353,6 +1380,7 @@ void BotMatch_WhoIsTeamLeader(bot_state_t *bs, bot_match_t *match) {
 		trap_EA_SayTeam(bs->client, "I'm the team leader\n");
 	}
 }
+#endif
 
 /*
 ==================
@@ -1409,6 +1437,7 @@ void BotMatch_WhatAreYouDoing(bot_state_t *bs, bot_match_t *match) {
 			BotAI_BotInitialChat(bs, "patrolling", NULL);
 			break;
 		}
+#ifndef SMOKINGUNS
 		case LTG_GETFLAG:
 		{
 			BotAI_BotInitialChat(bs, "capturingflag", NULL);
@@ -1424,7 +1453,6 @@ void BotMatch_WhatAreYouDoing(bot_state_t *bs, bot_match_t *match) {
 			BotAI_BotInitialChat(bs, "returningflag", NULL);
 			break;
 		}
-#ifdef MISSIONPACK
 		case LTG_ATTACKENEMYBASE:
 		{
 			BotAI_BotInitialChat(bs, "attackingenemybase", NULL);
@@ -1500,6 +1528,7 @@ float BotNearestVisibleItem(bot_state_t *bs, char *itemname, bot_goal_t *goal) {
 BotMatch_WhereAreYou
 ==================
 */
+#ifndef SMOKINGUNS
 void BotMatch_WhereAreYou(bot_state_t *bs, bot_match_t *match) {
 	float dist, bestdist;
 	int i, bestitem, redtt, bluett, client;
@@ -1595,6 +1624,7 @@ void BotMatch_WhereAreYou(bot_state_t *bs, bot_match_t *match) {
 		trap_BotEnterChat(bs->cs, client, CHAT_TELL);
 	}
 }
+#endif
 
 /*
 ==================
@@ -1708,6 +1738,7 @@ void BotMatch_Kill(bot_state_t *bs, bot_match_t *match) {
 BotMatch_CTF
 ==================
 */
+#ifndef SMOKINGUNS
 void BotMatch_CTF(bot_state_t *bs, bot_match_t *match) {
 
 	char flag[128], netname[MAX_NETNAME];
@@ -1753,6 +1784,7 @@ void BotMatch_CTF(bot_state_t *bs, bot_match_t *match) {
 	}
 #endif
 }
+#endif
 
 void BotMatch_EnterGame(bot_state_t *bs, bot_match_t *match) {
 	int client;
@@ -1819,6 +1851,7 @@ int BotMatchMessage(bot_state_t *bs, char *message) {
 			break;
 		}
 		//CTF & 1FCTF
+#ifndef SMOKINGUNS
 		case MSG_GETFLAG:				//ctf get the enemy flag
 		{
 			BotMatch_GetFlag(bs, &match);
@@ -1862,6 +1895,7 @@ int BotMatchMessage(bot_state_t *bs, char *message) {
 			BotMatch_CTF(bs, &match);
 			break;
 		}
+#endif
 		case MSG_GETITEM:
 		{
 			BotMatch_GetItem(bs, &match);
@@ -1923,7 +1957,9 @@ int BotMatchMessage(bot_state_t *bs, char *message) {
 		}
 		case MSG_WHOISTEAMLAEDER:
 		{
+#ifndef SMOKINGUNS
 			BotMatch_WhoIsTeamLeader(bs, &match);
+#endif
 			break;
 		}
 		case MSG_WHATAREYOUDOING:		//ask a bot what he/she is doing
@@ -1938,7 +1974,9 @@ int BotMatchMessage(bot_state_t *bs, char *message) {
 		}
 		case MSG_WHEREAREYOU:
 		{
+#ifndef SMOKINGUNS
 			BotMatch_WhereAreYou(bs, &match);
+#endif
 			break;
 		}
 		case MSG_LEADTHEWAY:

@@ -1,21 +1,22 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2005-2014 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -122,8 +123,8 @@ typedef enum {
 	GF_SIN,
 	GF_SQUARE,
 	GF_TRIANGLE,
-	GF_SAWTOOTH, 
-	GF_INVERSE_SAWTOOTH, 
+	GF_SAWTOOTH,
+	GF_INVERSE_SAWTOOTH,
 
 	GF_NOISE
 
@@ -182,7 +183,15 @@ typedef enum {
 	TCGEN_IDENTITY,			// clear to 0,0
 	TCGEN_LIGHTMAP,
 	TCGEN_TEXTURE,
+#ifndef SMOKINGUNS
 	TCGEN_ENVIRONMENT_MAPPED,
+#else
+	TCGEN_ENVIRONMENT_MAPPED_X,
+	TCGEN_ENVIRONMENT_MAPPED_Y,
+	TCGEN_ENVIRONMENT_MAPPED_Z,
+	TCGEN_CUSTOM_ENVIRONMENT_MAP,
+	TCGEN_ENVIRONMENT_360,
+#endif
 	TCGEN_FOG,
 	TCGEN_VECTOR			// S and T from world coordinates
 } texCoordGen_t;
@@ -203,7 +212,7 @@ typedef struct {
 	float frequency;
 } waveForm_t;
 
-#define TR_MAX_TEXMODS 4
+#define TR_MAX_TEXMODS 5
 
 typedef enum {
 	TMOD_NONE,
@@ -216,7 +225,7 @@ typedef enum {
 	TMOD_ENTITY_TRANSLATE
 } texMod_t;
 
-#define	MAX_SHADER_DEFORMS	3
+#define	MAX_SHADER_DEFORMS	5
 typedef struct {
 	deform_t	deformation;			// vertex coordinate modification type
 
@@ -255,7 +264,7 @@ typedef struct {
 } texModInfo_t;
 
 
-#define	MAX_IMAGE_ANIMATIONS	8
+#define	MAX_IMAGE_ANIMATIONS	24
 
 typedef struct {
 	image_t			*image[MAX_IMAGE_ANIMATIONS];
@@ -277,7 +286,7 @@ typedef struct {
 
 typedef struct {
 	qboolean		active;
-	
+
 	textureBundle_t	bundle[NUM_TEXTURE_BUNDLES];
 
 	waveForm_t		rgbWave;
@@ -351,7 +360,7 @@ typedef struct shader_s {
 	int			multitextureEnv;		// 0, GL_MODULATE, GL_ADD (FIXME: put in stage)
 
 	cullType_t	cullType;				// CT_FRONT_SIDED, CT_BACK_SIDED, or CT_TWO_SIDED
-	qboolean	polygonOffset;			// set for decals and other items that must be offset 
+	qboolean	polygonOffset;			// set for decals and other items that must be offset
 	qboolean	noMipMaps;				// for console fonts, 2D elements, etc.
 	qboolean	noPicMip;				// for images that must always be full resolution
 
@@ -366,14 +375,14 @@ typedef struct shader_s {
 	deformStage_t	deforms[MAX_SHADER_DEFORMS];
 
 	int			numUnfoggedPasses;
-	shaderStage_t	*stages[MAX_SHADER_STAGES];		
+	shaderStage_t	*stages[MAX_SHADER_STAGES];
 
 	void		(*optimalStageIteratorFunc)( void );
 
   double clampTime;                                  // time this shader is clamped to
   double timeOffset;                                 // current time offset for this shader
 
-  struct shader_s *remappedShader;                  // current shader this one is remapped too
+	struct shader_s *remappedShader;                  // current shader this one is remapped too
 
 	struct	shader_s	*next;
 } shader_t;
@@ -501,10 +510,16 @@ typedef struct drawSurf_s {
 	surfaceType_t		*surface;		// any of surface*_t
 } drawSurf_t;
 
-#define	MAX_FACE_POINTS		64
 
+#define	MAX_FACE_POINTS		64
 #define	MAX_PATCH_SIZE		32			// max dimensions of a patch mesh in map file
+
+#ifndef SMOKINGUNS
 #define	MAX_GRID_SIZE		65			// max dimensions of a grid mesh in memory
+#else
+// Joe Kari: Attempt to allow lowering of r_subdivisions without exceeding the MAX_GRID_SIZE limit
+#define	MAX_GRID_SIZE		129			// x2 on this value
+#endif
 
 // when cgame directly specifies a polygon, it becomes a srfPoly_t
 // as soon as it is called
@@ -686,7 +701,7 @@ typedef struct mnode_s {
 
 	// node specific
 	cplane_t	*plane;
-	struct mnode_s	*children[2];	
+	struct mnode_s	*children[2];
 
 	// leaf specific
 	int			cluster;
@@ -759,10 +774,10 @@ typedef enum {
 typedef struct model_s {
 	char		name[MAX_QPATH];
 	modtype_t	type;
-	int			index;		// model = tr.models[model->index]
+	int			index;				// model = tr.models[model->index]
 
-	int			dataSize;	// just for listing purposes
-	bmodel_t	*bmodel;		// only if type == MOD_BRUSH
+	int			dataSize;			// just for listing purposes
+	bmodel_t	*bmodel;			// only if type == MOD_BRUSH
 	md3Header_t	*md3[MD3_MAX_LODS];	// only if type == MOD_MESH
 	void	*modelData;			// only if type == (MOD_MDR | MOD_IQM)
 
@@ -774,7 +789,7 @@ typedef struct model_s {
 
 void		R_ModelInit (void);
 model_t		*R_GetModelByHandle( qhandle_t hModel );
-int			R_LerpTag( orientation_t *tag, qhandle_t handle, int startFrame, int endFrame, 
+int			R_LerpTag( orientation_t *tag, qhandle_t handle, int startFrame, int endFrame,
 					 float frac, const char *tagName );
 void		R_ModelBounds( qhandle_t handle, vec3_t mins, vec3_t maxs );
 
@@ -850,7 +865,7 @@ typedef struct {
 typedef struct {
 	int		c_surfaces, c_shaders, c_vertexes, c_indexes, c_totalIndexes;
 	float	c_overDraw;
-	
+
 	int		c_dlightVertexes;
 	int		c_dlightIndexes;
 
@@ -879,7 +894,7 @@ typedef struct {
 } backEndState_t;
 
 /*
-** trGlobals_t 
+** trGlobals_t
 **
 ** Most renderer globals are defined here.
 ** backend functions should never modify any of these fields,
@@ -1080,6 +1095,24 @@ extern	cvar_t	*r_printShaders;
 
 extern cvar_t	*r_marksOnTriangleMeshes;
 
+#ifdef FRAMEBUFFER_AND_GLSL_SUPPORT
+extern cvar_t	*r_ext_framebuffer_bloom;
+extern cvar_t	*r_ext_framebuffer_blur_size;
+extern cvar_t	*r_ext_framebuffer_blur_amount;
+extern cvar_t	*r_ext_framebuffer_blur_samples;
+
+extern cvar_t	*r_ext_framebuffer_bloom_sharpness;
+extern cvar_t	*r_ext_framebuffer_bloom_brightness;
+
+extern cvar_t	*r_ext_framebuffer_rotoscope;
+extern cvar_t	*r_ext_framebuffer_rotoscope_zedge;
+
+extern cvar_t	*r_ext_framebuffer_multisample;
+
+// Needed in tr_backend.c
+extern qboolean	useFrameBuffer;
+#endif
+
 //====================================================================
 
 void R_SwapBuffers( int );
@@ -1094,7 +1127,7 @@ void R_AddLightningBoltSurfaces( trRefEntity_t *e );
 
 void R_AddPolygonSurfaces( void );
 
-void R_DecomposeSort( unsigned sort, int *entityNum, shader_t **shader, 
+void R_DecomposeSort( unsigned sort, int *entityNum, shader_t **shader,
 					 int *fogNum, int *dlightMap );
 
 void R_AddDrawSurf( surfaceType_t *surface, shader_t *shader, int fogIndex, int dlightMap );
@@ -1106,8 +1139,13 @@ void R_AddDrawSurf( surfaceType_t *surface, shader_t *shader, int fogIndex, int 
 void R_LocalNormalToWorld (vec3_t local, vec3_t world);
 void R_LocalPointToWorld (vec3_t local, vec3_t world);
 int R_CullLocalBox (vec3_t bounds[2]);
-int R_CullPointAndRadius( vec3_t origin, float radius );
+int R_CullPointAndRadius( const vec3_t origin, float radius );
 int R_CullLocalPointAndRadius( vec3_t origin, float radius );
+
+#ifdef SMOKINGUNS
+int R_CullBox (vec3_t transformedBounds[8]);
+void R_GetFrustumPlane( cplane_t frustum[4] );
+#endif
 
 void R_SetupProjection(viewParms_t *dest, float zProj, qboolean computeFrustum);
 void R_RotateForEntity( const trRefEntity_t *ent, const viewParms_t *viewParms, orientationr_t *or );
@@ -1208,6 +1246,22 @@ void		R_InitShaders( void );
 void		R_ShaderList_f( void );
 void    R_RemapShader(const char *oldShader, const char *newShader, const char *timeOffset);
 
+#ifdef FRAMEBUFFER_AND_GLSL_SUPPORT
+/*
+====================================================================
+
+FRAMEBUFFER RENDER PATH SPECIFIC FUNCTIONS AND STATE VARIABLES
+
+====================================================================
+*/
+void 		R_FrameBufferBind( void );
+void 		R_FrameBufferUnBind( void );
+void		R_FrameBuffer_Init( void );
+void		R_FrameBuffer_EndFrame( void );
+void		R_FrameBuffer_Shutdown( void );
+const void	*RB_DrawFrameBuffer( const void *data );
+#endif
+
 /*
 ====================================================================
 
@@ -1224,7 +1278,7 @@ typedef struct stageVars
 } stageVars_t;
 
 
-typedef struct shaderCommands_s 
+typedef struct shaderCommands_s
 {
 	glIndex_t	indexes[SHADER_MAX_INDEXES] Q_ALIGN(16);
 	vec4_t		xyz[SHADER_MAX_VERTEXES] Q_ALIGN(16);
@@ -1428,7 +1482,13 @@ void	R_TransformClipToWindow( const vec4_t clip, const viewParms_t *view, vec4_t
 
 void	RB_DeformTessGeometry( void );
 
+#ifndef SMOKINGUNS
 void	RB_CalcEnvironmentTexCoords( float *dstTexCoords );
+#else
+void	RB_CalcEnvironmentTexCoords( float *dstTexCoords , int axis );
+void	RB_CalcCustomEnvironmentTexCoords( float *dstTexCoords , vec3_t dir_vector, vec3_t normal_weight );
+void	RB_CalcEnvironment360TexCoords( float *dstTexCoords , vec3_t dir_vector, vec3_t normal_weight );
+#endif
 void	RB_CalcFogTexCoords( float *dstTexCoords );
 void	RB_CalcScrollTexCoords( const float scroll[2], float *dstTexCoords );
 void	RB_CalcRotateTexCoords( float rotSpeed, float *dstTexCoords );
@@ -1593,7 +1653,7 @@ void R_IssuePendingRenderCommands( void );
 void R_AddDrawSurfCmd( drawSurf_t *drawSurfs, int numDrawSurfs );
 
 void RE_SetColor( const float *rgba );
-void RE_StretchPic ( float x, float y, float w, float h, 
+void RE_StretchPic ( float x, float y, float w, float h,
 					  float s1, float t1, float s2, float t2, qhandle_t hShader );
 void RE_BeginFrame( stereoFrame_t stereoFrame );
 void RE_EndFrame( int *frontEndMsec, int *backEndMsec );

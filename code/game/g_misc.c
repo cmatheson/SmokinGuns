@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2012 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -83,7 +85,11 @@ void TeleportPlayer( gentity_t *player, vec3_t origin, vec3_t angles ) {
 	noAngles = (angles[0] > 999999.0);
 	// use temp events at source and destination to prevent the effect
 	// from getting dropped by a second player event
+#ifndef SMOKINGUNS
 	if ( player->client->sess.sessionTeam != TEAM_SPECTATOR ) {
+#else
+	if ( player->client->sess.sessionTeam < TEAM_SPECTATOR ) {
+#endif
 		tent = G_TempEntity( player->client->ps.origin, EV_PLAYER_TELEPORT_OUT );
 		tent->s.clientNum = player->s.clientNum;
 
@@ -107,9 +113,32 @@ void TeleportPlayer( gentity_t *player, vec3_t origin, vec3_t angles ) {
 	}
 	// toggle the teleport bit so the client knows to not lerp
 	player->client->ps.eFlags ^= EF_TELEPORT_BIT;
+
+#ifdef SMOKINGUNS
+//unlagged - backward reconciliation #3
+	// we don't want players being backward-reconciled back through teleporters
+	G_ResetHistory( player );
+//unlagged - backward reconciliation #3
+#endif
+
 	// kill anything at the destination
+#ifndef SMOKINGUNS
 	if ( player->client->sess.sessionTeam != TEAM_SPECTATOR ) {
+#else
+	if ( player->client->sess.sessionTeam < TEAM_SPECTATOR ) {
+#endif
 		G_KillBox (player);
+#ifdef SMOKINGUNS
+		// Tequila comment: G_KillBox will set dontTelefrag as needed
+		if (player->client->dontTelefrag) {
+#ifdef DEBUG_TELEFRAG_CASE
+			G_Printf(S_COLOR_MAGENTA "TeleportPlayer: Telefrag case delayed at respawn for %s...\n",player->client->pers.netname);
+#endif
+			trap_SendServerCommand( player->s.clientNum, va("print \"Go away %s\n\"",player->client->pers.netname) );
+			// So we will link the player entity later with normal content
+			player->r.contents = 0;
+		}
+#endif
 	}
 
 	// save results of pmove
@@ -118,7 +147,11 @@ void TeleportPlayer( gentity_t *player, vec3_t origin, vec3_t angles ) {
 	// use the precise origin for linking
 	VectorCopy( player->client->ps.origin, player->r.currentOrigin );
 
+#ifndef SMOKINGUNS
 	if ( player->client->sess.sessionTeam != TEAM_SPECTATOR ) {
+#else
+	if ( player->client->sess.sessionTeam < TEAM_SPECTATOR ) {
+#endif
 		trap_LinkEntity (player);
 	}
 }
@@ -133,6 +166,47 @@ void SP_misc_teleporter_dest( gentity_t *ent ) {
 }
 
 
+#ifdef SMOKINGUNS
+// Imported from WoP OpenSource project
+//===========================================================
+
+/*QUAKED misc_externalmodel (1 0 0) (-16 -16 -16) (16 16 16)
+"model"		arbitrary .md3 file to display
+"wait"		time in seconds before the animation begins
+*/
+#define ANIMATION_THINKTIME	50
+
+static void Think_AnimationExternalmodel( gentity_t *ent ) {
+
+	if(ent->animationEnd>ent->animationStart) {
+		ent->s.frame = (int)((float)level.time*0.001f*ent->animationFPS)%(ent->animationEnd-ent->animationStart);
+		ent->s.frame += ent->animationStart;
+
+		ent->nextthink = level.time + ANIMATION_THINKTIME;
+	}
+}
+
+void SP_misc_externalmodel( gentity_t *ent )
+{
+	ent->s.modelindex = G_ModelIndex( ent->model );
+//	VectorSet (ent->mins, -16, -16, -16);
+//	VectorSet (ent->maxs, 16, 16, 16);
+	trap_LinkEntity (ent);
+
+	G_SetOrigin( ent, ent->s.origin );
+	VectorCopy( ent->s.angles, ent->s.apos.trBase );
+
+	if(ent->animationEnd>ent->animationStart && ent->animationFPS>0.0f) {
+		ent->think = Think_AnimationExternalmodel;
+
+		ent->nextthink = level.time + ANIMATION_THINKTIME;
+
+		// Tequila: Support for new entity features
+		if (ent->wait>0.0f)
+			ent->nextthink += (int)(ent->wait*1000);
+	}
+}
+#endif
 //===========================================================
 
 /*QUAKED misc_model (1 0 0) (-16 -16 -16) (16 16 16)
@@ -162,7 +236,7 @@ void locateCamera( gentity_t *ent ) {
 
 	owner = G_PickTarget( ent->target );
 	if ( !owner ) {
-		G_Printf( "Couldn't find target for misc_partal_surface\n" );
+		G_Printf( "Couldn't find target for misc_portal_surface\n" );
 		G_FreeEntity( ent );
 		return;
 	}
@@ -175,6 +249,7 @@ void locateCamera( gentity_t *ent ) {
 		ent->s.frame = 75;
 	}
 
+#ifndef SMOKINGUNS
 	// swing camera ?
 	if ( owner->spawnflags & 4 ) {
 		// set to 0 for no rotation at all
@@ -183,6 +258,10 @@ void locateCamera( gentity_t *ent ) {
 	else {
 		ent->s.powerups = 1;
 	}
+#else
+	// set to 0 for no rotation at all
+	ent->s.powerups = 1;
+#endif
 
 	// clientNum holds the rotate offset
 	ent->s.clientNum = owner->s.clientNum;
@@ -249,6 +328,9 @@ void Use_Shooter( gentity_t *ent, gentity_t *other, gentity_t *activator ) {
 	vec3_t		dir;
 	float		deg;
 	vec3_t		up, right;
+#ifdef SMOKINGUNS
+	gentity_t	*missile ;
+#endif
 
 	// see if we have a target
 	if ( ent->enemy ) {
@@ -271,6 +353,7 @@ void Use_Shooter( gentity_t *ent, gentity_t *other, gentity_t *activator ) {
 	VectorNormalize( dir );
 
 	switch ( ent->s.weapon ) {
+#ifndef SMOKINGUNS
 	case WP_GRENADE_LAUNCHER:
 		fire_grenade( ent, ent->s.origin, dir );
 		break;
@@ -280,6 +363,21 @@ void Use_Shooter( gentity_t *ent, gentity_t *other, gentity_t *activator ) {
 	case WP_PLASMAGUN:
 		fire_plasma( ent, ent->s.origin, dir );
 		break;
+#else
+	case WP_DYNAMITE:
+		missile = fire_dynamite( ent, ent->s.origin, dir, ent->speed ? (int)ent->speed : 700 );
+		// Tequila: Set the explode time from wait attribut
+		if (ent->wait)
+			missile->nextthink = level.time + (int)(ent->wait*1000);
+		// Tequila: Lit the dynamite
+		missile->s.apos.trDelta[0] = missile->nextthink;
+		break;
+	case WP_MOLOTOV:
+		missile = fire_molotov( ent, ent->s.origin, dir, ent->speed ? (int)ent->speed : 700 );
+		// Tequila: Lit the molotov
+		missile->s.apos.trDelta[0] = 1;
+		break;
+#endif
 	}
 
 	G_AddEvent( ent, EV_FIRE_WEAPON, 0 );
@@ -296,7 +394,10 @@ void InitShooter( gentity_t *ent, int weapon ) {
 	ent->use = Use_Shooter;
 	ent->s.weapon = weapon;
 
-	RegisterItem( BG_FindItemForWeapon( weapon ) );
+#ifdef SMOKINGUNS
+	if(weapon != WP_NONE)
+#endif
+		RegisterItem( BG_FindItemForWeapon( weapon ) );
 
 	G_SetMovedir( ent->s.angles, ent->movedir );
 
@@ -312,6 +413,7 @@ void InitShooter( gentity_t *ent, int weapon ) {
 	trap_LinkEntity( ent );
 }
 
+#ifndef SMOKINGUNS
 /*QUAKED shooter_rocket (1 0 0) (-16 -16 -16) (16 16 16)
 Fires at either the target or the current direction.
 "random" the number of degrees of deviance from the taget. (1.0 default)
@@ -335,9 +437,31 @@ Fires at either the target or the current direction.
 void SP_shooter_grenade( gentity_t *ent ) {
 	InitShooter( ent, WP_GRENADE_LAUNCHER);
 }
+#else
+/*QUAKED shooter_plasma (1 0 0) (-16 -16 -16) (16 16 16)
+Fires at either the target or the current direction.
+"random" is the number of degrees of deviance from the taget. (1.0 default)
+"speed" is the speed of the thrown molotov (700 default)
+"wait" is the number of seconds before molotov explodes (0.0 default for disabled)
+*/
+void SP_shooter_molotov( gentity_t *ent ) {
+	InitShooter( ent, WP_MOLOTOV);
+}
+
+/*QUAKED shooter_grenade (1 0 0) (-16 -16 -16) (16 16 16)
+Fires at either the target or the current direction.
+"random" is the number of degrees of deviance from the taget. (1.0 default)
+Tequila: Smokin'Guns attribut:
+"speed" is the speed of the thrown dynamite (700 default)
+"wait" is the number of seconds before dynamite explodes (2.5 default)
+*/
+void SP_shooter_dynamite( gentity_t *ent ) {
+	InitShooter( ent, WP_DYNAMITE);
+}
+#endif
 
 
-#ifdef MISSIONPACK
+#ifndef SMOKINGUNS
 static void PortalDie (gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int mod) {
 	G_FreeEntity( self );
 	//FIXME do something more interesting

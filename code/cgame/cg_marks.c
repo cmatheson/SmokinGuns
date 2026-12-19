@@ -1,21 +1,23 @@
 /*
 ===========================================================================
 Copyright (C) 1999-2005 Id Software, Inc.
+Copyright (C) 2000-2003 Iron Claw Interactive
+Copyright (C) 2005-2010 Smokin' Guns
 
-This file is part of Quake III Arena source code.
+This file is part of Smokin' Guns.
 
-Quake III Arena source code is free software; you can redistribute it
+Smokin' Guns is free software; you can redistribute it
 and/or modify it under the terms of the GNU General Public License as
 published by the Free Software Foundation; either version 2 of the License,
 or (at your option) any later version.
 
-Quake III Arena source code is distributed in the hope that it will be
+Smokin' Guns is distributed in the hope that it will be
 useful, but WITHOUT ANY WARRANTY; without even the implied warranty of
 MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with Quake III Arena source code; if not, write to the Free Software
+along with Smokin' Guns; if not, write to the Free Software
 Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
@@ -37,6 +39,11 @@ markPoly_t	cg_activeMarkPolys;			// double linked list
 markPoly_t	*cg_freeMarkPolys;			// single linked list
 markPoly_t	cg_markPolys[MAX_MARK_POLYS];
 static		int	markTotal;
+
+#ifdef SMOKINGUNS
+#define	MARK_TOTAL_TIME		20000
+#define	MARK_FADE_TIME		1000
+#endif
 
 /*
 ===================
@@ -65,7 +72,7 @@ CG_FreeMarkPoly
 ==================
 */
 void CG_FreeMarkPoly( markPoly_t *le ) {
-	if ( !le->prevMark || !le->nextMark ) {
+	if ( !le->prevMark ) {
 		CG_Error( "CG_FreeLocalEntity: not active" );
 	}
 
@@ -124,12 +131,22 @@ temporary marks will not be stored or randomly oriented, but immediately
 passed to the renderer.
 =================
 */
+#ifndef SMOKINGUNS
 #define	MAX_MARK_FRAGMENTS	128
 #define	MAX_MARK_POINTS		384
+#else
+// Tequila: doubled to support more marks if r_marksOnTriangleMeshes is on, see README
+#define	MAX_MARK_FRAGMENTS	256
+#define	MAX_MARK_POINTS		768
+#endif
 
-void CG_ImpactMark( qhandle_t markShader, const vec3_t origin, const vec3_t dir, 
+void CG_ImpactMark( qhandle_t markShader, const vec3_t origin, const vec3_t dir,
 				   float orientation, float red, float green, float blue, float alpha,
+#ifndef SMOKINGUNS
 				   qboolean alphaFade, float radius, qboolean temporary ) {
+#else
+				   qboolean alphaFade, float radius, qboolean temporary, int duration ) {
+#endif
 	vec3_t			axis[3];
 	float			texCoordScale;
 	vec3_t			originalPoints[4];
@@ -146,6 +163,17 @@ void CG_ImpactMark( qhandle_t markShader, const vec3_t origin, const vec3_t dir,
 
 	if ( radius <= 0 ) {
 		CG_Error( "CG_ImpactMark called with <= 0 radius" );
+	}
+
+	// Tequila comment: It seems we can come here with empty direction.
+	// Afaik, this is a bug related to BG_ShootThruWall() API in bg_misc.c
+	// which really need to be fixed soon. Remove this when fixed.
+	if (VectorCompare(dir,vec3_origin)) {
+		if(cg_debug.integer) {
+			CG_Printf( S_COLOR_RED "CG_ImpactMark: " S_COLOR_YELLOW
+				"Called with empty direction, applying workaround\n" );
+		}
+		return ;
 	}
 
 	//if ( markTotal >= MAX_MARK_POLYS ) {
@@ -208,6 +236,9 @@ void CG_ImpactMark( qhandle_t markShader, const vec3_t origin, const vec3_t dir,
 
 		// otherwise save it persistantly
 		mark = CG_AllocMark();
+#ifdef SMOKINGUNS
+		mark->duration = (duration == -1 ? MARK_TOTAL_TIME : duration);
+#endif
 		mark->time = cg.time;
 		mark->alphaFade = alphaFade;
 		mark->markShader = markShader;
@@ -227,8 +258,10 @@ void CG_ImpactMark( qhandle_t markShader, const vec3_t origin, const vec3_t dir,
 CG_AddMarks
 ===============
 */
+#ifndef SMOKINGUNS
 #define	MARK_TOTAL_TIME		10000
 #define	MARK_FADE_TIME		1000
+#endif
 
 void CG_AddMarks( void ) {
 	int			j;
@@ -247,7 +280,11 @@ void CG_AddMarks( void ) {
 		next = mp->nextMark;
 
 		// see if it is time to completely remove it
+#ifndef SMOKINGUNS
 		if ( cg.time > mp->time + MARK_TOTAL_TIME ) {
+#else
+		if ( cg.time > mp->time + mp->duration ) {
+#endif
 			CG_FreeMarkPoly( mp );
 			continue;
 		}
@@ -271,7 +308,11 @@ void CG_AddMarks( void ) {
 		}
 
 		// fade all marks out with time
+#ifndef SMOKINGUNS
 		t = mp->time + MARK_TOTAL_TIME - cg.time;
+#else
+		t = mp->time + mp->duration - cg.time;
+#endif
 		if ( t < MARK_FADE_TIME ) {
 			fade = 255 * t / MARK_FADE_TIME;
 			if ( mp->alphaFade ) {

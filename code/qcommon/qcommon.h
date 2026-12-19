@@ -1140,6 +1140,7 @@ void	Sys_Sleep(int msec);
 qboolean Sys_LowPhysicalMemory( void );
 
 void Sys_SetEnv(const char *name, const char *value);
+const char *Sys_GetEnv(const char *name);
 
 typedef enum
 {
