@@ -670,6 +670,29 @@ static int BotBR_DoorToBreachFront(bot_state_t *bs, brVault_t *vault, vec3_t sta
 			q0[2] = center[2];
 			if (trap_PointContents(q0, door) & CONTENTS_SOLID)
 				continue;
+			// nor one behind a wall from the spot in front of it
+			{
+				// floors and steps around a door don't count
+				static const vec3_t pmins = { -15, -15, 0 }, pmaxs = { 15, 15, 32 };
+				vec3_t q8;
+				trace_t tr;
+				VectorCopy(q0, q8);
+				BotBR_FacePoint(door, faces[f][0], faces[f][1], BR_STAND_DIST, q0);
+				q0[2] = q8[2];
+				trap_Trace(&tr, q0, NULL, NULL, q8, door, MASK_SOLID);
+				if (tr.fraction < 1.0f || tr.startsolid)
+					continue;
+				BotBR_FacePoint(door, faces[f][0], faces[f][1], BR_STAND_DIST, q0);
+				trap_Trace(&tr, q0, pmins, pmaxs, q0, door, MASK_PLAYERSOLID);
+				if (tr.startsolid) {
+					// no room to stand right there; a step back will do if
+					// the way to the door is open
+					BotBR_FacePoint(door, faces[f][0], faces[f][1], 64, q0);
+					trap_Trace(&tr, q0, pmins, pmaxs, q0, door, MASK_PLAYERSOLID);
+					if (tr.startsolid)
+						continue;
+				}
+			}
 			BotBR_FacePoint(door, faces[f][0], faces[f][1], BR_STAND_DIST, q0);
 			// right in front if there's floor there, else a little back
 			for (k = 0; k < ARRAY_LEN(dists); k++) {
@@ -1266,20 +1289,27 @@ static int br_gridPass = ENTITYNUM_NONE;
 // from origin, one grid step along (dx, dy); out is where the player ends up
 static qboolean BotBR_GridStep(const vec3_t origin, int dx, int dy, vec3_t out) {
 	static const vec3_t mins = { -15, -15, -24 }, maxs = { 15, 15, 32 };
+	static const float raise[] = { BR_STEPSIZE, BR_JUMP_STEP };
 	const int mask = MASK_PLAYERSOLID & ~CONTENTS_BOTCLIP;
 	vec3_t up, ahead, down;
 	trace_t tr;
+	int r;
 
-	// up a step (or a jump), across, then down onto the floor
-	VectorCopy(origin, up);
-	up[2] += BR_JUMP_STEP;
-	trap_Trace(&tr, origin, mins, maxs, up, br_gridPass, mask);
-	if (tr.allsolid)
-		return qfalse;
-	VectorCopy(tr.endpos, up);
-	VectorSet(ahead, up[0] + dx * BR_GRID, up[1] + dy * BR_GRID, up[2]);
-	trap_Trace(&tr, up, mins, maxs, ahead, br_gridPass, mask);
-	if (tr.fraction < 1.0f)
+	// up a step (or a jump if a step won't do; a jump's height would hit
+	// a low lintel), across, then down onto the floor
+	for (r = 0; r < ARRAY_LEN(raise); r++) {
+		VectorCopy(origin, up);
+		up[2] += raise[r];
+		trap_Trace(&tr, origin, mins, maxs, up, br_gridPass, mask);
+		if (tr.allsolid)
+			return qfalse;
+		VectorCopy(tr.endpos, up);
+		VectorSet(ahead, up[0] + dx * BR_GRID, up[1] + dy * BR_GRID, up[2]);
+		trap_Trace(&tr, up, mins, maxs, ahead, br_gridPass, mask);
+		if (tr.fraction >= 1.0f)
+			break;
+	}
+	if (r == ARRAY_LEN(raise))
 		return qfalse;
 	VectorCopy(ahead, down);
 	down[2] -= BR_JUMP_STEP + 96;
@@ -1305,6 +1335,14 @@ static qboolean BotBR_PointRoutes(const vec3_t p, brEscape_t *esc) {
 		return qtrue;
 	t = trap_AAS_AreaTravelTimeToGoalArea(area, (float *)p, esc->area, TFL_DEFAULT);
 	return t > 0 && t < BR_NO_ROUTE;
+}
+
+// pass as routeTo: any spot on the routing's map with a way on will do
+static brEscape_t br_anyArea;
+
+static qboolean BotBR_PointLinked(const vec3_t p) {
+	int area = BotPointAreaNum((float *)p);
+	return area && trap_AAS_AreaReachability(area) && !(trap_PointContents((float *)p, ENTITYNUM_NONE) & CONTENTS_BOTCLIP);
 }
 
 static int BotBR_GridSearch(const vec3_t origin, int passent, const vec3_t gmins, const vec3_t gmaxs,
@@ -1352,7 +1390,7 @@ static int BotBR_GridSearch(const vec3_t origin, int passent, const vec3_t gmins
 				z[next] = p[2];
 				queue[tail++] = next;
 				// touching it is enough; or anywhere the routing takes over
-				if (routeTo ? BotBR_PointRoutes(p, routeTo) :
+				if (routeTo == &br_anyArea ? BotBR_PointLinked(p) : routeTo ? BotBR_PointRoutes(p, routeTo) :
 					(p[0] + 15 >= gmins[0] && p[0] - 15 <= gmaxs[0] && p[1] + 15 >= gmins[1] &&
 					p[1] - 15 <= gmaxs[1] && p[2] + 32 >= gmins[2] && p[2] - 24 <= gmaxs[2])) {
 					goal = next;
@@ -1366,7 +1404,9 @@ static int BotBR_GridSearch(const vec3_t origin, int passent, const vec3_t gmins
 			// the explored cell nearest the goal, to see where it stops
 			float best = 1e9f;
 			vec3_t bp = { 0, 0, 0 }, gc;
-			if (routeTo)
+			if (routeTo == &br_anyArea)
+				VectorCopy(origin, gc);
+			else if (routeTo)
 				VectorCopy(routeTo->point, gc);
 			else {
 				VectorAdd(gmins, gmaxs, gc);
@@ -1401,6 +1441,48 @@ static void BotBR_EscapePath(brEscape_t *esc) {
 
 	esc->path = br_paths[esc - br.escapes];
 	esc->pathLen = n = BotBR_GridSearch(esc->point, ENTITYNUM_NONE, esc->mins, esc->maxs, NULL, esc->path, BR_MAX_PATH);
+	if (!n) {
+		// the routing's nearest spot may be a dead end: search out from
+		// the trigger for any spot it knows, and walk in from there
+		vec3_t start, back[BR_MAX_PATH];
+		int i, k = 0, tries = 0, axis;
+		float t;
+		// along the trigger's edge nearest the spot, a few places to start
+		axis = fabs(esc->point[0] - Com_Clamp(esc->mins[0], esc->maxs[0], esc->point[0])) >
+			fabs(esc->point[1] - Com_Clamp(esc->mins[1], esc->maxs[1], esc->point[1])) ? 1 : 0;
+		for (t = 0.1f; t < 3.0f && !n && tries < 6; t += 0.2f) {
+			static const float heights[] = { 48, 128, 256 };
+			trace_t tr;
+			vec3_t down;
+			static const vec3_t mins = { -15, -15, -24 }, maxs = { 15, 15, 32 };
+			float f = t - (int)t;
+			for (i = 0; i < 3; i++)
+				start[i] = Com_Clamp(esc->mins[i] + 16, esc->maxs[i] - 16, esc->point[i]);
+			start[axis] = esc->mins[axis] + f * (esc->maxs[axis] - esc->mins[axis]);
+			start[2] = MIN(esc->maxs[2] - 32, esc->point[2] + heights[(int)t]);
+			VectorCopy(start, down);
+			down[2] = esc->mins[2];
+			trap_Trace(&tr, start, mins, maxs, down, ENTITYNUM_NONE, MASK_PLAYERSOLID & ~CONTENTS_BOTCLIP);
+			if (tr.startsolid || tr.allsolid || tr.fraction >= 1.0f)
+				continue;
+			VectorCopy(tr.endpos, start);
+			tries++;
+			k = BotBR_GridSearch(start, ENTITYNUM_NONE, vec3_origin, vec3_origin, &br_anyArea, back, BR_MAX_PATH);
+			if (k) {
+				int area = BotPointAreaNum(back[k - 1]);
+				// make sure it walks the other way too: drops don't climb
+				n = BotBR_GridSearch(back[k - 1], ENTITYNUM_NONE, esc->mins, esc->maxs, NULL, esc->path, BR_MAX_PATH);
+				if (n && area) {
+					VectorCopy(back[k - 1], esc->point);
+					esc->area = area;
+					esc->pathLen = n;
+				} else
+					n = 0;
+			}
+		}
+		if (bot_br_debug.integer)
+			G_Printf("BRPATH escape %d: walked out from the trigger %d steps, back in %d\n", (int)(esc - br.escapes), k, n);
+	}
 	if (bot_br_debug.integer) {
 		if (!n)
 			G_Printf("BRPATH escape %d: no walk in\n", (int)(esc - br.escapes));
