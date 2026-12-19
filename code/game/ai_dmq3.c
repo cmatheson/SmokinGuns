@@ -1520,17 +1520,17 @@ BotPointAreaNum
 ==================
 */
 int BotPointAreaNum(vec3_t origin) {
-	int areanum, numareas, areas[32], i;
+	int areanum, rawarea, numareas, areas[32], i;
 	vec3_t end, mins, maxs;
 
 	/*
-	 * PointAreaNum returns zero at a surprising number of otherwise valid
-	 * player positions (area seams, spawn brushes and very shallow floors).
-	 * Botlib already has the fuzzy/reachability-aware lookup used by its move
-	 * state, so use that before falling back to a short vertical trace.
+	 * PointAreaNum returns zero, or an area the bot can't route out of, at a
+	 * surprising number of otherwise valid player positions (area seams,
+	 * spawn brushes and very shallow floors), so look a little above, below
+	 * and around for a routable area before settling for that.
 	 */
-	areanum = trap_AAS_PointReachabilityAreaIndex(origin);
-	if (areanum) return areanum;
+	rawarea = trap_AAS_PointAreaNum(origin);
+	if (rawarea && trap_AAS_AreaReachability(rawarea)) return rawarea;
 	VectorCopy(origin, end);
 	end[2] += 48;
 	numareas = trap_AAS_TraceAreas(origin, end, areas, NULL, 10);
@@ -1558,7 +1558,7 @@ int BotPointAreaNum(vec3_t origin) {
 	for (i = 0; i < numareas; i++) {
 		if (trap_AAS_AreaReachability(areas[i])) return areas[i];
 	}
-	return 0;
+	return rawarea;
 }
 
 /*
