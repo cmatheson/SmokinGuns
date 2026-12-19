@@ -288,8 +288,14 @@ void Con_CheckResize (void)
 
 	if (con_scale != NULL)
 	{
-		g_smallchar_width = (int)((float)SMALLCHAR_WIDTH * con_scale->value);
-		g_smallchar_height = (int)((float)SMALLCHAR_HEIGHT * con_scale->value);
+		float scale = con_scale->value;
+
+		// con_scale 0 sizes the text to the screen: 1x at 720 lines,
+		// 1.5x at 1080, 2x at 1440, 3x at 2160
+		if (scale <= 0.0f)
+			scale = cls.glconfig.vidHeight > 720 ? cls.glconfig.vidHeight / 720.0f : 1.0f;
+		g_smallchar_width = (int)((float)SMALLCHAR_WIDTH * scale);
+		g_smallchar_height = (int)((float)SMALLCHAR_HEIGHT * scale);
 	}
 
 	width = (cls.glconfig.vidWidth / g_smallchar_width) - 2;
@@ -370,8 +376,9 @@ void Con_Init (void) {
 	Cvar_CheckRange(con_notifylines, 1, NUM_CON_TIMES - 1, qtrue);
 	con_conspeed = Cvar_Get ("scr_conspeed", "3", CVAR_ARCHIVE);
 	con_autoclear = Cvar_Get("con_autoclear", "1", CVAR_ARCHIVE);
-	con_scale = Cvar_Get("con_scale", "1", CVAR_ARCHIVE);
-	Cvar_CheckRange(con_scale, 1.0f, 4.0f, qfalse);
+	con_scale = Cvar_Get("con_scale", "0", CVAR_ARCHIVE);
+	Cvar_CheckRange(con_scale, 0.0f, 4.0f, qfalse);
+	Cvar_SetDescription(con_scale, "Console text size; 0 sizes it to the screen height");
 
 	Field_Clear( &g_consoleField );
 	g_consoleField.widthInChars = g_console_field_width;

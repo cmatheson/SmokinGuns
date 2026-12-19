@@ -2382,6 +2382,7 @@ void Com_ExecuteCfg(void)
 		if (Cvar_VariableIntegerValue("com_cfgversion") < 1)
 		{
 			Cvar_Set("sv_maxclients", "64");
+			Cvar_Set("con_scale", "0");
 		}
 		Cvar_Get("com_cfgversion", "1", CVAR_ARCHIVE);
 		Cvar_Set("com_cfgversion", "1");
