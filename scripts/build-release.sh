@@ -24,12 +24,15 @@ strip=strip
 arch=$(uname -m)
 case "${TARGET:-$(uname -s)}" in
 	Linux) os=linux; exe=smokinguns; dll=.so
-		extra=(-DCMAKE_EXE_LINKER_FLAGS=-static-libgcc -DCMAKE_SHARED_LINKER_FLAGS=-static-libgcc) ;;
+		extra=(-DUSE_INTERNAL_SDL=OFF
+			-DCMAKE_EXE_LINKER_FLAGS=-static-libgcc -DCMAKE_SHARED_LINKER_FLAGS=-static-libgcc) ;;
+	# the app bundle carries the SDL dylib that comes with the source
 	Darwin) os=macos; exe=smokinguns; dll=.dylib ;;
 	windows) os=windows; exe=smokinguns.exe; dll=.dll; arch=x86_64
 		strip=x86_64-w64-mingw32-strip
 		# link the MinGW runtime in so the exe needs only system DLLs
-		extra=(-DCMAKE_TOOLCHAIN_FILE="$src/cmake/toolchains/mingw-w64-x86_64.cmake"
+		extra=(-DUSE_INTERNAL_SDL=OFF
+			-DCMAKE_TOOLCHAIN_FILE="$src/cmake/toolchains/mingw-w64-x86_64.cmake"
 			-DCMAKE_EXE_LINKER_FLAGS=-static -DCMAKE_SHARED_LINKER_FLAGS=-static) ;;
 	*) echo "unsupported target" >&2; exit 1 ;;
 esac
@@ -48,7 +51,6 @@ done
 	-DBUILD_RENDERER_GL2=OFF \
 	-DBUILD_GAME_QVMS=OFF \
 	-DUSE_RENDERER_DLOPEN=OFF \
-	-DUSE_INTERNAL_SDL=OFF \
 	-DUSE_HTTP=OFF \
 	-DUSE_OPENAL=OFF \
 	"${extra[@]}" \
