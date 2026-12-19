@@ -382,6 +382,9 @@ typedef struct {
 	char		cleanname[MAX_NETNAME];
 #endif
 
+#ifdef SMOKINGUNS
+	int			lastRound;		// round they left to watch; no joining it again
+#endif
 } clientPersistant_t;
 
 #ifdef SMOKINGUNS
@@ -1164,6 +1167,7 @@ extern	hit_data_t	hit_data;
 extern	hit_info_t	hit_info[NUM_HIT_LOCATIONS];
 
 extern	int			g_round;
+void G_JoinRoundInProgress( gentity_t *ent, int oldTeam );
 extern	int			g_maxmapparts;
 extern	int			g_roundendtime;
 extern	int			g_roundstarttime;

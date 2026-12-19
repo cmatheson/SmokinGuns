@@ -840,6 +840,11 @@ void SetTeam( gentity_t *ent, char *s ) {
 #endif
 		AddTournamentQueue(client);
 
+#ifdef SMOKINGUNS
+	// leaving the round to watch doesn't let them back in until the next one
+	if ( team == TEAM_SPECTATOR && ( oldTeam == TEAM_RED || oldTeam == TEAM_BLUE ) )
+		client->pers.lastRound = g_round;
+#endif
 	client->sess.sessionTeam = team;
 	client->sess.spectatorState = specState;
 	client->sess.spectatorClient = specClient;
@@ -1115,6 +1120,7 @@ void Cmd_Team_f( gentity_t *ent ) {
 
 #ifdef SMOKINGUNS
 	// change to the spectators
+	oldTeam = ent->client->sess.sessionTeam;
 	if ( g_gametype.integer >= GT_RTP) {
 		if(s[0] == 'b' || s[0] == 'B'){
 			// if already in blue team, dont change
@@ -1149,6 +1155,7 @@ void Cmd_Team_f( gentity_t *ent ) {
 			SetTeam( ent, s);
 		}
 
+		G_JoinRoundInProgress( ent, oldTeam );
 		ent->client->switchTeamTime = level.time + 5000;
 		return;
 	}

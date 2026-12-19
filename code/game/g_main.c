@@ -2257,6 +2257,68 @@ static void Check_Gatling(playerState_t	*ps){
 	}
 }
 
+/*
+=================
+G_StartRound
+
+Put a player who is on a team, or on its bench, into the round.
+=================
+*/
+static void G_StartRound( gentity_t *ent ) {
+	gclient_t *client = ent->client;
+
+	if (client->sess.sessionTeam == TEAM_BLUE_SPECTATOR) {
+		SetTeam( ent, "blue" );
+	} else if (client->sess.sessionTeam == TEAM_RED_SPECTATOR) {
+		SetTeam( ent, "red" );
+	} else if (client->sess.sessionTeam == TEAM_RED) {
+		client->player_died = qfalse;
+		ClientSpawn( ent );
+	} else if (client->sess.sessionTeam == TEAM_BLUE) {
+		client->player_died = qfalse;
+		ClientSpawn( ent );
+	} else
+		return;
+
+	if (client->ps.stats[STAT_ARMOR])
+		client->ps.stats[STAT_ARMOR]=BOILER_PLATE;
+
+	ent->takedamage = qtrue;
+	ent->teamchange = 0;
+
+	if(client->sess.sessionTeam == g_robteam)
+		client->ps.persistant[PERS_ROBBER] = 1;
+	else
+		client->ps.persistant[PERS_ROBBER] = 0;
+}
+
+/*
+=================
+G_JoinRoundInProgress
+
+Someone who was only watching and picks a team while players are still
+buying at the start of a round plays this round instead of waiting on the
+bench for the next one, so players who load the map late don't miss it.
+=================
+*/
+void G_JoinRoundInProgress( gentity_t *ent, int oldTeam ) {
+	gclient_t *client = ent->client;
+
+	if ( g_gametype.integer < GT_RTP || level.intermissiontime || g_round <= 0 ||
+		level.warmupTime == -1 || level.nextroundstart != -1 ||
+		level.time - g_roundstarttime >= BUY_TIME ) {
+		return;
+	}
+	if ( oldTeam != TEAM_SPECTATOR || client->pers.lastRound == g_round ) {
+		return;
+	}
+	if ( client->sess.sessionTeam != TEAM_RED_SPECTATOR &&
+		client->sess.sessionTeam != TEAM_BLUE_SPECTATOR ) {
+		return;
+	}
+	G_StartRound( ent );
+}
+
 void Setup_NewRound(void){
 	int i;
 	gentity_t	*te;
@@ -2294,29 +2356,7 @@ void Setup_NewRound(void){
 
 		Check_Gatling(&client->ps);
 
-		if (client->sess.sessionTeam == TEAM_BLUE_SPECTATOR) {
-			SetTeam( &g_entities[i], "blue" );
-		} else if (client->sess.sessionTeam == TEAM_RED_SPECTATOR) {
-			SetTeam( &g_entities[i], "red" );
-		} else if (client->sess.sessionTeam == TEAM_RED) {
-			g_entities[i].client->player_died = qfalse;
-			ClientSpawn( &g_entities[i] );
-		} else if (client->sess.sessionTeam == TEAM_BLUE) {
-			g_entities[i].client->player_died = qfalse;
-			ClientSpawn( &g_entities[i] );
-		} else
-			continue;
-
-		if (g_entities[i].client->ps.stats[STAT_ARMOR])
-			g_entities[i].client->ps.stats[STAT_ARMOR]=BOILER_PLATE;
-
-		g_entities[i].takedamage = qtrue;
-		g_entities[i].teamchange = 0;
-
-		if(client->sess.sessionTeam == g_robteam)
-			client->ps.persistant[PERS_ROBBER] = 1;
-		else
-			client->ps.persistant[PERS_ROBBER] = 0;
+		G_StartRound( &g_entities[i] );
 	}
 
 	// Set New Round:
