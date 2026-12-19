@@ -1862,8 +1862,14 @@ void BotSetupForMovement(bot_state_t *bs) {
 		}
 	}
 #endif
-	/* A gold carrier always owns one complete, self-repairing escape goal. */
-	if(g_gametype.integer == GT_BR &&
+	/*
+	 * A gold carrier always owns one complete, self-repairing escape goal.
+	 * The Bank Robbery objectives in ai_br.c pick a reachable escape point
+	 * themselves, so this only runs without them.
+	 */
+	if(g_gametype.integer == GT_BR && bot_br_objectives.integer){
+		bs->flags &= ~BFL_ESCAPE;
+	} else if(g_gametype.integer == GT_BR &&
 		bs->cur_ps.powerups[PW_GOLD]){
 		int i;
 		qboolean found = qfalse;

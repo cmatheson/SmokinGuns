@@ -2614,8 +2614,10 @@ void BotClearPath(bot_state_t *bs, bot_moveresult_t *moveresult) {
 		}
 	}
 #else
+	// with the Bank Robbery objectives on, BotBR_Flee keeps bots away from
+	// dynamite instead
 	if (bs->blockedbyavoidspot_time > level.time &&
-		!(bs->flags & BFL_AVOID)) {
+		!(bs->flags & BFL_AVOID) && !bot_br_objectives.integer) {
 
 		// avoid the spot by walking away
 		if(mark!=-1){

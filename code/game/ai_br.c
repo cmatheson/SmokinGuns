@@ -53,6 +53,8 @@ typedef struct {
 	int		approachArea;
 	int		doors[BR_MAX_DOORS];
 	int		numDoors;
+	int		fails[BR_MAX_DOORS];		// breaches that left the door standing
+	float	ignoreUntil[BR_MAX_DOORS];	// given up on the door until then
 } brVault_t;
 
 typedef struct {
@@ -478,6 +480,15 @@ static void BotBR_DoorFront(int door, vec3_t from, float dist, float lateral, ve
 The intact door of a vault that the bot can best get to, with the spot to
 throw from in front of it
 */
+// lies flat, like a trapdoor or a lid
+static qboolean BotBR_IsHatch(int door) {
+	gentity_t *ent = &g_entities[door];
+	vec3_t size;
+
+	VectorSubtract(ent->r.absmax, ent->r.absmin, size);
+	return size[2] < size[0] && size[2] < size[1];
+}
+
 // is point within the door's slab, so neither face is clearly its side?
 static qboolean BotBR_DoorInPlane(int door, const vec3_t point) {
 	gentity_t *ent = &g_entities[door];
@@ -490,13 +501,14 @@ static qboolean BotBR_DoorInPlane(int door, const vec3_t point) {
 }
 
 static int BotBR_DoorToBreach(bot_state_t *bs, brVault_t *vault, vec3_t stand) {
-	int i, best = -1, bestTime = 9999999;
+	static const float dists[] = { BR_STAND_DIST, 64, 100 };
+	int i, k, best = -1, bestTime = 9999999;
 
 	for (i = 0; i < vault->numDoors; i++) {
 		int door = vault->doors[i], side, t;
 		vec3_t center;
 
-		if (!BotBR_DoorIntact(door))
+		if (!BotBR_DoorIntact(door) || vault->ignoreUntil[i] > FloatTime())
 			continue;
 		BotBR_DoorCenter(door, center);
 		// the face away from the gold is the outside; the routing ignores
@@ -519,9 +531,17 @@ static int BotBR_DoorToBreach(bot_state_t *bs, brVault_t *vault, vec3_t stand) {
 			} else {
 				VectorAdd(center, from, from);
 			}
-			BotBR_DoorFront(door, from, BR_STAND_DIST, 0, p);
-			area = BotBR_PointArea(p);
-			t = BotBR_TravelTime(bs, p, area);
+			// right in front if there's floor there, else a little back
+			for (k = 0; k < ARRAY_LEN(dists); k++) {
+				vec3_t mins, maxs, q;
+				BotBR_DoorFront(door, from, dists[k], 0, q);
+				VectorSet(mins, q[0] - 48, q[1] - 48, q[2] - 160);
+				VectorSet(maxs, q[0] + 48, q[1] + 48, q[2] + 32);
+				area = BotBR_ApproachPoint(q, mins, maxs, p);
+				t = BotBR_TravelTime(bs, p, area);
+				if (t < BR_NO_ROUTE)
+					break;
+			}
 			if (t < bestTime && t < BR_NO_ROUTE) {
 				bestTime = t;
 				best = door;
@@ -608,6 +628,11 @@ static qboolean BotBR_InFrontOfDoor(bot_state_t *bs, int door) {
 	for (i = 0; i < 3; i++) {
 		float lo = bs->origin[i] + pmins[i], hi = bs->origin[i] + pmaxs[i];
 		float gap = 0;
+		// a door in a wall may start above the ground the bot stands on,
+		// in the side of a raised floor
+		if (i == 2 && !BotBR_IsHatch(door) && hi < ent->r.absmin[2] + 4 &&
+			ent->r.absmin[2] - hi < 96)
+			continue;
 		if (hi < ent->r.absmin[i] + 4)
 			gap = ent->r.absmin[i] - hi;
 		else if (lo > ent->r.absmax[i] - 4)
@@ -670,6 +695,26 @@ static void BotBR_CheckBreach(bot_state_t *bs) {
 
 	bs->br_door = door;
 	BotBR_SetState(bs, BRS_EQUIP);
+}
+
+/*
+A door the dynamite didn't open, maybe because there's no floor in front
+of it to drop a stick on; after a couple of tries leave it be for a while
+*/
+static void BotBR_DoorSurvived(int door) {
+	int v, d;
+
+	for (v = 0; v < br.numVaults; v++) {
+		brVault_t *vault = &br.vaults[v];
+		for (d = 0; d < vault->numDoors; d++) {
+			if (vault->doors[d] != door)
+				continue;
+			if (++vault->fails[d] >= 2) {
+				vault->fails[d] = 0;
+				vault->ignoreUntil[d] = FloatTime() + 60;
+			}
+		}
+	}
 }
 
 /*
@@ -943,6 +988,52 @@ static void BotBR_FinishEscape(bot_state_t *bs) {
 }
 
 /*
+A bot heading for an objective that hasn't got anywhere for a while is
+caught on something the routing doesn't know about: jump and sidestep
+*/
+static void BotBR_Unstick(bot_state_t *bs) {
+	vec3_t dir, side, up = { 0, 0, 1 };
+	float stuck;
+
+	if (Distance(bs->origin, bs->br_stuckPos) > 48 || bs->enemy >= 0 ||
+		bs->br_state != BRS_NONE || bs->ainode != AINode_Seek_LTG) {
+		VectorCopy(bs->origin, bs->br_stuckPos);
+		bs->br_stuckTime = FloatTime();
+		return;
+	}
+	stuck = FloatTime() - bs->br_stuckTime;
+	if (stuck < 2.5f)
+		return;
+	// waiting where it was sent isn't being stuck
+	if (Distance(bs->origin, bs->br_goal) < 96)
+		return;
+	AngleVectors(bs->viewangles, dir, NULL, NULL);
+	dir[2] = 0;
+	VectorNormalize(dir);
+	if (bot_br_debug.integer > 1) {
+		trace_t tr;
+		vec3_t end, mins = { -15, -15, -24 }, maxs = { 15, 15, 32 };
+		VectorMA(bs->origin, 64, dir, end);
+		trap_Trace(&tr, bs->origin, mins, maxs, end, bs->entitynum, MASK_PLAYERSOLID);
+		G_Printf("BRSTUCK %d pos=(%.0f %.0f %.0f) dir=(%.2f %.2f) frac=%.2f ent=%d %s contents=%x normal=(%.2f %.2f %.2f) startsolid=%d\n",
+			bs->client, bs->origin[0], bs->origin[1], bs->origin[2], dir[0], dir[1], tr.fraction, tr.entityNum,
+			tr.entityNum < ENTITYNUM_WORLD ? g_entities[tr.entityNum].classname : "world", tr.contents,
+			tr.plane.normal[0], tr.plane.normal[1], tr.plane.normal[2], tr.startsolid);
+	}
+	CrossProduct(dir, up, side);
+	if (((int)(stuck / 1.5f) + bs->client) & 1)
+		VectorNegate(side, side);
+	VectorAdd(dir, side, dir);
+	VectorNormalize(dir);
+	trap_BotMoveInDirection(bs->ms, dir, 400, MOVE_JUMP);
+	if (stuck > 8.0f) {
+		// try somewhere else for a bit
+		bs->ltg_time = 0;
+		bs->br_stuckTime = FloatTime();
+	}
+}
+
+/*
 Dynamite only comes out for a breach. If a breach was abandoned with the
 stick in hand, switch back to a gun, throwing it far off first if it's lit.
 */
@@ -1010,6 +1101,7 @@ void BotBR_Actions(bot_state_t *bs) {
 		BotBR_FinishEscape(bs);
 		bs->br_state = BRS_NONE;
 	}
+	BotBR_Unstick(bs);
 
 	// lighting our own stick is the one time to stand next to dynamite
 	if (bs->br_state != BRS_EQUIP && bs->br_state != BRS_LIGHT && bs->br_state != BRS_RELEASE &&
@@ -1089,6 +1181,7 @@ void BotBR_Actions(bot_state_t *bs) {
 	case BRS_THROWN:
 		// BotBR_Flee runs us clear while the stick burns
 		if (elapsed > 5.0f) {
+			BotBR_DoorSurvived(bs->br_door);
 			bs->br_state = BRS_NONE;
 			bs->br_nextBreach = FloatTime() + 1.0f;
 		}
@@ -1271,6 +1364,8 @@ qboolean BotBR_LongTermGoal(bot_state_t *bs, bot_goal_t *goal) {
 
 	{
 		qboolean ok = BotBR_IsRobber(bs) ? BotBR_RobberGoal(bs, goal) : BotBR_DefenderGoal(bs, goal);
+		if (ok)
+			VectorCopy(goal->origin, bs->br_goal);
 		if (bot_br_debug.integer && bs->br_debugTime < FloatTime()) {
 			bs->br_debugTime = FloatTime() + 2.0f;
 			G_Printf("BRGOAL %d %s pos=(%.0f %.0f %.0f) ok=%d goal=(%.0f %.0f %.0f) area=%d ent=%d state=%d door=%d dyn=%d gold=%d enemy=%d\n",
