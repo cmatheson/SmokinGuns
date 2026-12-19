@@ -146,6 +146,7 @@ cvar_t	*r_customheight;
 cvar_t	*r_customPixelAspect;
 
 cvar_t	*r_overBrightBits;
+cvar_t	*r_postProcess;
 cvar_t	*r_mapOverBrightBits;
 
 cvar_t	*r_debugSurface;
@@ -170,20 +171,6 @@ int		max_polys;
 cvar_t	*r_maxpolyverts;
 int		max_polyverts;
 
-#ifdef FRAMEBUFFER_AND_GLSL_SUPPORT
-cvar_t	*r_ext_framebuffer_bloom;
-cvar_t	*r_ext_framebuffer_blur_size;
-cvar_t	*r_ext_framebuffer_blur_amount;
-cvar_t	*r_ext_framebuffer_blur_samples;
-
-cvar_t	*r_ext_framebuffer_bloom_sharpness;
-cvar_t	*r_ext_framebuffer_bloom_brightness;
-
-cvar_t	*r_ext_framebuffer_rotoscope;
-cvar_t	*r_ext_framebuffer_rotoscope_zedge;
-
-cvar_t	*r_ext_framebuffer_multisample;
-#endif
 
 #ifdef SMOKINGUNS
 cvar_t	*r_debugRenderer;
@@ -409,7 +396,9 @@ byte *RB_ReadPixels(int x, int y, int width, int height, size_t *offset, int *pa
 	buffer = ri.Hunk_AllocateTempMemory(padwidth * height + *offset + packAlign - 1);
 	
 	bufstart = PADP((intptr_t) buffer + *offset, packAlign);
+	R_PostProcessReadBegin();
 	qglReadPixels(x, y, width, height, GL_RGB, GL_UNSIGNED_BYTE, bufstart);
+	R_PostProcessReadEnd();
 	
 	*offset = bufstart - buffer;
 	*padlen = padwidth - linelen;
@@ -1071,6 +1060,8 @@ void R_Register( void )
 	r_ext_multisample = ri.Cvar_Get( "r_ext_multisample", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	ri.Cvar_CheckRange( r_ext_multisample, 0, 4, qtrue );
 	r_overBrightBits = ri.Cvar_Get ("r_overBrightBits", "1", CVAR_ARCHIVE | CVAR_LATCH );
+	r_postProcess = ri.Cvar_Get( "r_postProcess", "1", CVAR_ARCHIVE | CVAR_LATCH );
+	ri.Cvar_SetDescription( r_postProcess, "Render through an offscreen framebuffer and apply gamma/overbright with a shader instead of hardware gamma. Also enables r_ext_multisample antialiasing." );
 	r_ignorehwgamma = ri.Cvar_Get( "r_ignorehwgamma", "0", CVAR_ARCHIVE | CVAR_LATCH);
 	r_mode = ri.Cvar_Get( "r_mode", "-2", CVAR_ARCHIVE | CVAR_LATCH );
 	r_fullscreen = ri.Cvar_Get( "r_fullscreen", "1", CVAR_ARCHIVE );
@@ -1184,18 +1175,6 @@ void R_Register( void )
 	r_maxpolys = ri.Cvar_Get( "r_maxpolys", va("%d", MAX_POLYS), 0);
 	r_maxpolyverts = ri.Cvar_Get( "r_maxpolyverts", va("%d", MAX_POLYVERTS), 0);
 
-#ifdef FRAMEBUFFER_AND_GLSL_SUPPORT
-	// Framebuffer variables
-	r_ext_framebuffer_bloom = ri.Cvar_Get( "r_ext_framebuffer_bloom", "0", CVAR_ARCHIVE | CVAR_LATCH);
-	r_ext_framebuffer_blur_size = ri.Cvar_Get( "r_ext_framebuffer_blur_size", "256", CVAR_ARCHIVE | CVAR_LATCH);
-	r_ext_framebuffer_blur_amount = ri.Cvar_Get( "r_ext_framebuffer_blur_amount", "7", CVAR_ARCHIVE);
-	r_ext_framebuffer_blur_samples = ri.Cvar_Get( "r_ext_framebuffer_blur_samples", "9", CVAR_ARCHIVE | CVAR_LATCH);
-	r_ext_framebuffer_bloom_sharpness = ri.Cvar_Get( "r_ext_framebuffer_bloom_sharpness", "0.75", CVAR_ARCHIVE );
-	r_ext_framebuffer_bloom_brightness = ri.Cvar_Get( "r_ext_framebuffer_bloom_brightness", "0.85", CVAR_ARCHIVE );
-	r_ext_framebuffer_rotoscope = ri.Cvar_Get( "r_ext_framebuffer_rotoscope", "0", CVAR_ARCHIVE | CVAR_LATCH);
-	r_ext_framebuffer_rotoscope_zedge = ri.Cvar_Get( "r_ext_framebuffer_rotoscope_zedge", "0", CVAR_ARCHIVE | CVAR_LATCH);
-	r_ext_framebuffer_multisample = ri.Cvar_Get( "r_ext_framebuffer_multisample", "0", CVAR_ARCHIVE | CVAR_LATCH);
-#endif
 
 	// make sure all the commands added here are also
 	// removed in R_Shutdown
@@ -1286,9 +1265,9 @@ void R_Init( void ) {
 
 	InitOpenGL();
 
-#ifdef FRAMEBUFFER_AND_GLSL_SUPPORT
-	R_FrameBuffer_Init();
-#endif
+	// must happen before R_InitImages, which builds the gamma table
+	R_PostProcessInit();
+
 
 	R_InitImages();
 
@@ -1333,10 +1312,9 @@ void RE_Shutdown( qboolean destroyWindow ) {
 	if ( tr.registered ) {
 		R_IssuePendingRenderCommands();
 		R_DeleteTextures();
-#ifdef FRAMEBUFFER_AND_GLSL_SUPPORT
-		R_FrameBuffer_Shutdown();
-#endif
 	}
+
+	R_PostProcessShutdown();
 
 	R_DoneFreeType();
 

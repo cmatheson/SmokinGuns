@@ -24,6 +24,7 @@ set(RENDERER_GL1_SOURCES
     ${SOURCE_DIR}/renderergl1/tr_scene.c
     ${SOURCE_DIR}/renderergl1/tr_shade.c
     ${SOURCE_DIR}/renderergl1/tr_shade_calc.c
+    ${SOURCE_DIR}/renderergl1/tr_postprocess.c
     ${SOURCE_DIR}/renderergl1/tr_shader.c
     ${SOURCE_DIR}/renderergl1/tr_shadows.c
     ${SOURCE_DIR}/renderergl1/tr_sky.c

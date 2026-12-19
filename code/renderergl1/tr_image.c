@@ -1274,8 +1274,8 @@ void R_SetColorMappings( void ) {
 		tr.overbrightBits = 0;		// need hardware gamma for overbright
 	}
 
-	// never overbright in windowed mode
-	if ( !glConfig.isFullscreen ) 
+	// never overbright in windowed mode (unless the ramp is done in a shader)
+	if ( !glConfig.isFullscreen && !pp_active )
 	{
 		tr.overbrightBits = 0;
 	}
@@ -1336,10 +1336,18 @@ void R_SetColorMappings( void ) {
 		s_intensitytable[i] = j;
 	}
 
-	if ( glConfig.deviceSupportsGamma )
+	if ( pp_active )
+	{
+		R_PostProcessGammaChanged();
+	}
+	else if ( glConfig.deviceSupportsGamma )
 	{
 		GLimp_SetGamma( s_gammatable, s_gammatable, s_gammatable );
 	}
+}
+
+byte R_GammaTableEntry( int i ) {
+	return s_gammatable[i & 255];
 }
 
 /*

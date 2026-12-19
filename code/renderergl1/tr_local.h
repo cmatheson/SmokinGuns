@@ -38,7 +38,10 @@ QGL_1_1_PROCS;
 QGL_1_1_FIXED_FUNCTION_PROCS;
 QGL_DESKTOP_1_1_PROCS;
 QGL_DESKTOP_1_1_FIXED_FUNCTION_PROCS;
+QGL_1_3_PROCS;
+QGL_2_0_PROCS;
 QGL_3_0_PROCS;
+QGL_ARB_framebuffer_object_PROCS;
 #undef GLE
 
 #define GL_INDEX_TYPE		GL_UNSIGNED_INT
@@ -1095,23 +1098,6 @@ extern	cvar_t	*r_printShaders;
 
 extern cvar_t	*r_marksOnTriangleMeshes;
 
-#ifdef FRAMEBUFFER_AND_GLSL_SUPPORT
-extern cvar_t	*r_ext_framebuffer_bloom;
-extern cvar_t	*r_ext_framebuffer_blur_size;
-extern cvar_t	*r_ext_framebuffer_blur_amount;
-extern cvar_t	*r_ext_framebuffer_blur_samples;
-
-extern cvar_t	*r_ext_framebuffer_bloom_sharpness;
-extern cvar_t	*r_ext_framebuffer_bloom_brightness;
-
-extern cvar_t	*r_ext_framebuffer_rotoscope;
-extern cvar_t	*r_ext_framebuffer_rotoscope_zedge;
-
-extern cvar_t	*r_ext_framebuffer_multisample;
-
-// Needed in tr_backend.c
-extern qboolean	useFrameBuffer;
-#endif
 
 //====================================================================
 
@@ -1246,21 +1232,6 @@ void		R_InitShaders( void );
 void		R_ShaderList_f( void );
 void    R_RemapShader(const char *oldShader, const char *newShader, const char *timeOffset);
 
-#ifdef FRAMEBUFFER_AND_GLSL_SUPPORT
-/*
-====================================================================
-
-FRAMEBUFFER RENDER PATH SPECIFIC FUNCTIONS AND STATE VARIABLES
-
-====================================================================
-*/
-void 		R_FrameBufferBind( void );
-void 		R_FrameBufferUnBind( void );
-void		R_FrameBuffer_Init( void );
-void		R_FrameBuffer_EndFrame( void );
-void		R_FrameBuffer_Shutdown( void );
-const void	*RB_DrawFrameBuffer( const void *data );
-#endif
 
 /*
 ====================================================================
@@ -1672,5 +1643,26 @@ void LerpMeshVertexes_altivec( md3Surface_t *surf, float backlerp );
 void ProjectDlightTexture_altivec( void );
 void RB_CalcDiffuseColor_altivec( unsigned char *colors );
 #endif
+
+/*
+============================================================
+
+POST PROCESSING (tr_postprocess.c)
+
+============================================================
+*/
+extern qboolean	glimpPostProcessProcs;
+extern qboolean	pp_active;
+extern cvar_t	*r_postProcess;
+
+void	R_PostProcessInit( void );
+void	R_PostProcessShutdown( void );
+void	R_PostProcessGammaChanged( void );
+void	R_PostProcessBindScene( void );
+void	R_PostProcessReadBegin( void );
+void	R_PostProcessReadEnd( void );
+void	R_PostProcessFinish( void );
+void	R_PostProcessEndFrame( void );
+byte	R_GammaTableEntry( int i );
 
 #endif //TR_LOCAL_H

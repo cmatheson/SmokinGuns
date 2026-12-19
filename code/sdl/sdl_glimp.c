@@ -55,6 +55,9 @@ cvar_t *r_sdlDriver;
 cvar_t *r_preferOpenGLES;
 
 int qglMajorVersion, qglMinorVersion;
+
+// GL1 renderer: OpenGL 2.0 shaders and framebuffer objects are available
+qboolean glimpPostProcessProcs;
 int qglesMajorVersion, qglesMinorVersion;
 
 void (APIENTRYP qglActiveTextureARB) (GLenum texture);
@@ -666,6 +669,11 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 		SDL_GL_SetAttribute( SDL_GL_DEPTH_SIZE, testDepthBits );
 		SDL_GL_SetAttribute( SDL_GL_STENCIL_SIZE, testStencilBits );
 
+		// the GL1 renderer does its own multisampling in an offscreen
+		// framebuffer when post processing is enabled
+		if ( fixedFunction && ri.Cvar_VariableIntegerValue( "r_postProcess" ) )
+			samples = 0;
+
 		SDL_GL_SetAttribute( SDL_GL_MULTISAMPLEBUFFERS, samples ? 1 : 0 );
 		SDL_GL_SetAttribute( SDL_GL_MULTISAMPLESAMPLES, samples );
 
@@ -944,6 +952,22 @@ static void GLimp_InitExtensions( qboolean fixedFunction )
 	// OpenGL 1 fixed function pipeline
 	if ( fixedFunction )
 	{
+		// Shaders and framebuffer objects for post processing (gamma,
+		// overbright, MSAA). Desktop OpenGL 3.0 compatibility contexts
+		// keep the fixed function pipeline, so the GL1 renderer can mix both.
+		glimpPostProcessProcs = qfalse;
+		if ( QGL_VERSION_ATLEAST( 3, 0 ) )
+		{
+			qboolean ok = qtrue;
+#define GLE( ret, name, ... ) qgl##name = (name##proc *) SDL_GL_GetProcAddress( "gl" #name ); if ( !qgl##name ) ok = qfalse;
+			QGL_1_3_PROCS;
+			QGL_2_0_PROCS;
+			QGL_ARB_framebuffer_object_PROCS;
+#undef GLE
+			glimpPostProcessProcs = ok;
+			ri.Printf( PRINT_ALL, "...%s OpenGL 3.0 framebuffers and shaders\n", ok ? "using" : "missing" );
+		}
+
 		// GL_EXT_texture_env_add
 		glConfig.textureEnvAddAvailable = qfalse;
 		if ( SDL_GL_ExtensionSupported( "GL_EXT_texture_env_add" ) )
