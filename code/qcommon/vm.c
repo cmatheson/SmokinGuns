@@ -627,6 +627,7 @@ vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *),
 
 			if(vm->dllHandle)
 			{
+				FS_ReferenceEmbeddedModule(module);
 				vm->systemCall = systemCalls;
 				return vm;
 			}

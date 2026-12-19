@@ -1484,3 +1484,30 @@ qboolean Sys_WriteMemoryLibrary( const char *name, const void *data, int len,
 
 	return qtrue;
 }
+
+/*
+==================
+Sys_EmbeddedPakPath
+
+The file holding the release's own pak: appended to the executable, or
+on macOS, where that would break code signing, in the app bundle's
+Resources
+==================
+*/
+const char *Sys_EmbeddedPakPath( void )
+{
+#ifdef __APPLE__
+	static char pakPath[ MAX_OSPATH ];
+	char exeDir[ MAX_OSPATH ];
+	struct stat st;
+
+	Q_strncpyz( exeDir, Sys_ExecutablePath( ), sizeof( exeDir ) );
+	if( exeDir[ 0 ] )
+	{
+		Com_sprintf( pakPath, sizeof( pakPath ), "%s/../Resources/smokinguns.pk3", dirname( exeDir ) );
+		if( !stat( pakPath, &st ) && S_ISREG( st.st_mode ) )
+			return pakPath;
+	}
+#endif
+	return Sys_ExecutablePath( );
+}

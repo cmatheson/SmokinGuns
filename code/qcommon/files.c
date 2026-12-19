@@ -209,6 +209,9 @@ static const unsigned int missionpak_checksums[] =
 #define	MAX_SEARCH_PATHS	4096
 #define MAX_FILEHASH_SIZE	1024
 
+// pak name of a release's own data, appended to the executable
+#define EMBEDDED_PAK_NAME	"embedded"
+
 typedef struct fileInPack_s {
 	char					*name;		// name of the file
 	unsigned long			pos;		// file info position in zip
@@ -1992,8 +1995,10 @@ static pack_t *FS_LoadZipFile(const char *zipfile, const char *basename)
 	int				fs_numHeaderLongs;
 	int				*fs_headerLongs;
 	char			*namePtr;
+	qboolean		embedded;
 
 	fs_numHeaderLongs = 0;
+	embedded = !strcmp(basename, EMBEDDED_PAK_NAME);
 
 	uf = unzOpen(zipfile);
 	err = unzGetGlobalInfo (uf,&gi);
@@ -2051,7 +2056,11 @@ static pack_t *FS_LoadZipFile(const char *zipfile, const char *basename)
 		if (err != UNZ_OK) {
 			break;
 		}
-		if (file_info.uncompressed_size > 0) {
+		// the native modules in a release's own pak differ between
+		// platforms; leaving them out of the checksums lets builds of
+		// the same game data play together
+		if (file_info.uncompressed_size > 0 &&
+			!(embedded && !Q_stricmpn(filename_inzip, "bin/", 4))) {
 			fs_headerLongs[fs_numHeaderLongs++] = LittleLong(file_info.crc);
 		}
 		Q_strlwr( filename_inzip );
@@ -3038,24 +3047,22 @@ static void FS_AddGameDirectories(const char *dir)
 FS_AddEmbeddedPak
 
 A release build carries its game data as a zip appended to the
-executable. It is searched above the base game directories, so a copy
+executable (see Sys_EmbeddedPakPath). It is searched above the base game directories, so a copy
 of an older release lying around can't shadow it, and below mods.
 ================
 */
-#define EMBEDDED_PAK_NAME "embedded"
-
 static void FS_AddEmbeddedPak(const char *gameName)
 {
-	const char *exePath = Sys_ExecutablePath();
-	char exeDir[MAX_OSPATH];
+	const char *pakFile = Sys_EmbeddedPakPath();
+	char pakDir[MAX_OSPATH];
 	searchpath_t *search;
 	pack_t *pak;
 
-	if (!exePath[0] || !(pak = FS_LoadZipFile(exePath, EMBEDDED_PAK_NAME)))
+	if (!pakFile[0] || !(pak = FS_LoadZipFile(pakFile, EMBEDDED_PAK_NAME)))
 		return;
 
-	Q_strncpyz(exeDir, exePath, sizeof(exeDir));
-	Q_strncpyz(pak->pakPathname, Sys_Dirname(exeDir), sizeof(pak->pakPathname));
+	Q_strncpyz(pakDir, pakFile, sizeof(pakDir));
+	Q_strncpyz(pak->pakPathname, Sys_Dirname(pakDir), sizeof(pak->pakPathname));
 	Q_strncpyz(pak->pakGamename, gameName, sizeof(pak->pakGamename));
 
 	fs_packFiles += pak->numfiles;
@@ -3077,14 +3084,14 @@ Returns a buffer to release with free(), or NULL.
 */
 void *FS_ReadEmbeddedFile(const char *qpath, int *len)
 {
-	const char *exePath = Sys_ExecutablePath();
+	const char *pakFile = Sys_EmbeddedPakPath();
 	unz_file_info info;
 	unzFile uf;
 	char *buf = NULL;
 
 	*len = 0;
 
-	if (!exePath[0] || !(uf = unzOpen(exePath)))
+	if (!pakFile[0] || !(uf = unzOpen(pakFile)))
 		return NULL;
 
 	if (unzLocateFile(uf, qpath, 2) == UNZ_OK &&
@@ -3105,6 +3112,72 @@ void *FS_ReadEmbeddedFile(const char *qpath, int *len)
 
 	unzClose(uf);
 	return buf;
+}
+
+/*
+================
+FS_EmbeddedPak
+
+The release's own pak in the search path, or NULL
+================
+*/
+static pack_t *FS_EmbeddedPak(void)
+{
+	searchpath_t *search;
+
+	for (search = fs_searchpaths; search; search = search->next) {
+		if (search->pack && !strcmp(search->pack->pakBasename, EMBEDDED_PAK_NAME))
+			return search->pack;
+	}
+
+	return NULL;
+}
+
+/*
+================
+FS_ReferenceEmbeddedModule
+
+Called when a native module was loaded from the embedded pak, so pure
+checks see the pak as the source of cgame and ui, as with a QVM
+================
+*/
+void FS_ReferenceEmbeddedModule(const char *module)
+{
+	pack_t *pak = FS_EmbeddedPak();
+
+	if (!pak)
+		return;
+
+	if (!Q_stricmp(module, "cgame"))
+		pak->referenced |= FS_CGAME_REF;
+	else if (!Q_stricmp(module, "ui"))
+		pak->referenced |= FS_UI_REF;
+}
+
+/*
+================
+FS_EmbeddedModuleChecksum
+
+For pure servers: if the embedded pak carries the named native module,
+gives the pak's pure checksum, which is what a client running the same
+release reports for it
+================
+*/
+qboolean FS_EmbeddedModuleChecksum(const char *module, int *pChecksum)
+{
+	char name[MAX_QPATH];
+	pack_t *pak = FS_EmbeddedPak();
+
+	if (!pak)
+		return qfalse;
+
+	Com_sprintf(name, sizeof(name), "bin/%s" ARCH_STRING DLL_EXT, module);
+	if (FS_FileIsInPAK(name, NULL) != 1)
+		return qfalse;
+
+	if (pChecksum)
+		*pChecksum = pak->pure_checksum;
+	return qtrue;
 }
 
 /*

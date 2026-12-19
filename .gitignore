@@ -3,7 +3,7 @@
 /build/
 /dist/
 /run/
-build*
+/build*
 *.swp
 *tags
 *~

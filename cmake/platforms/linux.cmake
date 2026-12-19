@@ -13,3 +13,8 @@ endif()
 
 set(CPACK_GENERATOR "DEB")
 set(CPACK_PACKAGING_INSTALL_PREFIX ${CMAKE_INSTALL_PREFIX})
+
+# shm_open (used for Mumble positional audio) lives in librt before glibc 2.34
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT EMSCRIPTEN)
+    list(APPEND CLIENT_LIBRARIES rt)
+endif()

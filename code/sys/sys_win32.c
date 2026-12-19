@@ -1011,3 +1011,15 @@ qboolean Sys_WriteMemoryLibrary( const char *name, const void *data, int len,
 
 	return qtrue;
 }
+
+/*
+==================
+Sys_EmbeddedPakPath
+
+The file holding the release's own pak, appended to the executable
+==================
+*/
+const char *Sys_EmbeddedPakPath( void )
+{
+	return Sys_ExecutablePath( );
+}

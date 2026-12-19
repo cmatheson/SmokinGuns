@@ -622,6 +622,8 @@ qboolean FS_CreatePath (const char *OSPath);
 
 void	*FS_ReadEmbeddedFile( const char *qpath, int *len );
 // reads from the executable's embedded pak only; release with free()
+void	FS_ReferenceEmbeddedModule( const char *module );
+qboolean FS_EmbeddedModuleChecksum( const char *module, int *pChecksum );
 
 int FS_FindVM(void **startSearch, char *found, int foundlen, const char *name, int enableDll);
 
@@ -1086,6 +1088,7 @@ void	* QDECL Sys_LoadGameDllFromMemory( const char *name, const void *data, int 
 				  vmMainProc *entryPoint, intptr_t (QDECL *systemcalls)(intptr_t, ...) );
 void	Sys_UnloadDll( void *dllHandle );
 const char *Sys_ExecutablePath( void );
+const char *Sys_EmbeddedPakPath( void );
 qboolean Sys_WriteMemoryLibrary( const char *name, const void *data, int len,
 				  const char *cachePath, char *path, int pathSize );
 
