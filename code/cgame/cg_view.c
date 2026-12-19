@@ -668,7 +668,27 @@ Fixed fov at intermissions, otherwise account for fov variable and zooms.
 #define	WAVE_AMPLITUDE	1
 #define	WAVE_FREQUENCY	0.4
 
+/*
+====================
+CG_FovY
+
+Vertical fov for a horizontal fov given for a 4:3 screen. Wider screens
+keep that vertical fov and see more at the sides (Hor+), like modern
+shooters; narrower screens keep the horizontal fov.
+====================
+*/
+static float CG_FovY( float fov_x ) {
+	float x;
+
+	if ( cg.refdef.width * 3 > cg.refdef.height * 4 ) {
+		return atan( tan( fov_x / 360 * M_PI ) * 0.75f ) * 360 / M_PI;
+	}
+	x = cg.refdef.width / tan( fov_x / 360 * M_PI );
+	return atan2( cg.refdef.height, x ) * 360 / M_PI;
+}
+
 static int CG_CalcFov( void ) {
+	float	baseFov_y;
 	float	x;
 	float	phase;
 	float	v;
@@ -698,6 +718,8 @@ static int CG_CalcFov( void ) {
 				fov_x = 160;
 			}
 		}
+
+		baseFov_y = CG_FovY( fov_x );
 
 		// account for zooms
 #ifndef SMOKINGUNS
@@ -732,9 +754,20 @@ static int CG_CalcFov( void ) {
 		}
 	}
 
-	x = cg.refdef.width / tan( fov_x / 360 * M_PI );
-	fov_y = atan2( cg.refdef.height, x );
-	fov_y = fov_y * 360 / M_PI;
+	if ( cg.predictedPlayerState.pm_type == PM_INTERMISSION ) {
+		baseFov_y = CG_FovY( fov_x );
+	}
+	fov_y = CG_FovY( fov_x );
+	x = cg.refdef.height / tan( fov_y / 360 * M_PI );
+	fov_x = atan2( cg.refdef.width, x ) * 360 / M_PI;
+
+	// scale mouse speed with the zoom so the crosshair moves the same
+	// distance on screen for the same hand movement
+	if ( fov_y >= baseFov_y ) {
+		cg.zoomSensitivity = 1;
+	} else {
+		cg.zoomSensitivity = tan( fov_y / 360 * M_PI ) / tan( baseFov_y / 360 * M_PI );
+	}
 
 	// warp if underwater
 	contents = CG_PointContents( cg.refdef.vieworg, -1 );
@@ -753,12 +786,6 @@ static int CG_CalcFov( void ) {
 	// set it
 	cg.refdef.fov_x = fov_x;
 	cg.refdef.fov_y = fov_y;
-
-	if ( !cg.zoomed ) {
-		cg.zoomSensitivity = 1;
-	} else {
-		cg.zoomSensitivity = cg.refdef.fov_y / 75.0;
-	}
 
 	return inwater;
 }
