@@ -48,7 +48,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define SDK_BASEGAME				"baseq3"
 #define CLIENT_WINDOW_TITLE		PRODUCT_NAME
 #define CLIENT_WINDOW_MIN_TITLE	"SG"
-#define HOMEPATH_NAME_UNIX_LEGACY	".smokinguns"
 #define HOMEPATH_NAME				"SmokinGuns"
 #define GAMENAME_FOR_MASTER		"smokinguns"
 #define CINEMATICS_LOGO			"idlogo.RoQ"

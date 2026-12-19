@@ -243,216 +243,11 @@ char *Sys_HomeStatePath(void)
 
 /*
 ==================
-Sys_LegacyHomePath
-==================
-*/
-static char *Sys_LegacyHomePath(void)
-{
-	static char homePath[ MAX_OSPATH ] = { 0 };
-	char *p;
-
-	if( ( p = getenv( "FLATPAK_ID" ) ) != NULL && *p != '\0' )
-	{
-		// Flatpaks always use XDG
-		return "";
-	}
-
-	if( !*homePath )
-	{
-		if( ( p = getenv( "HOME" ) ) != NULL && *p != '\0' )
-		{
-			Com_sprintf(homePath, sizeof(homePath), "%s%c%s",
-				p, PATH_SEP, HOMEPATH_NAME_UNIX_LEGACY);
-		}
-	}
-
-	return homePath;
-}
-
-/*
-==================
-Sys_MigrateToXDG
-==================
-*/
-qboolean Sys_MigrateToXDG(void)
-{
-	const char *scriptTemplate =
-		"#!/bin/sh\n"
-
-		"set -eu\n"
-
-		"legacy_home=\"%s\"\n"
-		"xdg_config_home=\"%s\"\n"
-		"xdg_data_home=\"%s\"\n"
-		"xdg_state_home=\"%s\"\n"
-
-		"xdg_config_pattern=\"*.cfg\"\n"
-		"xdg_data_pattern=\"demos/*.dm_* *.log *.pk3 *.txt \\\n"
-		"    screenshots/*.jpg screenshots/*.tga videos/*.avi\"\n"
-		"xdg_state_pattern=\"*.dat q3history q3key\"\n"
-
-		"glob_copy() {\n"
-		"    game_dir=${1:+$1/}\n"
-		"    dst=\"$2\"\n"
-		"    shift 2\n"
-		"    for pattern in \"$@\"; do\n"
-		"        subdir=$(dirname \"$pattern\")\n"
-		"        [ \"$subdir\" = \".\" ] && subdir=\"\"\n"
-		"        find \"$legacy_home/$game_dir\" \\\n"
-		"            -path \"$legacy_home/$game_dir$pattern\" -type f \\\n"
-		"            -exec mkdir -p \"$dst/$game_dir$subdir\" \\; \\\n"
-		"            -exec cp -av {} \"$dst/$game_dir$subdir\" \\;\n"
-		"    done\n"
-		"}\n"
-
-		"unmatched_copy() {\n"
-		"    game_dir=${1:+$1/}\n"
-		"    shift\n"
-		"    find_args=\"\"\n"
-		"    for pattern in \"$@\"; do\n"
-		"        find_args=\"$find_args \\\n"
-		"            -not -path \\\"$legacy_home/$game_dir$pattern\\\"\"\n"
-		"    done\n"
-		"    eval \"find '$legacy_home/$game_dir' -type f $find_args\" | \\\n"
-		"    while IFS= read -r file; do\n"
-		"        dst=\"$xdg_data_home${file#$legacy_home}\"\n"
-		"        dst_dir=$(dirname \"$dst\")\n"
-		"        mkdir -p \"$dst_dir\"\n"
-		"        cp -av \"$file\" \"$dst\"\n"
-		"    done\n"
-		"}\n"
-
-		"echo \"Starting XDG migration...\"\n"
-
-		"glob_copy \"\" \"$xdg_state_home\" \"qkey\"\n"
-
-		"for game_dir in \"$legacy_home\"/*; do\n"
-		"    [ -d \"$game_dir\" ] || continue\n"
-		"    game=$(basename \"$game_dir\")\n"
-		"    glob_copy \"$game\" \"$xdg_config_home\" $xdg_config_pattern\n"
-		"    glob_copy \"$game\" \"$xdg_data_home\" $xdg_data_pattern\n"
-		"    glob_copy \"$game\" \"$xdg_state_home\" $xdg_state_pattern\n"
-		"    unmatched_copy \"$game\" \\\n"
-		"        $xdg_config_pattern \\\n"
-		"        $xdg_data_pattern \\\n"
-		"        $xdg_state_pattern\n"
-		"done\n"
-
-		"echo \"XDG migration complete!\"\n";
-
-	char scriptBuffer[2048];
-	int len = Com_sprintf( scriptBuffer, sizeof( scriptBuffer ), scriptTemplate,
-		Sys_LegacyHomePath( ), Sys_HomeConfigPath( ),
-		Sys_HomeDataPath( ), Sys_HomeStatePath( ) );
-
-	if( len < 0 || len >= (int)sizeof( scriptBuffer ) )
-	{
-		Com_Printf( "XDG migration error: substitution failed.\n" );
-		return qfalse;
-	}
-
-	char scriptPath[] = "/tmp/xdgmigrationXXXXXX";
-	int fd = mkstemp( scriptPath );
-	if( fd == -1 )
-	{
-		Com_Printf( "XDG migration error: script creation failed.\n" );
-		return qfalse;
-	}
-
-	if( write( fd, scriptBuffer, len ) != len )
-	{
-		close( fd );
-		unlink( scriptPath );
-		Com_Printf( "XDG migration error: script write failed.\n" );
-		return qfalse;
-	}
-	close( fd );
-
-	if( chmod( scriptPath, 0700 ) == -1 )
-	{
-		unlink( scriptPath );
-		Com_Printf( "XDG migration error: script chmod failed.\n" );
-		return qfalse;
-	}
-
-	Sys_ClearExecBuffer( );
-	Sys_AppendToExecBuffer( scriptPath );
-	int result = Sys_Exec( );
-	unlink( scriptPath );
-
-	return result == 0;
-}
-
-/*
-==================
-Sys_ShouldUseLegacyHomePath
-==================
-*/
-static qboolean Sys_ShouldUseLegacyHomePath(void)
-{
-	if( access( Sys_HomeConfigPath( ), F_OK ) == 0 )
-	{
-		// If the XDG config directory exists, prefer XDG layout, regardless
-		return qfalse;
-	}
-
-	if( ( com_homepath && com_homepath->string[0] ) ||
-		Cvar_VariableString( "fs_homepath" )[0] )
-	{
-		// If a custom homepath has been explicity set then
-		// that strongly implies that migration isn't desired
-		return qfalse;
-	}
-
-	const char *legacyHomePath = Sys_LegacyHomePath();
-
-	if( !*legacyHomePath || access( legacyHomePath, F_OK ) != 0 )
-	{
-		// The legacy home path doesn't exist
-		return qfalse;
-	}
-
-	char migrationRefusedPath[ MAX_OSPATH ];
-	Com_sprintf( migrationRefusedPath, sizeof( migrationRefusedPath ),
-		"%s/.xdgMigrationRefused", legacyHomePath );
-
-	// If the user hasn't already refused, ask if they want to migrate
-	if( access( migrationRefusedPath, F_OK ) != 0 )
-	{
-		dialogResult_t result = Sys_Dialog( DT_YES_NO, va(
-			"Modern games and applications store files in "
-			"directories according to the Free Desktop standard. "
-			"Here's what that would look like for %s:\n\n"
-			"Configuration files:\n  %s\n\n"
-			"Data files; pk3s, screenshots, logs, demos, etc.:\n  %s\n\n"
-			"Internal runtime files:\n  %s\n\n"
-			"At the moment all of these files are found here:\n  %s\n\n"
-			"Do you want to copy your files to these new directories?",
-			PRODUCT_NAME,
-			Sys_HomeConfigPath( ), Sys_HomeDataPath( ), Sys_HomeStatePath( ),
-			legacyHomePath ),
-			"Home Directory Files Upgrade" );
-
-		if( result == DR_YES )
-			return !Sys_MigrateToXDG( );
-
-		// Guard against asking again in future
-		fclose( fopen( migrationRefusedPath, "w" ) );
-	}
-
-	return qtrue;
-}
-
-/*
-==================
 Sys_DefaultHomeConfigPath
 ==================
 */
 char *Sys_DefaultHomeConfigPath(void)
 {
-	if( Sys_ShouldUseLegacyHomePath( ) )
-		return Sys_LegacyHomePath( );
-
 	return Sys_HomeConfigPath( );
 }
 
@@ -463,9 +258,6 @@ Sys_DefaultHomeDataPath
 */
 char *Sys_DefaultHomeDataPath(void)
 {
-	if( Sys_ShouldUseLegacyHomePath( ) )
-		return Sys_LegacyHomePath( );
-
 	return Sys_HomeDataPath( );
 }
 
@@ -476,9 +268,6 @@ Sys_DefaultHomeStatePath
 */
 char *Sys_DefaultHomeStatePath(void)
 {
-	if( Sys_ShouldUseLegacyHomePath( ) )
-		return Sys_LegacyHomePath( );
-
 	return Sys_HomeStatePath( );
 }
 
