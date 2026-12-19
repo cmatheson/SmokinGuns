@@ -2315,6 +2315,8 @@ void Setup_NewRound(void){
 	g_round++;
 
 	G_LogPrintf( "ROUND: %i start.\n", (g_round));
+	if (g_gametype.integer == GT_BR)
+		G_LogPrintf( "BR: round %i robbers %i\n", g_round, g_robteam );
 	G_Printf ( "Round %i\n", (g_round));
 	PushMinilogf( "NEWROUND: %i", (g_round));
 
@@ -2349,6 +2351,7 @@ static void BankRobbed( void ){
 	if(level.nextroundstart <= level.time) // only add score if round hasn't been already set up
 		AddScoreRTPTeam(g_robteam, 1);
 
+	G_LogPrintf( "BR: result robbed\n" );
 	if(g_robteam == TEAM_BLUE){
 		trap_SendServerCommand( -1, va( "cp \"%s robbed the bank.\"",g_blueteam.string ) );
 		G_LogPrintf( "ROUND: Won: %s\n", g_blueteam.string);
@@ -2561,6 +2564,15 @@ void CheckRound(void){
 
 				gentity_t	*tent;
 
+				if (g_gametype.integer == GT_BR) {
+					if (winner == g_robteam)
+						G_LogPrintf( "BR: result defenders_dead\n" );
+					else if (TeamCount( -1, loser ))
+						G_LogPrintf( "BR: result timeout\n" );
+					else
+						G_LogPrintf( "BR: result robbers_dead\n" );
+				}
+
 				AddScoreRTPTeam(winner , 1);
 
 				if(g_defendteam != winner){
@@ -2647,6 +2659,8 @@ void CheckRound(void){
 				}
 
 				G_LogPrintf( "ROUND: Tied.\n" );
+				if (g_gametype.integer == GT_BR)
+					G_LogPrintf( "BR: result tied\n" );
 			}
 			// buffer time until the next round starts
 			if (!g_round || winner == g_robteam)

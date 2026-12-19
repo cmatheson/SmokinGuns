@@ -127,6 +127,7 @@ void Touch_Escape( gentity_t *self, gentity_t *other, trace_t *trace ){
 	if ( g_goldescaped )  return ;
 	
 	g_goldescaped = qtrue;
+	G_LogPrintf( "BR: escape %i\n", other->s.number );
 	reward = g_robberReward.integer ;
 	if ( reward < MIN_POINT_ROBBER_REWARD )  reward = MIN_POINT_ROBBER_REWARD ;
 	else if ( reward > MAX_POINT_ROBBER_REWARD )  reward = MAX_POINT_ROBBER_REWARD ;

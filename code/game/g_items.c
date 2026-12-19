@@ -124,6 +124,7 @@ int Pickup_Powerup( gentity_t *ent, gentity_t *other ) {
 	if(ent->item->giTag == PW_GOLD && g_gametype.integer == GT_BR) {
 		other->client->ps.stats[STAT_MONEY] += 10;
 		other->client->ps.powerups[ent->item->giTag] = 1;
+		G_LogPrintf( "BR: gold %i\n", other->s.number );
 	} else if(ent->item->giTag == PW_GOLD) {
 		other->client->ps.stats[STAT_MONEY] += ent->count;
 	} else if(ent->item->giTag == PW_BELT ) {

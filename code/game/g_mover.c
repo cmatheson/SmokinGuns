@@ -1437,6 +1437,8 @@ void func_breakable_die( gentity_t *self, gentity_t *inflictor, gentity_t *attac
 	self->takedamage = qfalse;
 	self->flags |= EF_BROKEN;
 	self->s.powerups = FARCLIP_NONE ;
+	if (g_gametype.integer == GT_BR && self->s.weapon == WP_DYNAMITE)
+		G_LogPrintf( "BR: breach %i\n", attacker ? attacker->s.number : -1 );
 	// respawn breakable in deathmatch
 	if (g_breakspawndelay.integer > 0)
 		self->wait = level.time + g_breakspawndelay.integer * 1000;
