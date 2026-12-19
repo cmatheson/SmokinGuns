@@ -96,6 +96,7 @@ itemDef {
 	visible 1
 	action { play "sound/misc/menu1.wav" ; 
 	close vid_restart_popmenu ; 
+	setcvar ui_reopenMenus "setup_menu system_menu" ;
 	exec "vid_restart" }
 	mouseEnter { show yes_alt } 
 	mouseExit { hide yes_alt } 	
