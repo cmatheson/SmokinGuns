@@ -409,7 +409,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 	int samples;
 	int i = 0;
 	SDL_Surface *icon = NULL;
-	Uint32 flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_OPENGL;
+	Uint32 flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI;
 	SDL_DisplayMode desktopMode;
 	int display = 0;
 	int x = SDL_WINDOWPOS_UNDEFINED, y = SDL_WINDOWPOS_UNDEFINED;
@@ -461,6 +461,11 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 
 	ri.Printf (PRINT_ALL, "...setting mode %d:", mode );
 
+	// Fullscreen is always borderless at the desktop resolution: no video
+	// mode switches, instant alt-tab, and nothing to configure.
+	if ( fullscreen )
+		mode = -2;
+
 	if (mode == -2)
 	{
 		// use desktop video resolution
@@ -511,7 +516,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 
 	if( fullscreen )
 	{
-		flags |= SDL_WINDOW_FULLSCREEN;
+		flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
 		glConfig.isFullscreen = qtrue;
 	}
 	else
@@ -777,7 +782,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 			continue;
 		}
 
-		if( fullscreen )
+		if( 0 ) // desktop fullscreen never changes the display mode
 		{
 			SDL_DisplayMode desiredMode;
 
@@ -801,6 +806,21 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 		}
 
 		SDL_SetWindowIcon( SDL_window, icon );
+
+		// Render at the real pixel size of the window (HiDPI displays
+		// report a drawable larger than the window size in points)
+		{
+			int drawableWidth = 0, drawableHeight = 0;
+			SDL_GL_GetDrawableSize( SDL_window, &drawableWidth, &drawableHeight );
+			if ( drawableWidth > 0 && drawableHeight > 0 &&
+				( drawableWidth != glConfig.vidWidth || drawableHeight != glConfig.vidHeight ) )
+			{
+				ri.Printf( PRINT_ALL, "Drawable size %dx%d\n", drawableWidth, drawableHeight );
+				glConfig.vidWidth = drawableWidth;
+				glConfig.vidHeight = drawableHeight;
+				glConfig.windowAspect = (float)drawableWidth / (float)drawableHeight;
+			}
+		}
 
 		qglClearColor( 0, 0, 0, 1 );
 		qglClear( GL_COLOR_BUFFER_BIT );
@@ -854,6 +874,11 @@ static qboolean GLimp_StartDriverAndSetMode(int mode, qboolean fullscreen, qbool
 	if (!SDL_WasInit(SDL_INIT_VIDEO))
 	{
 		const char *driverName;
+
+		// Ask for real pixels on scaled Windows displays instead of a
+		// blurry upscaled window (SDL_WINDOW_ALLOW_HIGHDPI covers macOS
+		// and Wayland). Older SDL versions ignore unknown hints.
+		SDL_SetHint( "SDL_WINDOWS_DPI_AWARENESS", "permonitorv2" );
 
 		if (SDL_Init(SDL_INIT_VIDEO) != 0)
 		{
@@ -956,7 +981,8 @@ static void GLimp_InitExtensions( qboolean fixedFunction )
 		// overbright, MSAA). Desktop OpenGL 3.0 compatibility contexts
 		// keep the fixed function pipeline, so the GL1 renderer can mix both.
 		glimpPostProcessProcs = qfalse;
-		if ( QGL_VERSION_ATLEAST( 3, 0 ) )
+		if ( QGL_VERSION_ATLEAST( 3, 0 ) ||
+			( QGL_VERSION_ATLEAST( 2, 0 ) && SDL_GL_ExtensionSupported( "GL_ARB_framebuffer_object" ) ) )
 		{
 			qboolean ok = qtrue;
 #define GLE( ret, name, ... ) qgl##name = (name##proc *) SDL_GL_GetProcAddress( "gl" #name ); if ( !qgl##name ) ok = qfalse;
@@ -1105,8 +1131,8 @@ void GLimp_Init( qboolean fixedFunction )
 
 	r_allowSoftwareGL = ri.Cvar_Get( "r_allowSoftwareGL", "0", CVAR_LATCH );
 	r_sdlDriver = ri.Cvar_Get( "r_sdlDriver", "", CVAR_ROM );
-	r_allowResize = ri.Cvar_Get( "r_allowResize", "0", CVAR_ARCHIVE | CVAR_LATCH );
-	r_centerWindow = ri.Cvar_Get( "r_centerWindow", "0", CVAR_ARCHIVE | CVAR_LATCH );
+	r_allowResize = ri.Cvar_Get( "r_allowResize", "1", CVAR_ARCHIVE | CVAR_LATCH );
+	r_centerWindow = ri.Cvar_Get( "r_centerWindow", "1", CVAR_ARCHIVE | CVAR_LATCH );
 	r_preferOpenGLES = ri.Cvar_Get( "r_preferOpenGLES", "-1", CVAR_ARCHIVE | CVAR_LATCH );
 
 	if( ri.Cvar_VariableIntegerValue( "com_abnormalExit" ) )
@@ -1218,7 +1244,6 @@ void GLimp_EndFrame( void )
 	{
 		int         fullscreen;
 		qboolean    needToToggle;
-		qboolean    sdlToggled = qfalse;
 
 		// Find out the current state
 		fullscreen = !!( SDL_GetWindowFlags( SDL_window ) & SDL_WINDOW_FULLSCREEN );
@@ -1235,13 +1260,8 @@ void GLimp_EndFrame( void )
 
 		if( needToToggle )
 		{
-			sdlToggled = SDL_SetWindowFullscreen( SDL_window, r_fullscreen->integer ) >= 0;
-
-			// SDL_WM_ToggleFullScreen didn't work, so do it the slow way
-			if( !sdlToggled )
-				ri.Cmd_ExecuteText(EXEC_APPEND, "vid_restart\n");
-
-			ri.IN_Restart( );
+			// Recreate the window so the render size follows the new mode
+			ri.Cmd_ExecuteText(EXEC_APPEND, "vid_restart\n");
 		}
 
 		r_fullscreen->modified = qfalse;

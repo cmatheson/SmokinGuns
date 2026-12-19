@@ -1165,12 +1165,13 @@ static void IN_ProcessEvents( void )
 			case SDL_WINDOWEVENT:
 				switch( e.window.event )
 				{
-					case SDL_WINDOWEVENT_RESIZED:
+					case SDL_WINDOWEVENT_SIZE_CHANGED:
 						{
-							int width, height;
+							int width, height, pixelWidth, pixelHeight;
 
 							width = e.window.data1;
 							height = e.window.data2;
+							SDL_GL_GetDrawableSize( SDL_window, &pixelWidth, &pixelHeight );
 
 							// ignore this event on fullscreen
 							if( cls.glconfig.isFullscreen )
@@ -1179,7 +1180,7 @@ static void IN_ProcessEvents( void )
 							}
 
 							// check if size actually changed
-							if( cls.glconfig.vidWidth == width && cls.glconfig.vidHeight == height )
+							if( cls.glconfig.vidWidth == pixelWidth && cls.glconfig.vidHeight == pixelHeight )
 							{
 								break;
 							}
