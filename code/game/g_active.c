@@ -1631,7 +1631,38 @@ void ClientThink_real( gentity_t *ent ) {
 	}
 
 	// perform a pmove
-	Pmove (&pm);
+	if ( ent->r.svFlags & SVF_BOT ) {
+		// a bot sends one command per think, which Pmove chops into
+		// several moves; the player state keeps only MAX_PS_EVENTS events,
+		// so a thrown stick's delayed fire event could be pushed out by
+		// later footsteps and fuse sounds, leaving it lit in the hand.
+		// Run the moves one at a time and handle the events of each.
+		int finalTime = pm.cmd.serverTime;
+
+		if ( finalTime > client->ps.commandTime + 1000 ) {
+			client->ps.commandTime = finalTime - 1000;
+		}
+		while ( client->ps.commandTime < finalTime ) {
+			int step = finalTime - client->ps.commandTime;
+			int most = pm.pmove_fixed ? pm.pmove_msec : 66;
+
+			if ( step > most ) {
+				step = most;
+			}
+			pm.cmd.serverTime = client->ps.commandTime + step;
+			Pmove (&pm);
+			if ( client->ps.commandTime < finalTime &&
+				client->ps.eventSequence != oldEventSequence ) {
+				ent->eventTime = level.time;
+				BG_PlayerStateToEntityState( &client->ps, &ent->s, qtrue );
+				VectorCopy( ent->s.pos.trBase, ent->r.currentOrigin );
+				ClientEvents( ent, oldEventSequence );
+				oldEventSequence = client->ps.eventSequence;
+			}
+		}
+	} else {
+		Pmove (&pm);
+	}
 #endif
 
 	// save results of pmove
