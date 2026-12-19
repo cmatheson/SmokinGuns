@@ -24,7 +24,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 //
 
 
-#define	CMD_BACKUP			64
+// commands are made every client frame (250 a second by default), so 64
+// was only a quarter second: a short wifi stall ran out and froze the
+// player behind "Connection Interrupted". 512 rides out about 2 seconds.
+#define	CMD_BACKUP			512
 #define	CMD_MASK			(CMD_BACKUP - 1)
 // allow a lot of command backups for very fast systems
 // multiple commands may be combined into a single packet, so this
