@@ -1,0 +1,318 @@
+#include "ui/menudef.h"
+
+{
+\\ JOIN WINDOW: name, face and team in one place \\
+
+menuDef {
+	name "ingame_jointeam"
+	visible 0
+	fullScreen 0
+	rect 96 24 448 432
+	focusColor 1 .75 0 1
+	disableColor .5 .5 .5 1
+	onESC { uiScript closeingame }
+
+itemDef {
+	name window
+	rect 0 0 448 432
+	ownerdraw UI_INGAME_RECT
+	visible 1
+	decoration
+	}
+
+itemDef {
+	name title
+	text "Join the Game"
+	style 0
+	rect 0 22 448 24
+	textalign ITEM_ALIGN_CENTER
+	textalignx 224
+	textaligny 20
+	textstyle 3
+	textscale .4
+	forecolor 1 .75 0 1
+	visible 1
+	decoration
+	}
+
+itemDef {
+	name namefield
+	type ITEM_TYPE_EDITFIELD
+	style WINDOW_STYLE_FILLED
+	text "Your name:"
+	cvar "name"
+	maxchars 32
+	maxPaintChars 24
+	rect 40 56 368 24
+	textalign ITEM_ALIGN_LEFT
+	textalignx 8
+	textaligny 18
+	textscale .3
+	forecolor 1 1 1 1
+	backcolor 0 0 0 .4
+	border 1
+	bordercolor .5 .5 .5 1
+	visible 1
+	}
+
+itemDef {
+	name facelabel
+	text "Pick your face:"
+	style 0
+	rect 40 88 368 20
+	textalign ITEM_ALIGN_LEFT
+	textalignx 8
+	textaligny 16
+	textscale .27
+	forecolor 1 1 1 1
+	visible 1
+	decoration
+	}
+
+itemDef {
+	name wq_male1_picked
+	style WINDOW_STYLE_FILLED
+	rect 52 106 72 136
+	backcolor 1 .75 0 1
+	cvarTest "team_model"
+	showCvar { "wq_male1" }
+	visible 1
+	decoration
+	}
+itemDef {
+	name wq_male1
+	type ITEM_TYPE_BUTTON
+	style WINDOW_STYLE_SHADER
+	background "ui/players/wq_male1_red.tga"
+	rect 56 110 64 128
+	border 1
+	bordercolor .5 .5 .5 1
+	visible 1
+	action { play "sound/misc/menu3.wav" ; setcvar team_model wq_male1 ; setcvar model wq_male1 }
+	mouseEnter { setitemcolor wq_male1 bordercolor 1 .75 0 1 }
+	mouseExit { setitemcolor wq_male1 bordercolor .5 .5 .5 1 }
+	}
+
+itemDef {
+	name wq_male2_picked
+	style WINDOW_STYLE_FILLED
+	rect 140 106 72 136
+	backcolor 1 .75 0 1
+	cvarTest "team_model"
+	showCvar { "wq_male2" }
+	visible 1
+	decoration
+	}
+itemDef {
+	name wq_male2
+	type ITEM_TYPE_BUTTON
+	style WINDOW_STYLE_SHADER
+	background "ui/players/wq_male2_red.tga"
+	rect 144 110 64 128
+	border 1
+	bordercolor .5 .5 .5 1
+	visible 1
+	action { play "sound/misc/menu3.wav" ; setcvar team_model wq_male2 ; setcvar model wq_male2 }
+	mouseEnter { setitemcolor wq_male2 bordercolor 1 .75 0 1 }
+	mouseExit { setitemcolor wq_male2 bordercolor .5 .5 .5 1 }
+	}
+
+itemDef {
+	name wq_male3_picked
+	style WINDOW_STYLE_FILLED
+	rect 228 106 72 136
+	backcolor 1 .75 0 1
+	cvarTest "team_model"
+	showCvar { "wq_male3" }
+	visible 1
+	decoration
+	}
+itemDef {
+	name wq_male3
+	type ITEM_TYPE_BUTTON
+	style WINDOW_STYLE_SHADER
+	background "ui/players/wq_male3_red.tga"
+	rect 232 110 64 128
+	border 1
+	bordercolor .5 .5 .5 1
+	visible 1
+	action { play "sound/misc/menu3.wav" ; setcvar team_model wq_male3 ; setcvar model wq_male3 }
+	mouseEnter { setitemcolor wq_male3 bordercolor 1 .75 0 1 }
+	mouseExit { setitemcolor wq_male3 bordercolor .5 .5 .5 1 }
+	}
+
+itemDef {
+	name wq_female1_picked
+	style WINDOW_STYLE_FILLED
+	rect 316 106 72 136
+	backcolor 1 .75 0 1
+	cvarTest "team_model"
+	showCvar { "wq_female1" }
+	visible 1
+	decoration
+	}
+itemDef {
+	name wq_female1
+	type ITEM_TYPE_BUTTON
+	style WINDOW_STYLE_SHADER
+	background "ui/players/wq_female1_red.tga"
+	rect 320 110 64 128
+	border 1
+	bordercolor .5 .5 .5 1
+	visible 1
+	action { play "sound/misc/menu3.wav" ; setcvar team_model wq_female1 ; setcvar model wq_female1 }
+	mouseEnter { setitemcolor wq_female1 bordercolor 1 .75 0 1 }
+	mouseExit { setitemcolor wq_female1 bordercolor .5 .5 .5 1 }
+	}
+
+itemDef {
+	name join_red
+	type ITEM_TYPE_BUTTON
+	style WINDOW_STYLE_FILLED
+	background "ui/wq3_assets/button.tga"
+	ownerdraw UI_JOIN_RED
+	rect 40 256 176 26
+	align ITEM_ALIGN_CENTER
+	textalignx 0
+	textaligny 19
+	textscale .3
+	forecolor 1 1 1 1
+	backcolor 1 1 1 1
+	visible 1
+	cvarTest "g_gametype"
+	hideCvar { "0" ; "1" }
+	action { play "sound/misc/menu3.wav" ; exec "cmd team red" ; uiScript closeingame }
+	}
+itemDef {
+	name roster_red
+	type ITEM_TYPE_LISTBOX
+	style WINDOW_STYLE_FILLED
+	feeder FEEDER_ROSTER_RED
+	notselectable
+	elementwidth 160
+	elementheight 15
+	rect 40 286 176 90
+	textscale .22
+	textaligny 13
+	forecolor 1 1 1 1
+	backcolor 0 0 0 .4
+	border 1
+	bordercolor .5 .5 .5 1
+	visible 1
+	cvarTest "g_gametype"
+	hideCvar { "0" ; "1" }
+	}
+
+itemDef {
+	name join_blue
+	type ITEM_TYPE_BUTTON
+	style WINDOW_STYLE_FILLED
+	background "ui/wq3_assets/button.tga"
+	ownerdraw UI_JOIN_BLUE
+	rect 232 256 176 26
+	align ITEM_ALIGN_CENTER
+	textalignx 0
+	textaligny 19
+	textscale .3
+	forecolor 1 1 1 1
+	backcolor 1 1 1 1
+	visible 1
+	cvarTest "g_gametype"
+	hideCvar { "0" ; "1" }
+	action { play "sound/misc/menu3.wav" ; exec "cmd team blue" ; uiScript closeingame }
+	}
+itemDef {
+	name roster_blue
+	type ITEM_TYPE_LISTBOX
+	style WINDOW_STYLE_FILLED
+	feeder FEEDER_ROSTER_BLUE
+	notselectable
+	elementwidth 160
+	elementheight 15
+	rect 232 286 176 90
+	textscale .22
+	textaligny 13
+	forecolor 1 1 1 1
+	backcolor 0 0 0 .4
+	border 1
+	bordercolor .5 .5 .5 1
+	visible 1
+	cvarTest "g_gametype"
+	hideCvar { "0" ; "1" }
+	}
+
+itemDef {
+	name join_game
+	type ITEM_TYPE_BUTTON
+	style WINDOW_STYLE_FILLED
+	background "ui/wq3_assets/button.tga"
+	text "Join Game"
+	rect 136 256 176 26
+	textalign ITEM_ALIGN_CENTER
+	textalignx 88
+	textaligny 19
+	textscale .3
+	forecolor 1 1 1 1
+	backcolor 1 1 1 1
+	visible 1
+	cvarTest "g_gametype"
+	showCvar { "0" ; "1" }
+	action { play "sound/misc/menu3.wav" ; exec "cmd team free" ; uiScript closeingame }
+	}
+itemDef {
+	name roster_all
+	type ITEM_TYPE_LISTBOX
+	style WINDOW_STYLE_FILLED
+	feeder FEEDER_ROSTER_ALL
+	notselectable
+	elementwidth 336
+	elementheight 15
+	rect 56 286 336 90
+	textscale .22
+	textaligny 13
+	forecolor 1 1 1 1
+	backcolor 0 0 0 .4
+	border 1
+	bordercolor .5 .5 .5 1
+	visible 1
+	cvarTest "g_gametype"
+	showCvar { "0" ; "1" }
+	}
+
+itemDef {
+	name autojoin
+	text "Auto Team"
+	type ITEM_TYPE_BUTTON
+	style WINDOW_STYLE_FILLED
+	background "ui/wq3_assets/button.tga"
+	rect 40 388 176 26
+	textalign ITEM_ALIGN_CENTER
+	textalignx 88
+	textaligny 19
+	textscale .3
+	forecolor 1 1 1 1
+	backcolor 1 1 1 1
+	visible 1
+	cvarTest "g_gametype"
+	hideCvar { "0" ; "1" }
+	action { play "sound/misc/menu3.wav" ; uiScript autojoin ; uiScript closeingame }
+	}
+
+itemDef {
+	name spectate
+	text "Just Watch"
+	type ITEM_TYPE_BUTTON
+	style WINDOW_STYLE_FILLED
+	background "ui/wq3_assets/button.tga"
+	rect 232 388 176 26
+	textalign ITEM_ALIGN_CENTER
+	textalignx 88
+	textaligny 19
+	textscale .3
+	forecolor 1 1 1 1
+	backcolor 1 1 1 1
+	visible 1
+	action { play "sound/misc/menu3.wav" ; exec "cmd team s" ; uiScript closeingame }
+	}
+}
+}

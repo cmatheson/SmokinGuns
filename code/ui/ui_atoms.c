@@ -408,6 +408,19 @@ qboolean UI_ConsoleCommand( int realTime ) {
 	}
 
 
+#ifdef SMOKINGUNS
+	// the join window, opened by cgame when a map starts and we're spectating
+	if ( Q_stricmp (cmd, "ui_joinmenu") == 0 ) {
+		if ( trap_Cvar_VariableValue( "cl_menu" ) ) {
+			return qtrue;
+		}
+		trap_Key_SetCatcher( KEYCATCH_UI );
+		Menus_CloseAll();
+		Menus_ActivateByName( "ingame_jointeam" );
+		return qtrue;
+	}
+#endif
+
 	if ( Q_stricmp (cmd, "ui_cdkey") == 0 ) {
 		//UI_CDKeyMenu_f();
 		return qtrue;

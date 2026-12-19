@@ -4399,6 +4399,34 @@ void CG_SelectMarkedWeapon( void ) {
 	trap_Cvar_Set("cl_menu", "0");
 }
 
+/*
+=================
+CheckJoinMenu
+
+Open the join window once a map has started if we're only watching, so
+new players pick a team before the first round instead of missing it.
+=================
+*/
+static void CheckJoinMenu( void ) {
+	if ( cg.joinMenuShown || cg.demoPlayback || !cg.snap ) {
+		return;
+	}
+	if ( cg.snap->ps.persistant[PERS_TEAM] != TEAM_SPECTATOR ) {
+		// already playing, or on a team's bench for the next round
+		cg.joinMenuShown = qtrue;
+		return;
+	}
+	// wait a moment: menus are closed when the map finishes loading
+	if ( !cg.joinMenuTime ) {
+		cg.joinMenuTime = cg.time + 1000;
+	}
+	if ( cg.time < cg.joinMenuTime || ( trap_Key_GetCatcher() & ( KEYCATCH_UI | KEYCATCH_CONSOLE ) ) ) {
+		return;
+	}
+	cg.joinMenuShown = qtrue;
+	trap_SendConsoleCommand( "ui_joinmenu\n" );
+}
+
 static void CheckWeaponChange(void){
 	playerState_t *ps = &cg.snap->ps;
 	static int delay;
@@ -4568,6 +4596,7 @@ void CG_DrawActive( stereoFrame_t stereoView ) {
 		return;
 	}
 #else
+	CheckJoinMenu();
 	CheckWeaponChange();
 
 	CG_PlayMusic();

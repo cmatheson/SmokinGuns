@@ -7,6 +7,7 @@
 	loadMenu { "ui/ingame_controls.menu" }
 
 	loadMenu { "ui/ingame_join.menu" }
+	loadMenu { "ui/ingame_jointeam.menu" }
 	loadMenu { "ui/ingame_joinred.menu" }
 	loadMenu { "ui/ingame_joinblue.menu" }
 

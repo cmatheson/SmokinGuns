@@ -52,7 +52,7 @@ itemdef
       	forecolor 1 1 1 1
 	backcolor 1 1 1 1 
       	visible 1 
-      	action { open ingame_join }
+      	action { close ingame ; open ingame_jointeam }
 	mouseEnter {show join_alt }
       	mouseExit { hide join_alt}
     	}

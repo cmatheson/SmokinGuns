@@ -828,6 +828,8 @@ typedef struct {
 	int playerNumber;
 	qboolean teamLeader;
 	char playerNames[MAX_CLIENTS][MAX_NAME_LENGTH];
+	char rosterNames[3][MAX_CLIENTS][MAX_NAME_LENGTH + 16];	// red, blue, everyone playing
+	int rosterCount[3];
 	char teamNames[MAX_CLIENTS][MAX_NAME_LENGTH];
 	int teamClientNums[MAX_CLIENTS];
 

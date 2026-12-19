@@ -68,6 +68,9 @@
 #define FEEDER_CINEMATICS					0x0f			// cinematics
 // Smokin' Guns
 #define FEEDER_MAPCYCLES					0x10			// map cycles for voting on
+#define FEEDER_ROSTER_RED					0x11			// players on the red team, for joining
+#define FEEDER_ROSTER_BLUE					0x12			// players on the blue team, for joining
+#define FEEDER_ROSTER_ALL					0x13			// everyone playing, for joining
 
 // display flags
 #define CG_SHOW_BLUE_TEAM_HAS_REDFLAG     0x00000001

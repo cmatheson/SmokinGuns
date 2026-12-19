@@ -2229,6 +2229,47 @@ static void UI_BuildMapCycleList( void ) {
 UI_BuildPlayerList
 ===============
 */
+/*
+==================
+UI_BuildRosters
+
+Who is on which team, for the join window. Players waiting on a team's
+bench for the next round are marked.
+==================
+*/
+static void UI_BuildRosters( void ) {
+	char info[MAX_INFO_STRING];
+	int n, count, team, list;
+	const char *name;
+
+	uiInfo.rosterCount[0] = uiInfo.rosterCount[1] = uiInfo.rosterCount[2] = 0;
+	trap_GetConfigString( CS_SERVERINFO, info, sizeof(info) );
+	count = atoi( Info_ValueForKey( info, "sv_maxclients" ) );
+	if ( count > MAX_CLIENTS ) {
+		count = MAX_CLIENTS;
+	}
+	for ( n = 0; n < count; n++ ) {
+		trap_GetConfigString( CS_PLAYERS + n, info, sizeof(info) );
+		if ( !info[0] ) {
+			continue;
+		}
+		team = atoi( Info_ValueForKey( info, "t" ) );
+		name = Info_ValueForKey( info, "n" );
+		if ( team == TEAM_RED || team == TEAM_RED_SPECTATOR ) {
+			list = 0;
+		} else if ( team == TEAM_BLUE || team == TEAM_BLUE_SPECTATOR ) {
+			list = 1;
+		} else if ( team == TEAM_FREE ) {
+			list = 2;
+		} else {
+			continue;
+		}
+		Com_sprintf( uiInfo.rosterNames[list][uiInfo.rosterCount[list]], sizeof(uiInfo.rosterNames[0][0]),
+			( team == TEAM_RED_SPECTATOR || team == TEAM_BLUE_SPECTATOR ) ? "%s ^7(next round)" : "%s", name );
+		uiInfo.rosterCount[list]++;
+	}
+}
+
 static void UI_BuildPlayerList( void ) {
 	uiClientState_t	cs;
 	int		n, count, team, team2, playerTeamNumber;
@@ -2559,9 +2600,10 @@ static void UI_OwnerDraw(itemDef_t *item, float x, float y, float w, float h, fl
 			if(atoi(Info_ValueForKey(info, "g_gametype")) < GT_TEAM)
 				s = va("Join Game");
 			else
-				s = va("%s", Info_ValueForKey(info, "g_redteam") );
+				s = va(align == ITEM_ALIGN_CENTER ? "Join %s" : "%s", Info_ValueForKey(info, "g_redteam") );
 
-			Text_Paint(rect.x, rect.y, scale, color,
+			// the join window centers it on a button
+			Text_Paint(align == ITEM_ALIGN_CENTER ? x + (w - Text_Width(s, scale, 0)) / 2 : rect.x, rect.y, scale, color,
 				s, 0, 0, textStyle);
 			break;
 
@@ -2569,8 +2611,8 @@ static void UI_OwnerDraw(itemDef_t *item, float x, float y, float w, float h, fl
 			if(atoi(Info_ValueForKey(info, "g_gametype")) < GT_TEAM){
 
 			} else {
-				s = va("%s", Info_ValueForKey(info, "g_blueteam") );
-				Text_Paint(rect.x, rect.y, scale, color,
+				s = va(align == ITEM_ALIGN_CENTER ? "Join %s" : "%s", Info_ValueForKey(info, "g_blueteam") );
+				Text_Paint(align == ITEM_ALIGN_CENTER ? x + (w - Text_Width(s, scale, 0)) / 2 : rect.x, rect.y, scale, color,
 					s, 0, 0, textStyle);
 			}
 			break;
@@ -4175,6 +4217,22 @@ static void UI_RunMenuScript(char **args) {
 				Menus_OpenByName("ingame_joinred");
 			else
 				Menus_OpenByName("ingame_joinblue");
+		} else if (Q_stricmp(name, "autojoin") == 0){
+			// the join window: pick the team with fewer players and join it
+			char info[MAX_INFO_STRING];
+			int numred, numblue;
+
+			UI_BuildRosters();
+			numred = uiInfo.rosterCount[0];
+			numblue = uiInfo.rosterCount[1];
+			if (numred == numblue) {
+				trap_GetConfigString( CS_SERVERINFO, info, sizeof(info) );
+				numred = atoi(Info_ValueForKey(info, "g_redteamscore"));
+				numblue = atoi(Info_ValueForKey(info, "g_blueteamscore"));
+				if (numred == numblue)
+					numred += rand() % 2 ? 1 : -1;
+			}
+			trap_Cmd_ExecuteText( EXEC_APPEND, numred > numblue ? "cmd team blue\n" : "cmd team red\n" );
 
 #endif
 		} else if (Q_stricmp(name, "voteMap") == 0) {
@@ -5115,6 +5173,11 @@ static int UI_FeederCount(float feederID) {
 #endif
 	} else if (feederID == FEEDER_Q3HEADS) {
 		return uiInfo.q3HeadCount;
+#ifdef SMOKINGUNS
+	} else if (feederID == FEEDER_ROSTER_RED || feederID == FEEDER_ROSTER_BLUE || feederID == FEEDER_ROSTER_ALL) {
+		UI_BuildRosters();
+		return uiInfo.rosterCount[(int)feederID - FEEDER_ROSTER_RED];
+#endif
 	} else if (feederID == FEEDER_CINEMATICS) {
 		return uiInfo.movieCount;
 	} else if (feederID == FEEDER_MAPS || feederID == FEEDER_ALLMAPS) {
@@ -5305,6 +5368,13 @@ static const char *UI_FeederItemText(float feederID, int index, int column, qhan
 		if (index >= 0 && index < uiInfo.q3HeadCount) {
 			return uiInfo.q3HeadNames[index];
 		}
+#ifdef SMOKINGUNS
+	} else if (feederID == FEEDER_ROSTER_RED || feederID == FEEDER_ROSTER_BLUE || feederID == FEEDER_ROSTER_ALL) {
+		int list = (int)feederID - FEEDER_ROSTER_RED;
+		if (index >= 0 && index < uiInfo.rosterCount[list]) {
+			return uiInfo.rosterNames[list][index];
+		}
+#endif
 	} else if (feederID == FEEDER_MAPS || feederID == FEEDER_ALLMAPS) {
 		int actual;
 		return UI_SelectedMap(index, &actual);

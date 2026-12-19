@@ -882,6 +882,8 @@ typedef struct {
 	//weaponselect additions
 	int		markedweapon;
 	int		weaponShowTime;	// switched right away: show the list until then
+	qboolean	joinMenuShown;	// the join window has been opened on this map
+	int		joinMenuTime;	// when to open it
 	int		lastusedweapon;
 	int		mousesensitivity;
 	int		duelstartsound;
