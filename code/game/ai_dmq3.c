@@ -3931,9 +3931,12 @@ int BotFindEnemy(bot_state_t *bs, int curenemy) {
 #endif
 
 #ifdef SMOKINGUNS
-	/* A recent sound is a lead to investigate, not direct visual knowledge. */
+	/* A recent sound is a lead to investigate, not direct visual knowledge.
+	 * Not when already after that enemy: the chase looks for a better
+	 * enemy with curenemy -1 and would find the same one again. */
 	if (curenemy < 0 && bs->heard_until > FloatTime() &&
 		bs->heard_target >= 0 && bs->heard_target < MAX_CLIENTS &&
+		bs->heard_target != bs->enemy &&
 		!BotSameTeam(bs, bs->heard_target)) {
 		bs->enemy = bs->heard_target;
 		bs->enemysight_time = FloatTime() - 2.0f;
