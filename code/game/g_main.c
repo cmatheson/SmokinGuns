@@ -771,6 +771,16 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 	trap_Cvar_Set("g_gametype", va("%i", prefix_gametype));
 	g_gametype.integer = prefix_gametype;
 
+	// mappers botclipped whole maps down to the streets the bots of old
+	// could handle; where we ship an AAS built without it, a marker says so
+	{
+		fileHandle_t f;
+		if ( trap_FS_FOpenFile( va( "maps/%s.nobotclip", map ), &f, FS_READ ) >= 0 && f ) {
+			trap_FS_FCloseFile( f );
+			level.noBotclip = qtrue;
+		}
+	}
+
 	//read shader info
 	Com_sprintf(map2, sizeof(map), "maps/%s.tex", map);
 	G_ParseTexFile(map2);

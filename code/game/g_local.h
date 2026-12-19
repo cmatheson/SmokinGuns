@@ -650,6 +650,8 @@ typedef struct {
 	// actual time this server frame started
 	int			frameStartTime;
 //unlagged - backward reconciliation #4
+	// the map's AAS was rebuilt without its botclip, so bots go through it
+	qboolean	noBotclip;
 #endif
 } level_locals_t;
 

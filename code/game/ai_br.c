@@ -1342,7 +1342,8 @@ static brEscape_t br_anyArea;
 
 static qboolean BotBR_PointLinked(const vec3_t p) {
 	int area = BotPointAreaNum((float *)p);
-	return area && trap_AAS_AreaReachability(area) && !(trap_PointContents((float *)p, ENTITYNUM_NONE) & CONTENTS_BOTCLIP);
+	return area && trap_AAS_AreaReachability(area) &&
+		(level.noBotclip || !(trap_PointContents((float *)p, ENTITYNUM_NONE) & CONTENTS_BOTCLIP));
 }
 
 static int BotBR_GridSearch(const vec3_t origin, int passent, const vec3_t gmins, const vec3_t gmaxs,

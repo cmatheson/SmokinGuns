@@ -1585,6 +1585,8 @@ void ClientThink_real( gentity_t *ent ) {
 		pm.tracemask = MASK_PLAYERSOLID | CONTENTS_BOTCLIP;
 #ifdef SMOKINGUNS
 		client->ps.stats[STAT_FLAGS] |= SF_BOT;
+		if ( level.noBotclip )
+			pm.tracemask &= ~CONTENTS_BOTCLIP;
 		// mappers botclipped vaults the bots of old couldn't open; a
 		// robber stepping in for the gold may pass, and get back out
 		if ( g_gametype.integer == GT_BR && client->ps.persistant[PERS_ROBBER] &&
