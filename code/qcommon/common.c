@@ -2377,6 +2377,15 @@ void Com_ExecuteCfg(void)
 		// skip the q3config.cfg and autoexec.cfg if "safe" is on the command line
 		Cbuf_ExecuteText(EXEC_NOW, "exec " Q3CONFIG_CFG "\n");
 		Cbuf_Execute();
+#ifdef SMOKINGUNS
+		// saved settings whose defaults have changed since
+		if (Cvar_VariableIntegerValue("com_cfgversion") < 1)
+		{
+			Cvar_Set("sv_maxclients", "64");
+		}
+		Cvar_Get("com_cfgversion", "1", CVAR_ARCHIVE);
+		Cvar_Set("com_cfgversion", "1");
+#endif
 		Cbuf_ExecuteText(EXEC_NOW, "exec autoexec.cfg\n");
 		Cbuf_Execute();
 	}
