@@ -3035,6 +3035,80 @@ static void FS_AddGameDirectories(const char *dir)
 
 /*
 ================
+FS_AddEmbeddedPak
+
+A release build carries its game data as a zip appended to the
+executable. It is searched above the base game directories, so a copy
+of an older release lying around can't shadow it, and below mods.
+================
+*/
+#define EMBEDDED_PAK_NAME "embedded"
+
+static void FS_AddEmbeddedPak(const char *gameName)
+{
+	const char *exePath = Sys_ExecutablePath();
+	char exeDir[MAX_OSPATH];
+	searchpath_t *search;
+	pack_t *pak;
+
+	if (!exePath[0] || !(pak = FS_LoadZipFile(exePath, EMBEDDED_PAK_NAME)))
+		return;
+
+	Q_strncpyz(exeDir, exePath, sizeof(exeDir));
+	Q_strncpyz(pak->pakPathname, Sys_Dirname(exeDir), sizeof(pak->pakPathname));
+	Q_strncpyz(pak->pakGamename, gameName, sizeof(pak->pakGamename));
+
+	fs_packFiles += pak->numfiles;
+
+	search = Z_Malloc(sizeof(searchpath_t));
+	search->pack = pak;
+	search->next = fs_searchpaths;
+	fs_searchpaths = search;
+}
+
+/*
+================
+FS_ReadEmbeddedFile
+
+Reads a file from the executable's embedded pak and nowhere else, for
+data that must come from the build itself, like native game modules.
+Returns a buffer to release with free(), or NULL.
+================
+*/
+void *FS_ReadEmbeddedFile(const char *qpath, int *len)
+{
+	const char *exePath = Sys_ExecutablePath();
+	unz_file_info info;
+	unzFile uf;
+	char *buf = NULL;
+
+	*len = 0;
+
+	if (!exePath[0] || !(uf = unzOpen(exePath)))
+		return NULL;
+
+	if (unzLocateFile(uf, qpath, 2) == UNZ_OK &&
+		unzGetCurrentFileInfo(uf, &info, NULL, 0, NULL, 0, NULL, 0) == UNZ_OK &&
+		info.uncompressed_size > 0 && info.uncompressed_size < 0x40000000 &&
+		unzOpenCurrentFile(uf) == UNZ_OK)
+	{
+		buf = malloc(info.uncompressed_size);
+		if (buf && unzReadCurrentFile(uf, buf, info.uncompressed_size) == (int)info.uncompressed_size)
+			*len = info.uncompressed_size;
+		else
+		{
+			free(buf);
+			buf = NULL;
+		}
+		unzCloseCurrentFile(uf);
+	}
+
+	unzClose(uf);
+	return buf;
+}
+
+/*
+================
 FS_idPak
 ================
 */
@@ -3424,6 +3498,8 @@ static void FS_Startup( const char *gameName )
 	if ( fs_basegame->string[0] && Q_stricmp( fs_basegame->string, gameName ) ) {
 		FS_AddGameDirectories(fs_basegame->string);
 	}
+
+	FS_AddEmbeddedPak(gameName);
 
 	// check for additional game folder for mods
 	if ( fs_gamedirvar->string[0] && Q_stricmp( fs_gamedirvar->string, gameName ) ) {

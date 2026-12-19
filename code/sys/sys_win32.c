@@ -41,6 +41,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <shlobj.h>
 #include <psapi.h>
 #include <float.h>
+#include <sys/types.h>
+#include <sys/stat.h>
 
 #ifndef KEY_WOW64_32KEY
 #define KEY_WOW64_32KEY 0x0200
@@ -937,5 +939,75 @@ Sys_SetMaxFileLimit
 */
 qboolean Sys_SetMaxFileLimit( void )
 {
+	return qtrue;
+}
+
+/*
+==================
+Sys_ExecutablePath
+
+Full path of the running executable, or "" when it can't be found
+==================
+*/
+const char *Sys_ExecutablePath( void )
+{
+	static char exePath[ MAX_OSPATH ];
+	static qboolean found;
+
+	if( !found )
+	{
+		DWORD len = GetModuleFileNameA( NULL, exePath, sizeof( exePath ) );
+
+		if( len == 0 || len >= sizeof( exePath ) )
+			exePath[ 0 ] = '\0';
+		found = qtrue;
+	}
+
+	return exePath;
+}
+
+/*
+==================
+Sys_WriteMemoryLibrary
+
+Windows can only load libraries from files, so the image is written to
+cachePath, which the caller makes unique to the image
+==================
+*/
+qboolean Sys_WriteMemoryLibrary( const char *name, const void *data, int len,
+	const char *cachePath, char *path, int pathSize )
+{
+	char tmpPath[ MAX_OSPATH ];
+	FILE *f;
+	struct _stat st;
+
+	Q_strncpyz( path, cachePath, pathSize );
+
+	// already written by an earlier run
+	if( !_stat( path, &st ) && st.st_size == len )
+		return qtrue;
+
+	Q_strncpyz( tmpPath, path, sizeof( tmpPath ) );
+	Sys_Mkdir( Sys_Dirname( tmpPath ) );
+	Com_sprintf( tmpPath, sizeof( tmpPath ), "%s.%lu.tmp", path, GetCurrentProcessId( ) );
+	f = fopen( tmpPath, "wb" );
+	if( !f )
+		return qfalse;
+
+	if( fwrite( data, 1, len, f ) != (size_t)len )
+	{
+		fclose( f );
+		DeleteFileA( tmpPath );
+		return qfalse;
+	}
+	fclose( f );
+
+	if( !MoveFileExA( tmpPath, path, MOVEFILE_REPLACE_EXISTING ) )
+	{
+		DeleteFileA( tmpPath );
+		// another instance may have it loaded; use theirs if it's complete
+		return !_stat( path, &st ) && st.st_size == len;
+	}
+
 	return qtrue;
 }

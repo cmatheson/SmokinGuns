@@ -41,6 +41,12 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <sys/wait.h>
 #include <time.h>
 #include <sys/resource.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#endif
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 qboolean stdinIsATTY;
 
@@ -1364,4 +1370,117 @@ qboolean Sys_SetMaxFileLimit( void )
 #endif // RLIMIT_NOFILE
 
 	return qfalse;
+}
+
+/*
+==================
+Sys_ExecutablePath
+
+Full path of the running executable, or "" when it can't be found
+==================
+*/
+const char *Sys_ExecutablePath( void )
+{
+	static char exePath[ MAX_OSPATH ];
+	static qboolean found;
+
+	if( !found )
+	{
+#if defined( __linux__ )
+		ssize_t len = readlink( "/proc/self/exe", exePath, sizeof( exePath ) - 1 );
+		exePath[ len > 0 ? len : 0 ] = '\0';
+#elif defined( __APPLE__ )
+		char path[ MAX_OSPATH ];
+		uint32_t size = sizeof( path );
+
+		exePath[ 0 ] = '\0';
+		if( _NSGetExecutablePath( path, &size ) == 0 && !realpath( path, exePath ) )
+			Q_strncpyz( exePath, path, sizeof( exePath ) );
+#else
+		exePath[ 0 ] = '\0';
+#endif
+		found = qtrue;
+	}
+
+	return exePath;
+}
+
+/*
+==================
+Sys_WriteMemoryLibrary
+
+Puts a library image somewhere the dynamic loader can open it. On Linux
+this is an anonymous memory file that never touches the disk; elsewhere
+it is written to cachePath, which the caller makes unique to the image.
+==================
+*/
+qboolean Sys_WriteMemoryLibrary( const char *name, const void *data, int len,
+	const char *cachePath, char *path, int pathSize )
+{
+	int fd = -1;
+
+#if defined( __linux__ ) && defined( SYS_memfd_create )
+	// one descriptor per module name; by the time a module is loaded again
+	// the previous image has been mapped, so its descriptor can be closed
+	static struct { char name[ MAX_QPATH ]; int fd; } memFiles[ 8 ];
+	int i;
+
+	for( i = 0; i < ARRAY_LEN( memFiles ) - 1; i++ )
+	{
+		if( !memFiles[ i ].name[ 0 ] || !strcmp( memFiles[ i ].name, name ) )
+			break;
+	}
+	if( memFiles[ i ].name[ 0 ] )
+	{
+		close( memFiles[ i ].fd );
+		memFiles[ i ].name[ 0 ] = '\0';
+	}
+
+	fd = syscall( SYS_memfd_create, name, 0 );
+	if( fd >= 0 )
+	{
+		if( write( fd, data, len ) == len )
+		{
+			Q_strncpyz( memFiles[ i ].name, name, sizeof( memFiles[ i ].name ) );
+			memFiles[ i ].fd = fd;
+			Com_sprintf( path, pathSize, "/proc/self/fd/%d", fd );
+			return qtrue;
+		}
+		close( fd );
+	}
+#endif
+
+	{
+		struct stat st;
+		char tmpPath[ MAX_OSPATH ];
+
+		Q_strncpyz( path, cachePath, pathSize );
+
+		// already written by an earlier run
+		if( !stat( path, &st ) && st.st_size == len )
+			return qtrue;
+
+		Q_strncpyz( tmpPath, path, sizeof( tmpPath ) );
+		Sys_Mkdir( Sys_Dirname( tmpPath ) );
+		Com_sprintf( tmpPath, sizeof( tmpPath ), "%s.%d.tmp", path, (int)getpid() );
+		fd = open( tmpPath, O_WRONLY | O_CREAT | O_TRUNC, 0700 );
+		if( fd < 0 )
+			return qfalse;
+
+		if( write( fd, data, len ) != len )
+		{
+			close( fd );
+			unlink( tmpPath );
+			return qfalse;
+		}
+		close( fd );
+
+		if( rename( tmpPath, path ) )
+		{
+			unlink( tmpPath );
+			return qfalse;
+		}
+	}
+
+	return qtrue;
 }

@@ -620,6 +620,9 @@ qboolean FS_FileExists_HomeData( const char *file );
 
 qboolean FS_CreatePath (const char *OSPath);
 
+void	*FS_ReadEmbeddedFile( const char *qpath, int *len );
+// reads from the executable's embedded pak only; release with free()
+
 int FS_FindVM(void **startSearch, char *found, int foundlen, const char *name, int enableDll);
 
 char	*FS_BaseDir_BuildOSPath( const char *base, const char *qpath );
@@ -1079,7 +1082,12 @@ void	Sys_Init (void);
 // general development dll loading for virtual machine testing
 void	* QDECL Sys_LoadGameDll( const char *name, vmMainProc *entryPoint,
 				  intptr_t (QDECL *systemcalls)(intptr_t, ...) );
+void	* QDECL Sys_LoadGameDllFromMemory( const char *name, const void *data, int len,
+				  vmMainProc *entryPoint, intptr_t (QDECL *systemcalls)(intptr_t, ...) );
 void	Sys_UnloadDll( void *dllHandle );
+const char *Sys_ExecutablePath( void );
+qboolean Sys_WriteMemoryLibrary( const char *name, const void *data, int len,
+				  const char *cachePath, char *path, int pathSize );
 
 qboolean Sys_DllExtension( const char *name );
 

@@ -610,6 +610,31 @@ vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *),
 
 	Q_strncpyz(vm->name, module, sizeof(vm->name));
 
+	// a release build carries its own native modules; they always win
+	// over anything found on disk, which may be from an older release
+	{
+		char embeddedName[MAX_QPATH];
+		void *image;
+		int imageLen;
+
+		Com_sprintf(embeddedName, sizeof(embeddedName), "bin/%s" ARCH_STRING DLL_EXT, module);
+		image = FS_ReadEmbeddedFile(embeddedName, &imageLen);
+		if(image)
+		{
+			vm->dllHandle = Sys_LoadGameDllFromMemory(module, image, imageLen,
+				&vm->entryPoint, VM_DllSyscall);
+			free(image);
+
+			if(vm->dllHandle)
+			{
+				vm->systemCall = systemCalls;
+				return vm;
+			}
+
+			Com_Printf("Failed loading embedded dll, trying files\n");
+		}
+	}
+
 	do
 	{
 		retval = FS_FindVM(&startSearch, filename, sizeof(filename), module, (interpret == VMI_NATIVE));

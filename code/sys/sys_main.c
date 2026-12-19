@@ -598,12 +598,15 @@ Sys_LoadGameDll
 Used to load a development dll instead of a virtual machine
 =================
 */
+static void *Sys_StartGameDll(void *libHandle, const char *name,
+	vmMainProc *entryPoint,
+	intptr_t (*systemcalls)(intptr_t, ...));
+
 void *Sys_LoadGameDll(const char *name,
 	vmMainProc *entryPoint,
 	intptr_t (*systemcalls)(intptr_t, ...))
 {
 	void *libHandle;
-	void (*dllEntry)(intptr_t (*syscallptr)(intptr_t, ...));
 
 	assert(name);
 
@@ -621,6 +624,63 @@ void *Sys_LoadGameDll(const char *name,
 		Com_Printf("Sys_LoadGameDll(%s) failed:\n\"%s\"\n", name, Sys_LibraryError());
 		return NULL;
 	}
+
+	return Sys_StartGameDll(libHandle, name, entryPoint, systemcalls);
+}
+
+/*
+=================
+Sys_LoadGameDllFromMemory
+
+Loads a game module image that was read out of the executable's own
+embedded pak
+=================
+*/
+void *Sys_LoadGameDllFromMemory(const char *name, const void *data, int len,
+	vmMainProc *entryPoint,
+	intptr_t (*systemcalls)(intptr_t, ...))
+{
+	char cachePath[MAX_OSPATH];
+	char libPath[MAX_OSPATH];
+	const char *dir;
+	void *libHandle;
+
+	// where to write the image when it can't stay in memory; the name
+	// includes a checksum so different builds never share a file
+	dir = Cvar_VariableString("fs_homestatepath");
+	if(!*dir)
+		dir = Sys_DefaultHomeStatePath();
+	Com_sprintf(cachePath, sizeof(cachePath), "%s%cbin%c%08x-%s", dir, PATH_SEP, PATH_SEP,
+		(unsigned)Com_BlockChecksum(data, len), name);
+
+	if(!Sys_WriteMemoryLibrary(name, data, len, cachePath, libPath, sizeof(libPath)))
+	{
+		Com_Printf("Sys_LoadGameDllFromMemory(%s) couldn't write the library\n", name);
+		return NULL;
+	}
+
+	Com_Printf("Loading embedded DLL file: %s\n", name);
+	libHandle = Sys_LoadLibrary(libPath);
+
+	if(!libHandle)
+	{
+		Com_Printf("Sys_LoadGameDllFromMemory(%s) failed:\n\"%s\"\n", name, Sys_LibraryError());
+		return NULL;
+	}
+
+	return Sys_StartGameDll(libHandle, name, entryPoint, systemcalls);
+}
+
+/*
+=================
+Sys_StartGameDll
+=================
+*/
+static void *Sys_StartGameDll(void *libHandle, const char *name,
+	vmMainProc *entryPoint,
+	intptr_t (*systemcalls)(intptr_t, ...))
+{
+	void (*dllEntry)(intptr_t (*syscallptr)(intptr_t, ...));
 
 	dllEntry = Sys_LoadFunction( libHandle, "dllEntry" );
 	*entryPoint = Sys_LoadFunction( libHandle, "vmMain" );
