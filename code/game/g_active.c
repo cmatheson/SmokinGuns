@@ -239,6 +239,17 @@ Find all trigger entities that ent's current position touches.
 Spectators will only interact with teleporters.
 ============
 */
+#ifdef SMOKINGUNS
+// is the client standing in a botclip brush?
+qboolean G_InBotclip( gentity_t *ent ) {
+	trace_t tr;
+
+	trap_Trace( &tr, ent->client->ps.origin, ent->r.mins, ent->r.maxs, ent->client->ps.origin,
+		ent->s.number, CONTENTS_BOTCLIP );
+	return tr.startsolid || tr.allsolid;
+}
+#endif
+
 void G_TouchTriggers( gentity_t *ent ) {
 	int			i, num;
 	int			touch[MAX_GENTITIES];
@@ -1542,6 +1553,12 @@ void ClientThink_real( gentity_t *ent ) {
 		pm.tracemask = MASK_PLAYERSOLID | CONTENTS_BOTCLIP;
 #ifdef SMOKINGUNS
 		client->ps.stats[STAT_FLAGS] |= SF_BOT;
+		// mappers botclipped vaults the bots of old couldn't open; a
+		// robber stepping in for the gold may pass, and get back out
+		if ( g_gametype.integer == GT_BR && client->ps.persistant[PERS_ROBBER] &&
+			( client->botIgnoreClipUntil > level.time || G_InBotclip( ent ) ) ) {
+			pm.tracemask &= ~CONTENTS_BOTCLIP;
+		}
 #endif
 	}
 	else {

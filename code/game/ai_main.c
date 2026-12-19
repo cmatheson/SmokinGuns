@@ -1228,6 +1228,10 @@ int BotAI(int client, float thinktime) {
 	bs->eye[2] += bs->cur_ps.viewheight;
 	//get the area the bot is in
 	bs->areanum = BotPointAreaNum(bs->origin);
+#ifdef SMOKINGUNS
+	if (BotBR_Hidden(bs))
+		return qtrue;
+#endif
 	//the real AI
 	BotDeathmatchAI(bs, thinktime);
 #ifdef SMOKINGUNS
