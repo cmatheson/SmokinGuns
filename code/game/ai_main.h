@@ -165,6 +165,7 @@ typedef struct bot_orient_s {
 #endif
 
 //bot state
+#define BR_OUT_PATH	96
 #define BR_TRAIL_LEN 32
 
 typedef struct bot_state_s
@@ -300,8 +301,10 @@ typedef struct bot_state_s
 	float br_optionTime;				// when to choose again
 	vec3_t br_front;					// the spot right in front of the door to breach
 	int br_jumpThrow;					// 1: jump to throw over a counter, 2: jumped
-	float br_doorDodgeUntil;				// backing off a rotating door until then
-	vec3_t br_doorDodgeDir;
+	qboolean br_backtrack;				// carrier walking back along its trail
+	vec3_t br_outPath[BR_OUT_PATH];		// a searched walk out of a vault the routing can't leave
+	int br_outLen;
+	float br_outTime;					// no new search for a walk out before then
 	float br_frontTime;					// when br_front was last set
 #endif
 	//

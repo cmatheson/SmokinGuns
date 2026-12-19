@@ -1244,11 +1244,15 @@ anything solid.
 #define BR_GRID			16
 #define BR_STEPSIZE		22					// as bg_pmove
 #define BR_WALK_NORMAL	0.7f
+#define BR_JUMP_STEP	40					// up onto a ledge with a jump
 #define BR_GRID_HALF	40					// cells each way from the start
 #define BR_GRID_SIZE	(BR_GRID_HALF * 2 + 1)
 #define BR_MAX_PATH		256
 
 static vec3_t	br_paths[BR_MAX_ESCAPES][BR_MAX_PATH];
+
+// the entity the grid search walks for, which mustn't block itself
+static int br_gridPass = ENTITYNUM_NONE;
 
 // from origin, one grid step along (dx, dy); out is where the player ends up
 static qboolean BotBR_GridStep(const vec3_t origin, int dx, int dy, vec3_t out) {
@@ -1257,20 +1261,20 @@ static qboolean BotBR_GridStep(const vec3_t origin, int dx, int dy, vec3_t out) 
 	vec3_t up, ahead, down;
 	trace_t tr;
 
-	// up a step, across, then down onto the floor
+	// up a step (or a jump), across, then down onto the floor
 	VectorCopy(origin, up);
-	up[2] += BR_STEPSIZE;
-	trap_Trace(&tr, origin, mins, maxs, up, ENTITYNUM_NONE, mask);
+	up[2] += BR_JUMP_STEP;
+	trap_Trace(&tr, origin, mins, maxs, up, br_gridPass, mask);
 	if (tr.allsolid)
 		return qfalse;
 	VectorCopy(tr.endpos, up);
 	VectorSet(ahead, up[0] + dx * BR_GRID, up[1] + dy * BR_GRID, up[2]);
-	trap_Trace(&tr, up, mins, maxs, ahead, ENTITYNUM_NONE, mask);
+	trap_Trace(&tr, up, mins, maxs, ahead, br_gridPass, mask);
 	if (tr.fraction < 1.0f)
 		return qfalse;
 	VectorCopy(ahead, down);
-	down[2] -= BR_STEPSIZE + 96;
-	trap_Trace(&tr, ahead, mins, maxs, down, ENTITYNUM_NONE, mask);
+	down[2] -= BR_JUMP_STEP + 96;
+	trap_Trace(&tr, ahead, mins, maxs, down, br_gridPass, mask);
 	if (tr.startsolid || tr.fraction >= 1.0f || tr.plane.normal[2] < BR_WALK_NORMAL)
 		return qfalse;
 	if (trap_PointContents(tr.endpos, ENTITYNUM_NONE) & (CONTENTS_LAVA | CONTENTS_SLIME | CONTENTS_NODROP))
@@ -1279,7 +1283,23 @@ static qboolean BotBR_GridStep(const vec3_t origin, int dx, int dy, vec3_t out) 
 	return qtrue;
 }
 
-static void BotBR_EscapePath(brEscape_t *esc) {
+/*
+Search the grid around start for a walk until the player's box touches
+gmins/gmaxs; returns the number of steps put in path, 0 if there's none
+*/
+// does the routing know a way to the escape from p?
+static qboolean BotBR_PointRoutes(const vec3_t p, brEscape_t *esc) {
+	int area = BotPointAreaNum((float *)p), t;
+	if (!area || !trap_AAS_AreaReachability(area))
+		return qfalse;
+	if (area == esc->area)
+		return qtrue;
+	t = trap_AAS_AreaTravelTimeToGoalArea(area, (float *)p, esc->area, TFL_DEFAULT);
+	return t > 0 && t < BR_NO_ROUTE;
+}
+
+static int BotBR_GridSearch(const vec3_t origin, int passent, const vec3_t gmins, const vec3_t gmaxs,
+	brEscape_t *routeTo, vec3_t *path, int maxLen) {
 	static float z[BR_GRID_SIZE * BR_GRID_SIZE];
 	static short parent[BR_GRID_SIZE * BR_GRID_SIZE];
 	static short queue[BR_GRID_SIZE * BR_GRID_SIZE];
@@ -1287,20 +1307,19 @@ static void BotBR_EscapePath(brEscape_t *esc) {
 	vec3_t start, rev[BR_MAX_PATH];
 	trace_t tr;
 
-	esc->pathLen = 0;
-	esc->path = br_paths[esc - br.escapes];
 	// settle the start onto the floor
-	VectorCopy(esc->point, start);
+	VectorCopy(origin, start);
 	{
 		static const vec3_t mins = { -15, -15, -24 }, maxs = { 15, 15, 32 };
 		vec3_t down;
 		VectorCopy(start, down);
 		down[2] -= 64;
-		trap_Trace(&tr, start, mins, maxs, down, ENTITYNUM_NONE, MASK_PLAYERSOLID & ~CONTENTS_BOTCLIP);
+		trap_Trace(&tr, start, mins, maxs, down, passent, MASK_PLAYERSOLID & ~CONTENTS_BOTCLIP);
 		if (tr.startsolid)
-			return;
+			return 0;
 		VectorCopy(tr.endpos, start);
 	}
+	br_gridPass = passent;
 	for (i = 0; i < ARRAY_LEN(parent); i++)
 		parent[i] = -2;
 	n = BR_GRID_HALF * BR_GRID_SIZE + BR_GRID_HALF;
@@ -1323,9 +1342,10 @@ static void BotBR_EscapePath(brEscape_t *esc) {
 				parent[next] = cur;
 				z[next] = p[2];
 				queue[tail++] = next;
-				// touching it is enough
-				if (p[0] + 15 >= esc->mins[0] && p[0] - 15 <= esc->maxs[0] && p[1] + 15 >= esc->mins[1] &&
-					p[1] - 15 <= esc->maxs[1] && p[2] + 32 >= esc->mins[2] && p[2] - 24 <= esc->maxs[2]) {
+				// touching it is enough; or anywhere the routing takes over
+				if (routeTo ? BotBR_PointRoutes(p, routeTo) :
+					(p[0] + 15 >= gmins[0] && p[0] - 15 <= gmaxs[0] && p[1] + 15 >= gmins[1] &&
+					p[1] - 15 <= gmaxs[1] && p[2] + 32 >= gmins[2] && p[2] - 24 <= gmaxs[2])) {
 					goal = next;
 					break;
 				}
@@ -1333,20 +1353,104 @@ static void BotBR_EscapePath(brEscape_t *esc) {
 		}
 	}
 	if (goal < 0) {
-		if (bot_br_debug.integer)
-			G_Printf("BRPATH escape %d: no walk in (%d cells)\n", (int)(esc - br.escapes), tail);
-		return;
+		if (bot_br_debug.integer > 1) {
+			// the explored cell nearest the goal, to see where it stops
+			float best = 1e9f;
+			vec3_t bp = { 0, 0, 0 }, gc;
+			if (routeTo)
+				VectorCopy(routeTo->point, gc);
+			else {
+				VectorAdd(gmins, gmaxs, gc);
+				VectorScale(gc, 0.5f, gc);
+			}
+			for (i = 0; i < tail; i++) {
+				vec3_t p;
+				VectorSet(p, start[0] + (queue[i] % BR_GRID_SIZE - BR_GRID_HALF) * BR_GRID,
+					start[1] + (queue[i] / BR_GRID_SIZE - BR_GRID_HALF) * BR_GRID, z[queue[i]]);
+				if (Distance(p, gc) < best) {
+					best = Distance(p, gc);
+					VectorCopy(p, bp);
+				}
+			}
+			G_Printf("BRGRID no walk: %d cells, nearest (%.0f %.0f %.0f) %.0f from (%.0f %.0f %.0f)\n", tail,
+				bp[0], bp[1], bp[2], best, gc[0], gc[1], gc[2]);
+		}
+		return 0;
 	}
 	for (n = 0, i = goal; i >= 0 && n < BR_MAX_PATH; i = parent[i], n++)
 		VectorSet(rev[n], start[0] + (i % BR_GRID_SIZE - BR_GRID_HALF) * BR_GRID,
 			start[1] + (i / BR_GRID_SIZE - BR_GRID_HALF) * BR_GRID, z[i]);
-	for (i = 0; i < n; i++)
-		VectorCopy(rev[n - 1 - i], esc->path[i]);
-	esc->pathLen = n;
-	if (bot_br_debug.integer)
-		G_Printf("BRPATH escape %d: %d steps from (%.0f %.0f %.0f) to (%.0f %.0f %.0f)\n", (int)(esc - br.escapes),
-			n, esc->path[0][0], esc->path[0][1], esc->path[0][2], esc->path[n - 1][0], esc->path[n - 1][1],
-			esc->path[n - 1][2]);
+	// a walk too long to store is cut short; following it gets a bot
+	// closer, and a search from there finds the rest
+	for (i = 0; i < n && i < maxLen; i++)
+		VectorCopy(rev[n - 1 - i], path[i]);
+	return i;
+}
+
+static void BotBR_EscapePath(brEscape_t *esc) {
+	int n;
+
+	esc->path = br_paths[esc - br.escapes];
+	esc->pathLen = n = BotBR_GridSearch(esc->point, ENTITYNUM_NONE, esc->mins, esc->maxs, NULL, esc->path, BR_MAX_PATH);
+	if (bot_br_debug.integer) {
+		if (!n)
+			G_Printf("BRPATH escape %d: no walk in\n", (int)(esc - br.escapes));
+		else
+			G_Printf("BRPATH escape %d: %d steps from (%.0f %.0f %.0f) to (%.0f %.0f %.0f)\n", (int)(esc - br.escapes),
+				n, esc->path[0][0], esc->path[0][1], esc->path[0][2], esc->path[n - 1][0], esc->path[n - 1][1],
+				esc->path[n - 1][2]);
+	}
+}
+
+/*
+Head along a searched walk from wherever the bot is on it; false when it
+isn't near any step of it
+*/
+static qboolean BotBR_FollowPath(bot_state_t *bs, vec3_t *path, int len) {
+	static const vec3_t mins = { -15, -15, -24 }, maxs = { 15, 15, 32 };
+	vec3_t target, dir;
+	int i, near = -1;
+	float nearDist = 64;
+
+	for (i = 0; i < len; i++) {
+		float d = Distance(bs->origin, path[i]);
+		if (d < nearDist) {
+			nearDist = d;
+			near = i;
+		}
+	}
+	if (near < 0)
+		return qfalse;
+	// the furthest step along within sight, a few ahead at most
+	VectorCopy(path[MIN(near + 1, len - 1)], target);
+	for (i = MIN(near + 6, len - 1); i > near + 1; i--) {
+		trace_t tr;
+		if (fabs(path[i][2] - bs->origin[2]) > BR_STEPSIZE)
+			continue;
+		trap_Trace(&tr, bs->origin, mins, maxs, path[i], bs->entitynum, MASK_PLAYERSOLID & ~CONTENTS_BOTCLIP);
+		if (tr.fraction >= 1.0f) {
+			VectorCopy(path[i], target);
+			break;
+		}
+	}
+	VectorSubtract(target, bs->origin, dir);
+	dir[2] = 0;
+	if (VectorNormalize(dir) < 1) {
+		VectorSubtract(path[len - 1], bs->origin, dir);
+		dir[2] = 0;
+		VectorNormalize(dir);
+	}
+	if (bot_br_debug.integer > 1)
+		G_Printf("BRFOLLOW %d pos=(%.0f %.0f %.0f) step=%d/%d target=(%.0f %.0f %.0f) vel=%.0f\n", bs->client,
+			bs->origin[0], bs->origin[1], bs->origin[2], near, len, target[0], target[1], target[2],
+			VectorLength(bs->cur_ps.velocity));
+	// mappers fenced the old bots off from vaults and escapes with botclip
+	g_entities[bs->client].client->botIgnoreClipUntil = level.time + 500;
+	trap_EA_Move(bs->client, dir, 400);
+	if (VectorLengthSquared(bs->cur_ps.velocity) < 50 * 50 && bs->cur_ps.groundEntityNum != ENTITYNUM_NONE)
+		trap_EA_Jump(bs->client);
+	vectoangles(dir, bs->ideal_viewangles);
+	return qtrue;
 }
 
 /*
@@ -1354,54 +1458,14 @@ From the closest spot the routing knows, follow the searched walk into an
 escape trigger
 */
 static void BotBR_FinishEscape(bot_state_t *bs) {
-	static const vec3_t mins = { -15, -15, -24 }, maxs = { 15, 15, 32 };
 	brEscape_t *esc = BotBR_NearestEscape(bs);
-	vec3_t target, dir;
-	int i, near = -1;
-	float nearDist = 64;
 
 	if (!esc || !esc->outside)
 		return;
 	if (esc->pathLen < 0)
 		BotBR_EscapePath(esc);
-	if (!esc->pathLen)
-		return;
-	// on the walk: the step nearest the bot
-	for (i = 0; i < esc->pathLen; i++) {
-		float d = Distance(bs->origin, esc->path[i]);
-		if (d < nearDist) {
-			nearDist = d;
-			near = i;
-		}
-	}
-	if (near < 0)
-		return;
-	// the furthest step along within sight, a few ahead at most
-	VectorCopy(esc->path[MIN(near + 1, esc->pathLen - 1)], target);
-	for (i = MIN(near + 6, esc->pathLen - 1); i > near + 1; i--) {
-		trace_t tr;
-		if (fabs(esc->path[i][2] - bs->origin[2]) > BR_STEPSIZE)
-			continue;
-		trap_Trace(&tr, bs->origin, mins, maxs, esc->path[i], bs->entitynum, MASK_PLAYERSOLID & ~CONTENTS_BOTCLIP);
-		if (tr.fraction >= 1.0f) {
-			VectorCopy(esc->path[i], target);
-			break;
-		}
-	}
-	VectorSubtract(target, bs->origin, dir);
-	dir[2] = 0;
-	if (VectorNormalize(dir) < 1)
-		VectorSubtract(esc->path[esc->pathLen - 1], bs->origin, dir), dir[2] = 0, VectorNormalize(dir);
-	if (bot_br_debug.integer > 1)
-		G_Printf("BRFINISH %d pos=(%.0f %.0f %.0f) step=%d/%d target=(%.0f %.0f %.0f) vel=%.0f\n", bs->client,
-			bs->origin[0], bs->origin[1], bs->origin[2], near, esc->pathLen, target[0], target[1], target[2],
-			VectorLength(bs->cur_ps.velocity));
-	// mappers fenced the old bots off from some escapes with botclip
-	g_entities[bs->client].client->botIgnoreClipUntil = level.time + 500;
-	trap_EA_Move(bs->client, dir, 400);
-	if (VectorLengthSquared(bs->cur_ps.velocity) < 50 * 50 && bs->cur_ps.groundEntityNum != ENTITYNUM_NONE)
-		trap_EA_Jump(bs->client);
-	vectoangles(dir, bs->ideal_viewangles);
+	if (esc->pathLen)
+		BotBR_FollowPath(bs, esc->path, esc->pathLen);
 }
 
 /*
@@ -1630,38 +1694,84 @@ Called after the AI nodes ran, so the breach overrides their choice of
 weapon, view and buttons
 */
 /*
-A rotating door swinging towards the bot stops against it, and a bot that
-keeps walking into it holds it there for good: step back and let it open
+A carrier the routing can't get out of where it took the gold (it stepped
+into a vault the routing doesn't link back up) walks back the way it came
+until the routing finds a way to an escape
 */
-static qboolean BotBR_ClearSwingingDoor(bot_state_t *bs) {
-	gentity_t *self = &g_entities[bs->client];
-	int list[16], n, i;
+// is there a route to the escape from right around the bot? Off the
+// routing's map the last area it knew may be one it has since left.
+static qboolean BotBR_RouteNearby(bot_state_t *bs, brEscape_t *esc) {
+	int areas[32], n, i;
 	vec3_t mins, maxs;
 
-	if (bs->br_doorDodgeUntil > FloatTime()) {
-		trap_EA_Move(bs->client, bs->br_doorDodgeDir, 300);
+	if (BotBR_TravelTime(bs, esc->point, esc->area) < BR_NO_ROUTE)
 		return qtrue;
-	}
-	VectorAdd(self->r.absmin, tv(-8, -8, 0), mins);
-	VectorAdd(self->r.absmax, tv(8, 8, 0), maxs);
-	n = trap_EntitiesInBox(mins, maxs, list, ARRAY_LEN(list));
+	VectorAdd(bs->origin, tv(-48, -48, -64), mins);
+	VectorAdd(bs->origin, tv(48, 48, 32), maxs);
+	n = trap_AAS_BBoxAreas(mins, maxs, areas, ARRAY_LEN(areas));
 	for (i = 0; i < n; i++) {
-		gentity_t *door = &g_entities[list[i]];
-		vec3_t center;
-		if (door->s.eType != ET_MOVER || !(door->s.eFlags & EF_ROTATING_DOOR) ||
-			door->moverState == MOVER_POS1 || door->moverState == MOVER_POS2)
+		int t;
+		if (!trap_AAS_AreaReachability(areas[i]))
 			continue;
-		VectorAdd(door->r.absmin, door->r.absmax, center);
-		VectorScale(center, 0.5f, center);
-		VectorSubtract(bs->origin, center, bs->br_doorDodgeDir);
-		bs->br_doorDodgeDir[2] = 0;
-		if (VectorNormalize(bs->br_doorDodgeDir) < 1)
-			continue;
-		bs->br_doorDodgeUntil = FloatTime() + 0.6f;
-		trap_EA_Move(bs->client, bs->br_doorDodgeDir, 300);
-		return qtrue;
+		t = areas[i] == esc->area ? 1 :
+			trap_AAS_AreaTravelTimeToGoalArea(areas[i], bs->origin, esc->area, TFL_DEFAULT);
+		if (t > 0 && t < BR_NO_ROUTE) {
+			bs->br_lastArea = areas[i];
+			return qtrue;
+		}
 	}
 	return qfalse;
+}
+
+static qboolean BotBR_Backtrack(bot_state_t *bs) {
+	brEscape_t *esc = BotBR_NearestEscape(bs);
+
+	if (!esc || BotBR_RouteNearby(bs, esc)) {
+		if (bs->br_backtrack)
+			bs->br_fleeCrumb = 0;
+		bs->br_backtrack = qfalse;
+		bs->br_outLen = 0;
+		return qfalse;
+	}
+	// walk to wherever the routing knows a way on: out through a blown
+	// vault door botclipped off its map, or up out of a pit it only knows
+	// how to drop into
+	if (bs->br_outLen <= 0 && bs->br_outTime < FloatTime()) {
+		bs->br_outTime = FloatTime() + 2.0f;
+		bs->br_outLen = BotBR_GridSearch(bs->origin, bs->entitynum, vec3_origin, vec3_origin, esc,
+			bs->br_outPath, BR_OUT_PATH);
+		if (bot_br_debug.integer)
+			G_Printf("BROUT %d pos=(%.0f %.0f %.0f) steps=%d\n", bs->client, bs->origin[0], bs->origin[1],
+				bs->origin[2], bs->br_outLen);
+	}
+	if (bs->br_outLen > 0) {
+		if (Distance(bs->origin, bs->br_outPath[bs->br_outLen - 1]) > 24 &&
+			BotBR_FollowPath(bs, bs->br_outPath, bs->br_outLen))
+			return qtrue;
+		// at its end with still no route, or lost it
+		bs->br_outLen = 0;
+	}
+	if (!bs->br_backtrack) {
+		if (bs->br_trailCount < 2)
+			return qfalse;
+		bs->br_backtrack = qtrue;
+		bs->br_fleeCrumb = bs->br_trailCount;
+		bs->br_fleeStep = 1;
+	}
+	if (bs->br_fleeStep >= bs->br_fleeCrumb) {
+		// back at the start of the trail and still no way: start over
+		bs->br_backtrack = qfalse;
+		bs->br_fleeCrumb = 0;
+		return qfalse;
+	}
+	// don't lay new trail over the one being followed
+	bs->br_trailTime = FloatTime() + 0.5f;
+	g_entities[bs->client].client->botIgnoreClipUntil = level.time + 300;
+	if (bot_br_debug.integer > 1)
+		G_Printf("BRBACK %d pos=(%.0f %.0f %.0f) step=%d/%d\n", bs->client, bs->origin[0], bs->origin[1],
+			bs->origin[2], bs->br_fleeStep, bs->br_fleeCrumb);
+	BotBR_MoveToRetreat(bs);
+	return qtrue;
 }
 
 void BotBR_Actions(bot_state_t *bs) {
@@ -1680,16 +1790,17 @@ void BotBR_Actions(bot_state_t *bs) {
 	BotBR_RecordTrail(bs);
 	if (!BotBR_IsRobber(bs)) {
 		bs->br_state = BRS_NONE;
-		if (!BotBR_Flee(bs))
-			BotBR_ClearSwingingDoor(bs);
+		BotBR_Flee(bs);
 		return;
 	}
-	if (bs->br_state == BRS_NONE && BotBR_ClearSwingingDoor(bs))
-		return;
 
 	if (bs->cur_ps.powerups[PW_GOLD]) {
-		BotBR_FinishEscape(bs);
 		bs->br_state = BRS_NONE;
+		if (BotBR_Backtrack(bs))
+			return;
+		BotBR_FinishEscape(bs);
+	} else {
+		bs->br_backtrack = qfalse;
 	}
 	BotBR_Unstick(bs);
 

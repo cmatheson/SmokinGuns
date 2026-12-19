@@ -431,8 +431,9 @@ void G_TouchTriggers( gentity_t *ent ) {
 				continue;
 
 			// a door's leaf is often clip with only a handle that stops
-			// shots; a bot walking into the door opens it
-			if ( ( ent->r.svFlags & SVF_BOT ) ) {
+			// shots; a bot walking into a shut door opens it (an open one
+			// it would only slam back in its own face)
+			if ( ( ent->r.svFlags & SVF_BOT ) && hit->moverState == MOVER_POS1 ) {
 				vec3_t bmins, bmaxs;
 				VectorAdd( mins, tv( -6, -6, 0 ), bmins );
 				VectorAdd( maxs, tv( 6, 6, 0 ), bmaxs );
