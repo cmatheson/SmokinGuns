@@ -6104,6 +6104,30 @@ void BotAIBlocked(bot_state_t *bs, bot_moveresult_t *moveresult, int activate) {
 
 	// get info for the entity that is blocking the bot
 	BotEntityInfo(moveresult->blockentity, &entinfo);
+	// another player in the way: step aside, both bots to their own right
+	// so two bots meeting head-on pass each other
+	if (moveresult->blocked && moveresult->blockentity >= 0 &&
+		moveresult->blockentity < MAX_CLIENTS && g_entities[moveresult->blockentity].inuse) {
+		VectorCopy(moveresult->movedir, hordir);
+		hordir[2] = 0;
+		if (VectorNormalize(hordir) < 0.1f) {
+			VectorSubtract(g_entities[moveresult->blockentity].r.currentOrigin, bs->origin, hordir);
+			hordir[2] = 0;
+			VectorNormalize(hordir);
+		}
+		CrossProduct(hordir, up, sideward);
+		// after a while try the other side
+		if (((int)(FloatTime() / 1.5f) + bs->client) & 1)
+			VectorNegate(sideward, sideward);
+		if (!trap_BotMoveInDirection(bs->ms, sideward, 400, MOVE_WALK)) {
+			VectorNegate(sideward, sideward);
+			trap_BotMoveInDirection(bs->ms, sideward, 400, MOVE_WALK);
+		}
+		moveresult->failure = qfalse;
+		VectorCopy(sideward, moveresult->movedir);
+		return;
+	}
+
 
 //	BotAI_Print(PRT_MESSAGE, g_entities[moveresult->blockentity].classname);
 	if (!Q_stricmp(g_entities[moveresult->blockentity].classname, "func_breakable")) {
