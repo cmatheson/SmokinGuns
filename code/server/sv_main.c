@@ -1137,10 +1137,13 @@ void SV_Frame( int msec ) {
 	// update ping based on the all received frames
 	SV_CalcPings();
 
-	if (com_dedicated->integer) SV_BotFrame (sv.time);
-
 	// run the game simulation in chunks
 	while ( sv.timeResidual >= frameMsec ) {
+		// let bots think before every chunk, not just once per call, so
+		// a server that falls behind (or runs at a high timescale) doesn't
+		// leave them reacting to several frames at once
+		if (com_dedicated->integer) SV_BotFrame (sv.time);
+
 		sv.timeResidual -= frameMsec;
 		svs.time += frameMsec;
 		sv.time += frameMsec;
