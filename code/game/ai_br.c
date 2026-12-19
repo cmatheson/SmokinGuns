@@ -1552,6 +1552,9 @@ static qboolean BotBR_WalkTo(bot_state_t *bs, const vec3_t point) {
 	trace_t tr;
 	float dist;
 
+	// on another floor isn't a straight walk away
+	if (fabs(point[2] - bs->origin[2]) > 48)
+		return qfalse;
 	VectorCopy(point, target);
 	target[2] = bs->origin[2];
 	VectorSubtract(target, bs->origin, dir);
