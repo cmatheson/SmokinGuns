@@ -1621,6 +1621,100 @@ static void BotBR_Unstick(bot_state_t *bs) {
 }
 
 /*
+Aims at the nearest bit of a breakable in the way and has a go at it with
+a weapon that can break it: a gun where there is one, as a knife swing goes
+over a low pane. qfalse when it can't be broken that way
+*/
+#define BR_SHOOT_CLEAR	40
+
+static float BotBR_DistToBox2D(const vec3_t p, const vec3_t mins, const vec3_t maxs) {
+	float d[2];
+	int i;
+
+	for (i = 0; i < 2; i++)
+		d[i] = p[i] < mins[i] ? mins[i] - p[i] : (p[i] > maxs[i] ? p[i] - maxs[i] : 0);
+	return sqrt(d[0] * d[0] + d[1] * d[1]);
+}
+
+qboolean BotBR_HitBreakable(bot_state_t *bs, int entnum) {
+	gentity_t *ent;
+	vec3_t aim, dir;
+	int i, weapon;
+
+	if (entnum < 0 || entnum >= ENTITYNUM_WORLD)
+		return qfalse;
+	ent = &g_entities[entnum];
+	if (ent->s.eType != ET_BREAKABLE || !ent->takedamage || ent->health <= 0)
+		return qfalse;
+	if (ent->s.weapon) {
+		if (ent->s.weapon == WP_DYNAMITE || !(bs->cur_ps.stats[STAT_WEAPONS] & (1 << ent->s.weapon)))
+			return qfalse;
+		weapon = ent->s.weapon;
+	} else {
+		for (weapon = WP_REM58; weapon < WP_DYNAMITE; weapon++)
+			if (weapon != WP_GATLING && (bs->cur_ps.stats[STAT_WEAPONS] & (1 << weapon)) && bs->cur_ps.ammo[weapon] > 0)
+				break;
+		if (weapon >= WP_DYNAMITE)
+			weapon = WP_KNIFE;
+	}
+	bs->weaponnum = weapon;
+	trap_EA_SelectWeapon(bs->client, weapon);
+	// the middle of a pane, eye height on a door or a boarded up window
+	for (i = 0; i < 2; i++)
+		aim[i] = Com_Clamp(ent->r.absmin[i] + 2, ent->r.absmax[i] - 2, bs->origin[i]);
+	if (ent->r.absmax[2] - ent->r.absmin[2] > 64)
+		aim[2] = Com_Clamp(ent->r.absmin[2] + 8, ent->r.absmax[2] - 8, bs->eye[2]);
+	else
+		aim[2] = (ent->r.absmin[2] + ent->r.absmax[2]) * 0.5f;
+	VectorSubtract(aim, bs->eye, dir);
+	vectoangles(dir, bs->ideal_viewangles);
+	VectorCopy(bs->ideal_viewangles, bs->viewangles);
+	trap_EA_View(bs->client, bs->viewangles);
+	if (bot_br_debug.integer > 1)
+		G_Printf("BRSHOOT %d ent=%d (%.0f %.0f %.0f)-(%.0f %.0f %.0f) c=%x health=%d aim=(%.0f %.0f %.0f) wp=%d ws=%d wt=%d btn=%x ammo=%d\n", bs->client, entnum, ent->r.absmin[0], ent->r.absmin[1], ent->r.absmin[2], ent->r.absmax[0], ent->r.absmax[1], ent->r.absmax[2], ent->r.contents, ent->health,
+			aim[0], aim[1], aim[2], bs->cur_ps.weapon, bs->cur_ps.weaponstate, bs->cur_ps.weaponTime, bs->lastucmd.buttons, bs->cur_ps.ammo[bs->cur_ps.weapon]);
+	// the muzzle sits out in front of the eye, past a pane right up close
+	if (weapon != WP_KNIFE && BotBR_DistToBox2D(bs->origin, ent->r.absmin, ent->r.absmax) < BR_SHOOT_CLEAR) {
+		dir[2] = 0;
+		VectorNormalize(dir);
+		VectorNegate(dir, dir);
+		trap_EA_Move(bs->client, dir, 200);
+		return qtrue;
+	}
+	// pistols fire once a press, so let go in between
+	if (bs->cur_ps.weapon == weapon && bs->cur_ps.weaponTime <= 0 && !(bs->lastucmd.buttons & BUTTON_ATTACK))
+		trap_EA_Attack(bs->client);
+	return qtrue;
+}
+
+/*
+The routing's map ignores breakables, so it sends bots through glass and
+boarded up windows; the movement code notices some of them, but not a
+robber off the map or one running with the gold: one that hasn't got
+anywhere for a second and is up against a breakable goes at it
+*/
+static qboolean BotBR_ShootObstacle(bot_state_t *bs) {
+	static const vec3_t mins = { -15, -15, -6 }, maxs = { 15, 15, 32 };
+	vec3_t dir, end;
+	trace_t tr;
+
+	if (Distance(bs->origin, bs->br_blockPos) > 24 || bs->enemy >= 0 || bs->br_state != BRS_NONE) {
+		VectorCopy(bs->origin, bs->br_blockPos);
+		bs->br_blockTime = FloatTime();
+		return qfalse;
+	}
+	if (FloatTime() - bs->br_blockTime < 1.0f)
+		return qfalse;
+	AngleVectors(bs->viewangles, dir, NULL, NULL);
+	dir[2] = 0;
+	VectorNormalize(dir);
+	VectorMA(bs->origin, 48, dir, end);
+	trap_Trace(&tr, bs->origin, mins, maxs, end, bs->entitynum, MASK_PLAYERSOLID);
+	if (tr.fraction >= 1.0f)
+		return qfalse;
+	return BotBR_HitBreakable(bs, tr.entityNum);
+}
+/*
 The routing's map sometimes stops short of the floor in front of a safe;
 from the nearest spot it knows, walk the last bit straight in when nothing
 is in the way
@@ -1922,6 +2016,8 @@ void BotBR_Actions(bot_state_t *bs) {
 	} else {
 		bs->br_backtrack = qfalse;
 	}
+	if (BotBR_ShootObstacle(bs))
+		return;
 	BotBR_Unstick(bs);
 
 	// lighting our own stick is the one time to stand next to dynamite

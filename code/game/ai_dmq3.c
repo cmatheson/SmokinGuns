@@ -6150,6 +6150,8 @@ void BotAIBlocked(bot_state_t *bs, bot_moveresult_t *moveresult, int activate) {
 #ifdef DEBUG
 		BotAI_Print(PRT_MESSAGE, "BREAKABLE\n");
 #endif
+		if (BotBR_HitBreakable(bs, moveresult->blockentity))
+			return;
 		bs->weaponnum = WP_KNIFE;
 
 		// generally, look into the direction of the breakable

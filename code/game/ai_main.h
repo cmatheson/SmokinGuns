@@ -296,6 +296,8 @@ typedef struct bot_state_s
 	int br_fleeStep;					// trail entries back the bot has got so far
 	vec3_t br_stuckPos;					// where the bot has been hanging around
 	float br_stuckTime;					// since when
+	vec3_t br_blockPos;					// where the bot last made headway, whatever it was doing
+	float br_blockTime;					// since when
 	vec3_t br_goal;						// the last objective handed to the goal code
 	int br_option;						// what the learned policy chose, BRO_*
 	float br_optionTime;				// when to choose again
