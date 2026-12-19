@@ -2229,7 +2229,9 @@ picks one of a few options from what it knows about the round, using a
 small neural network per team trained by self-play (scripts/train-br-
 policy.py). The scripted code above and below carries the option out. The
 weights come from botfiles/br_policy.txt; without that file, or with
-bot_br_policy 0, bots always take the scripted objective.
+bot_br_policy 0, bots always take the scripted objective. The default,
+bot_br_policy 3, uses it for defenders only: the scripted robbers rob the
+bank more reliably than the learned ones.
 ==================
 */
 
@@ -2758,7 +2760,7 @@ void BotBR_RegisterCvars(void) {
 	trap_Cvar_Register(&bot_br_objectives, "bot_br_objectives", "1", 0);
 	trap_Cvar_Register(&bot_br_debug, "bot_br_debug", "0", 0);
 	trap_Cvar_Register(&bot_br_hide, "bot_br_hide", "0", 0);
-	trap_Cvar_Register(&bot_br_policy, "bot_br_policy", "1", 0);
+	trap_Cvar_Register(&bot_br_policy, "bot_br_policy", "3", 0);
 	trap_Cvar_Register(&bot_br_explore, "bot_br_explore", "0", 0);
 	trap_Cvar_Register(&bot_br_record, "bot_br_record", "0", 0);
 }
