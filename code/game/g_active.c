@@ -240,6 +240,8 @@ Spectators will only interact with teleporters.
 ============
 */
 #ifdef SMOKINGUNS
+#define BOT_GOLD_REACH	52
+
 // is the client standing in a botclip brush?
 qboolean G_InBotclip( gentity_t *ent ) {
 	trace_t tr;
@@ -273,6 +275,14 @@ void G_TouchTriggers( gentity_t *ent ) {
 
 	VectorSubtract( ent->client->ps.origin, range, mins );
 	VectorAdd( ent->client->ps.origin, range, maxs );
+#ifdef SMOKINGUNS
+	// bots reach a little further for the gold, see below
+	if ( ent->r.svFlags & SVF_BOT ) {
+		static vec3_t botRange = { BOT_GOLD_REACH, BOT_GOLD_REACH, 52 };
+		VectorSubtract( ent->client->ps.origin, botRange, mins );
+		VectorAdd( ent->client->ps.origin, botRange, maxs );
+	}
+#endif
 
 	num = trap_EntitiesInBox( mins, maxs, touch, MAX_GENTITIES );
 
@@ -338,6 +348,19 @@ void G_TouchTriggers( gentity_t *ent ) {
 			}
 #endif
 
+#ifdef SMOKINGUNS
+			// gold often sits on a shelf or in a safe's base that a bot's
+			// feet bump into a step short of reach; a player just shuffles
+			// in, a bot gets the gold from there
+			if ( ( ent->r.svFlags & SVF_BOT ) && hit->item->giType == IT_POWERUP &&
+				hit->item->giTag == PW_GOLD ) {
+				vec3_t d;
+				VectorSubtract( ent->client->ps.origin, hit->r.currentOrigin, d );
+				if ( fabs( d[2] ) > 36 || d[0] * d[0] + d[1] * d[1] > BOT_GOLD_REACH * BOT_GOLD_REACH ) {
+					continue;
+				}
+			} else
+#endif
 			if ( !BG_PlayerTouchesItem( &ent->client->ps, &hit->s, level.time ) ) {
 				continue;
 			}
