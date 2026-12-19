@@ -614,11 +614,17 @@ static void CG_InterpolatePlayerState( qboolean grabAngles ) {
 	if ( grabAngles ) {
 		usercmd_t	cmd;
 		int			cmdNum;
+		pmove_t		pmv;
 
 		cmdNum = trap_GetCurrentCmdNumber();
 		trap_GetUserCmd( cmdNum, &cmd );
 
-		PM_UpdateViewAngles( out, &cmd );
+		pmv = cg_pmove;
+		pmv.ps = out;
+		pmv.cmd = cmd;
+		pmv.trace = CG_Trace;
+		pmv.pointcontents = CG_PointContents;
+		PM_UpdateViewAnglesPmove( &pmv );
 	}
 
 	// if the next frame is a teleport, we can't lerp to it
@@ -1180,7 +1186,7 @@ void CG_PredictPlayerState( void ) {
 		trap_GetUserCmd( cmdNum, &cg_pmove.cmd );
 
 		if ( cg_pmove.pmove_fixed ) {
-			PM_UpdateViewAngles( cg_pmove.ps, &cg_pmove.cmd );
+			PM_UpdateViewAnglesPmove( &cg_pmove );
 		}
 
 		// don't do anything if the time is before the snapshot player time
