@@ -453,7 +453,7 @@ extern	cvar_t	*cl_voipShowMeter;
 #ifdef SMOKINGUNS
 extern	cvar_t	*cl_voipShowSender;
 extern	cvar_t	*cl_voipSenderPos;
-extern	cvar_t	*cl_voipDefaultGain;
+extern	cvar_t	*cl_voipGain;
 #endif
 extern	cvar_t	*cl_voip;
 

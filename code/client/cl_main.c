@@ -46,7 +46,7 @@ cvar_t	*cl_voipCaptureMult;
 cvar_t	*cl_voipShowMeter;
 cvar_t	*cl_voipShowSender;
 cvar_t	*cl_voipSenderPos;
-cvar_t	*cl_voipDefaultGain;
+cvar_t	*cl_voipGain;
 cvar_t	*cl_voipProtocol;
 cvar_t	*cl_voip;
 #endif
@@ -3699,7 +3699,8 @@ void CL_Init( void ) {
 	cl_voipShowMeter = Cvar_Get ("cl_voipShowMeter", "1", CVAR_ARCHIVE);
 	cl_voipShowSender = Cvar_Get ("cl_voipShowSender", "1", CVAR_ARCHIVE);
 	cl_voipSenderPos = Cvar_Get ("cl_voipSenderPos", "0", CVAR_ARCHIVE);
-	cl_voipDefaultGain = Cvar_Get ("cl_voipDefaultGain", "0", CVAR_ARCHIVE);
+	cl_voipGain = Cvar_Get ("cl_voipGain", "1", CVAR_ARCHIVE);
+	Cvar_SetDescription( cl_voipGain, "Volume of other players' voices" );
 
 	cl_voip = Cvar_Get ("cl_voip", "1", CVAR_ARCHIVE);
 	Cvar_CheckRange( cl_voip, 0, 1, qtrue );

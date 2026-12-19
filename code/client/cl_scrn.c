@@ -357,6 +357,7 @@ SCR_DrawVoipMeter
 void SCR_DrawVoipMeter( void ) {
 	char	buffer[16];
 	char	string[256];
+	const char	*label;
 	int limit, i;
 
 	if (!cl_voipShowMeter->integer)
@@ -372,8 +373,13 @@ void SCR_DrawVoipMeter( void ) {
 	else if (!cl_voip->integer)
 		return;  // client has VoIP support disabled.
 
-	limit = (int) (clc.voipPower * 10.0f);
-	if (limit > 10)
+	// show the level in decibels, -50 dB to 0 dB, so speech moves the meter
+	limit = 0;
+	if (clc.voipPower > 0.0f)
+		limit = (int) ((10.0f * log10f(clc.voipPower) + 50.0f) / 5.0f);
+	if (limit < 0)
+		limit = 0;
+	else if (limit > 10)
 		limit = 10;
 
 	for (i = 0; i < limit; i++)
@@ -382,7 +388,14 @@ void SCR_DrawVoipMeter( void ) {
 		buffer[i++] = ' ';
 	buffer[i] = '\0';
 
-	sprintf( string, "VoIP: [%s]", buffer );
+	// +voipall sends to "all", +voipteam to a list of teammates
+	if (!Q_stricmp(cl_voipSendTarget->string, "all"))
+		label = "Talking to all";
+	else if (isdigit(cl_voipSendTarget->string[0]) || !Q_stricmp(cl_voipSendTarget->string, "none"))
+		label = "Talking to team";
+	else
+		label = "Talking";
+	Com_sprintf( string, sizeof(string), "%s [%s]", label, buffer );
 	SCR_DrawStringExt( 320 - strlen( string ) * 4, 10, 8, string, g_color_table[7], qtrue, qfalse );
 }
 

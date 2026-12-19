@@ -882,7 +882,7 @@ itemDef {
 	group grpControls
 	style 1
 	text "Game"
-	rect 260 205 220 25
+	rect 260 200 220 25
 	textalign ITEM_ALIGN_CENTER
 	textalignx 110
 	textaligny 20
@@ -898,7 +898,7 @@ itemDef {
 		type ITEM_TYPE_BIND
 		text "Minimize:"
 		cvar "minimize"
-		rect 260 230 220 25
+		rect 260 220 220 25
 		textalign ITEM_ALIGN_RIGHT
 		textalignx 110
 		textaligny 20
@@ -913,8 +913,8 @@ itemDef {
 	name chat
 	group grpControls
 	style 1
-	text "VoIP"
-	rect 260 255 220 25
+	text "Voice Chat"
+	rect 260 245 220 25
 	textalign ITEM_ALIGN_CENTER
 	textalignx 110
 	textaligny 20
@@ -928,9 +928,26 @@ itemDef {
 		name chat
 		group grpControls
 		type ITEM_TYPE_BIND
-		text "Send Voice:"
-		cvar "+voiprecord"
-		rect 260 280 220 25
+		text "Talk to All:"
+		cvar "+voipall"
+		rect 260 265 220 25
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 110
+		textaligny 20
+		textscale .28
+		forecolor 1 1 1 1
+		visible 0
+		mouseenter { show keyBindStatus }
+		mouseexit { hide keyBindStatus }
+		}
+
+itemDef {
+		name chat
+		group grpControls
+		type ITEM_TYPE_BIND
+		text "Talk to Team:"
+		cvar "+voipteam"
+		rect 260 285 220 25
 		textalign ITEM_ALIGN_RIGHT
 		textalignx 110
 		textaligny 20

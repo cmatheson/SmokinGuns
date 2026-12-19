@@ -688,7 +688,7 @@ static void CL_PlayVoip(int sender, int samplecnt, const byte *data, int flags)
 	if(flags & VOIP_DIRECT)
 	{
 		S_RawSamples(sender + 1, samplecnt, 48000, 2, 1,
-	             data, clc.voipGain[sender] + cl_voipDefaultGain->value, -1);
+	             data, clc.voipGain[sender] * cl_voipGain->value, -1);
 	}
 
 	if(flags & VOIP_SPATIAL)

@@ -3261,6 +3261,8 @@ static bind_t g_bindings[] =
 #else
 	{"messagemode4",	-1,					-1,		-1, -1},
 	{"+voiprecord",		-1,					-1,		-1, -1},
+	{"+voipall",		't',					-1,		-1, -1},
+	{"+voipteam",		'v',					-1,		-1, -1},
 	{"minimize",		-1,					-1,		-1, -1}
 #endif
 };

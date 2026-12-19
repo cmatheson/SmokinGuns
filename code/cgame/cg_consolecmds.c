@@ -99,6 +99,60 @@ static void CG_Viewpos_f (void) {
 }
 
 
+#ifdef SMOKINGUNS
+/*
+=================
+Push-to-talk voice chat
+
++voipall talks to everyone, +voipteam to your own side (dead players
+waiting for the next round included). Without teams, team voice goes to
+everyone, like team chat.
+=================
+*/
+static int CG_TeamSide( int team ) {
+	if ( team == TEAM_RED_SPECTATOR ) {
+		return TEAM_RED;
+	}
+	if ( team == TEAM_BLUE_SPECTATOR ) {
+		return TEAM_BLUE;
+	}
+	return team;
+}
+
+static void CG_VoipAllDown_f( void ) {
+	trap_Cvar_Set( "cl_voipSendTarget", "all" );
+	trap_SendConsoleCommand( "+voiprecord\n" );
+}
+
+static void CG_VoipTeamDown_f( void ) {
+	char	targets[MAX_CLIENTS * 4];
+	int		i, side;
+
+	side = CG_TeamSide( cgs.clientinfo[ cg.clientNum ].team );
+	if ( cgs.gametype < GT_TEAM ) {
+		CG_VoipAllDown_f();
+		return;
+	}
+
+	targets[0] = '\0';
+	for ( i = 0; i < cgs.maxclients; i++ ) {
+		if ( i == cg.clientNum || !cgs.clientinfo[i].infoValid ) {
+			continue;
+		}
+		if ( CG_TeamSide( cgs.clientinfo[i].team ) == side ) {
+			Q_strcat( targets, sizeof( targets ), va( "%d,", i ) );
+		}
+	}
+	// a target list that matches nobody, rather than an empty one
+	trap_Cvar_Set( "cl_voipSendTarget", targets[0] ? targets : "none" );
+	trap_SendConsoleCommand( "+voiprecord\n" );
+}
+
+static void CG_VoipUp_f( void ) {
+	trap_SendConsoleCommand( "-voiprecord\n" );
+}
+#endif
+
 static void CG_ScoresDown_f( void ) {
 
 #ifdef SMOKINGUNS
@@ -777,6 +831,12 @@ static consoleCommand_t	commands[] = {
 	{ "prevskin", CG_TestModelPrevSkin_f },
 	{ "viewpos", CG_Viewpos_f },
 	{ "+scores", CG_ScoresDown_f },
+#ifdef SMOKINGUNS
+	{ "+voipall", CG_VoipAllDown_f },
+	{ "-voipall", CG_VoipUp_f },
+	{ "+voipteam", CG_VoipTeamDown_f },
+	{ "-voipteam", CG_VoipUp_f },
+#endif
 	{ "-scores", CG_ScoresUp_f },
 #ifndef SMOKINGUNS
 	{ "+zoom", CG_ZoomDown_f },
