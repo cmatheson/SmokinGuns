@@ -437,7 +437,10 @@ void G_TouchTriggers( gentity_t *ent ) {
 				vec3_t bmins, bmaxs;
 				VectorAdd( mins, tv( -6, -6, 0 ), bmins );
 				VectorAdd( maxs, tv( 6, 6, 0 ), bmaxs );
-				if ( !trap_EntityContact( bmins, bmaxs, hit ) && !G_CanEntityBeActivated( ent, hit, qtrue ) )
+				// not a trapdoor from on top of it: it swings up with the bot
+				// on it and wedges it in the ceiling
+				if ( ( ent->client->ps.groundEntityNum == hit->s.number ||
+					!trap_EntityContact( bmins, bmaxs, hit ) ) && !G_CanEntityBeActivated( ent, hit, qtrue ) )
 					continue;
 			} else if(!G_CanEntityBeActivated(ent, hit, qtrue))
 				continue;
