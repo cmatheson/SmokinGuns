@@ -41,6 +41,7 @@ set(GAME_SOURCES
     ${SOURCE_DIR}/game/ai_chat.c
     ${SOURCE_DIR}/game/ai_cmd.c
     ${SOURCE_DIR}/game/ai_dmnet.c
+    ${SOURCE_DIR}/game/ai_br.c
     ${SOURCE_DIR}/game/ai_dmq3.c
     ${SOURCE_DIR}/game/ai_main.c
     ${SOURCE_DIR}/game/ai_team.c

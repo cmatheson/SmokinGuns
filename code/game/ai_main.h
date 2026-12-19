@@ -165,6 +165,8 @@ typedef struct bot_orient_s {
 #endif
 
 //bot state
+#define BR_TRAIL_LEN 32
+
 typedef struct bot_state_s
 {
 	int inuse;										//true if this state is used by a bot client
@@ -276,6 +278,21 @@ typedef struct bot_state_s
 	int heard_target;
 	float heard_until;
 	vec3_t heard_position;
+	// Bank Robbery objectives (ai_br.c)
+	int br_state;
+	int br_door;
+	float br_stateTime;
+	float br_nextBreach;
+	float br_debugTime;
+	vec3_t br_retreat;
+	vec3_t br_trail[BR_TRAIL_LEN];		// where the bot walked recently, newest at br_trailHead - 1
+	int br_trailHead, br_trailCount;
+	float br_trailTime;
+	int br_lastArea;
+	float br_fleeUntil;					// running from burning dynamite until then
+	vec3_t br_danger;					// where that dynamite is
+	int br_fleeCrumb;					// trail entries back to run to, 0 when not using the trail
+	int br_fleeStep;					// trail entries back the bot has got so far					// last area with reachabilities the bot stood in
 #endif
 	//
 	int character;									//the bot character

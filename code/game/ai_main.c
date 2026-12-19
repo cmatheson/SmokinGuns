@@ -47,6 +47,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 //
 #include "ai_main.h"
 #include "ai_dmq3.h"
+#include "ai_br.h"
 #include "ai_chat.h"
 #include "ai_cmd.h"
 #include "ai_dmnet.h"
@@ -1605,6 +1606,7 @@ int BotAIStartFrame(int time) {
 	trap_Cvar_Update(&bot_hearing_wallfire);
 	trap_Cvar_Update(&bot_br_buy_dynamite);
 	trap_Cvar_Update(&bot_br_teamplan);
+	BotBR_UpdateCvars();
 	trap_Cvar_Update(&bot_br_freeze_defenders);
 	trap_Cvar_Update(&bot_enemy_lock_time);
 
@@ -1902,6 +1904,7 @@ int BotAISetup( int restart ) {
 	trap_Cvar_Register(&bot_hearing_wallfire, "bot_hearing_wallfire", "1", 0);
 	trap_Cvar_Register(&bot_br_buy_dynamite, "bot_br_buy_dynamite", "1", 0);
 	trap_Cvar_Register(&bot_br_teamplan, "bot_br_teamplan", "3", 0);
+	BotBR_RegisterCvars();
 	trap_Cvar_Register(&bot_br_freeze_defenders, "bot_br_freeze_defenders", "0", 0);
 	trap_Cvar_Register(&bot_enemy_lock_time, "bot_enemy_lock_time", "3.0", 0);
 	trap_Cvar_Register(&bot_developer, "bot_developer", "0", CVAR_CHEAT);

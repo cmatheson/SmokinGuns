@@ -67,6 +67,7 @@ was gekauft, welcher Gegner verfolgt und welche Waffe benutzt wird.
 //
 #include "ai_main.h"
 #include "ai_dmq3.h"
+#include "ai_br.h"
 #include "ai_chat.h"
 #include "ai_cmd.h"
 #include "ai_dmnet.h"
@@ -2686,6 +2687,11 @@ BotWantsToRetreat
 */
 int BotWantsToRetreat(bot_state_t *bs) {
 	aas_entityinfo_t entinfo;
+#ifdef SMOKINGUNS
+	int brDecision = BotBR_WantsToRetreat(bs);
+	if (brDecision >= 0)
+		return brDecision;
+#endif
 #ifndef SMOKINGUNS
 	if (gametype == GT_CTF) {
 		//always retreat when carrying a CTF flag
@@ -2746,6 +2752,11 @@ BotWantsToChase
 ==================
 */
 int BotWantsToChase(bot_state_t *bs) {
+#ifdef SMOKINGUNS
+	int brDecision = BotBR_WantsToChase(bs);
+	if (brDecision >= 0)
+		return brDecision;
+#endif
 #ifndef SMOKINGUNS
 	aas_entityinfo_t entinfo;
 
@@ -6128,7 +6139,6 @@ void BotAIBlocked(bot_state_t *bs, bot_moveresult_t *moveresult, int activate) {
 		return;
 	}
 
-
 //	BotAI_Print(PRT_MESSAGE, g_entities[moveresult->blockentity].classname);
 	if (!Q_stricmp(g_entities[moveresult->blockentity].classname, "func_breakable")) {
 #ifdef DEBUG
@@ -7075,6 +7085,9 @@ void BotDeathmatchAI(bot_state_t *bs, float thinktime) {
 	}
 	//if the bot removed itself :)
 	if (!bs->inuse) return;
+#ifdef SMOKINGUNS
+	BotBR_Actions(bs);
+#endif
 	//if the bot executed too many AI nodes
 	if (i >= MAX_NODESWITCHES) {
 		trap_BotDumpGoalStack(bs->gs);
