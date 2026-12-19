@@ -3829,6 +3829,22 @@ static void UI_Update(const char *name) {
 	}
 }
 
+#ifdef SMOKINGUNS
+/*
+===============
+UI_InHostedGame
+
+True when this client is in a game on the server it is running itself
+===============
+*/
+static qboolean UI_InHostedGame( void ) {
+	uiClientState_t	cstate;
+
+	trap_GetClientState( &cstate );
+	return cstate.connState >= CA_CONNECTED && trap_Cvar_VariableValue( "sv_running" ) != 0;
+}
+#endif
+
 static void UI_RunMenuScript(char **args) {
 	const char *name, *name2;
 	char buff[1024];
@@ -3856,6 +3872,17 @@ static void UI_RunMenuScript(char **args) {
 			}
 #endif
 
+#ifdef SMOKINGUNS
+			// the host changing the map from inside the game: the same
+			// server keeps running, so drop the old bots and go back to playing
+			if (UI_InHostedGame()) {
+				trap_Cvar_Set( "dedicated", "0" );
+				trap_Cmd_ExecuteText( EXEC_APPEND, "kick allbots\n" );
+				Menus_CloseAll();
+				trap_Key_SetCatcher( trap_Key_GetCatcher() & ~KEYCATCH_UI );
+				trap_Cvar_Set( "cl_paused", "0" );
+			}
+#endif
 			trap_Cvar_SetValue( "g_gametype", Com_Clamp( 0, GT_MAX_GAME_TYPE-1, uiInfo.gameTypes[ui_netGameType.integer].gtEnum ) );
 #ifndef SMOKINGUNS
 			trap_Cvar_Set("g_redTeam", UI_Cvar_VariableString("ui_teamName"));
@@ -3917,6 +3944,11 @@ static void UI_RunMenuScript(char **args) {
 					trap_Cmd_ExecuteText( EXEC_APPEND, buff );
 				}
 			}
+#ifdef SMOKINGUNS
+		} else if (Q_stricmp(name, "createServerBack") == 0) {
+			// back to the in-game menu when changing the map, else the main menu
+			Menus_ActivateByName( UI_InHostedGame() ? "ingame" : "main" );
+#endif
 		} else if (Q_stricmp(name, "updateSPMenu") == 0) {
 			UI_SetCapFragLimits(qtrue);
 			UI_MapCountByGameType(qtrue);

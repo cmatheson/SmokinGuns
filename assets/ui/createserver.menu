@@ -13,7 +13,7 @@ menuDef {
 	focusColor 1 .75 0 1
     	style 1
     	border 1
-	onEsc { close createserver ; open main }
+	onEsc { close createserver ; uiScript createServerBack }
 	onOpen { setitemcolor fadebox backcolor 0 0 0 1 ; 
 	//playlooped "music/fla_mp03.wav" ;
 	fadeout fadebox ; 
@@ -465,6 +465,9 @@ itemDef {
 	// dedicated is a special cvar in that as soon as it is set, the game goes to console only so the ui catches this one specifically
 	cvar "ui_dedicated"
 	cvarFloatList { "No" 0 "LAN" 1 "Internet" 2 }
+	// can't switch to a dedicated server from inside the game
+	cvarTest "sv_running"
+	hideCvar { "1" }
 	rect 447 375 128 12 
 	textalign ITEM_ALIGN_RIGHT
 	textalignx 80
@@ -496,7 +499,7 @@ itemDef {
   	name normal
 	group grpsettings
       	type ITEM_TYPE_NUMERICFIELD
-	text "Roundtime:"
+	text "Round minutes:"
 	cvar "g_roundtime"
       	rect 447 405 128 12 
       	textalign ITEM_ALIGN_RIGHT
@@ -1315,7 +1318,7 @@ itemDef {
       	background "ui/wq3_assets/menu_back.tga"
 	rect 16 427 100 40 
       	visible 1 
-      	action {  close createserver ; open main }
+      	action {  close createserver ; uiScript createServerBack }
 	mouseEnter { hide back ; show back_alt ; fadein message_back }
     	}
 
@@ -1329,7 +1332,7 @@ itemDef {
       	visible 0
 	type ITEM_TYPE_BUTTON
       	mouseExit { hide back_alt ; show back ; fadeout message_back }	  
-      	action { close createserver ; open main }	  
+      	action { close createserver ; uiScript createServerBack }	  
     	}
 
 
