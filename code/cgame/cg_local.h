@@ -881,6 +881,7 @@ typedef struct {
 
 	//weaponselect additions
 	int		markedweapon;
+	int		weaponShowTime;	// switched right away: show the list until then
 	int		lastusedweapon;
 	int		mousesensitivity;
 	int		duelstartsound;

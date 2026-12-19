@@ -4354,6 +4354,7 @@ Switch to the weapon marked in the weapon selection
 */
 void CG_SelectMarkedWeapon( void ) {
 	playerState_t *ps = &cg.snap->ps;
+	int marked = cg.markedweapon;
 
 	if ( !cg.markedweapon ) {
 		return;
@@ -4388,6 +4389,13 @@ void CG_SelectMarkedWeapon( void ) {
 	cg.weaponSelectTime = cg.time;
 	cg.markedweapon = 0;
 
+	if ( !cg_weaponSelectConfirm.integer ) {
+		// already switched; leave the list up for a moment to show it
+		cg.markedweapon = marked;
+		cg.weaponShowTime = cg.time + WEAPON_SELECT_TIME;
+		return;
+	}
+
 	trap_Cvar_Set("cl_menu", "0");
 }
 
@@ -4411,11 +4419,17 @@ static void CheckWeaponChange(void){
 		}
 		delay++;
 
-		if(Menu_IsKeyDown("+attack")) {
+		if(!cg_weaponSelectConfirm.integer) {
+			// the weapon is already out; the list is only for show
+			if(cg.time > cg.weaponShowTime || cg.time < cg.weaponShowTime - WEAPON_SELECT_TIME
+				|| Menu_IsKeyDown("+attack") || trap_Key_IsDown(K_ESCAPE)) {
+				cg.markedweapon = 0;
+			}
+		} else if(Menu_IsKeyDown("+attack")) {
 			CG_SelectMarkedWeapon();
 		}
 
-		if(trap_Key_IsDown(K_ESCAPE)) {
+		if(cg_weaponSelectConfirm.integer && trap_Key_IsDown(K_ESCAPE)) {
 			cg.markedweapon = 0;
 			trap_Cvar_Set("cl_menu", "0");
 			// signal BUTTON_CHOOSE_CANCEL to the server
