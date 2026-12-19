@@ -64,6 +64,8 @@ if(NOT PRODUCT_VERSION)
             OUTPUT_VARIABLE GIT_TAG
             OUTPUT_STRIP_TRAILING_WHITESPACE
             ERROR_QUIET)
+        # release tags are the version with a v in front, e.g. v0.1.3.0
+        string(REGEX REPLACE "^v" "" GIT_TAG "${GIT_TAG}")
 
         if(NOT GIT_TAG STREQUAL "${PRODUCT_VERSION}")
             execute_process(
