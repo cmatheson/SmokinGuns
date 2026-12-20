@@ -3241,6 +3241,8 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 	bot_goal_t goal;
     qboolean goback = qtrue;
 
+	// some paths below return without moving, so never hand back stack garbage
+	memset(&moveresult, 0, sizeof(moveresult));
 	attackentity = bs->enemy;
 	//get the enemy entity info
 	BotEntityInfo(attackentity, &entinfo);
@@ -6119,6 +6121,9 @@ void BotAIBlocked(bot_state_t *bs, bot_moveresult_t *moveresult, int activate) {
 //		return;
 //	}
 
+	// nothing below can use an entity number that isn't one
+	if (moveresult->blockentity < 0 || moveresult->blockentity >= MAX_GENTITIES)
+		return;
 	// get info for the entity that is blocking the bot
 	BotEntityInfo(moveresult->blockentity, &entinfo);
 	// another player in the way: step aside, both bots to their own right
