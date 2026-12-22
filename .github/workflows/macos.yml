@@ -15,12 +15,6 @@ on:
 permissions:
   contents: write
 
-env:
-  # the official Smokin' Guns 1.1 release, for its game data; the MD5 is the
-  # one published on https://www.smokin-guns.org/downloads
-  SG_DATA_URL: https://www.smokin-guns.org/downloads/Smokin_Guns_1.1.zip
-  SG_DATA_MD5: f6eac64fa534fa9ff121dda5fd2dba44
-
 jobs:
   macos:
     name: macOS app
@@ -35,28 +29,16 @@ jobs:
       run: brew install ninja
 
     - name: Cache Smokin' Guns 1.1
-      id: data-cache
       uses: actions/cache@v4
       with:
-        path: Smokin_Guns_1.1.zip
-        key: sg-data-${{ env.SG_DATA_MD5 }}
+        path: build-data
+        key: gamedata-1.1
 
-    - name: Download Smokin' Guns 1.1
-      if: steps.data-cache.outputs.cache-hit != 'true'
-      run: curl -fsSL --retry 3 -o Smokin_Guns_1.1.zip "$SG_DATA_URL"
-
-    - name: Unpack Smokin' Guns 1.1
-      run: |
-        sum=$(md5 -q Smokin_Guns_1.1.zip)
-        if [ "$sum" != "$SG_DATA_MD5" ]; then
-          echo "Smokin_Guns_1.1.zip has MD5 $sum, expected $SG_DATA_MD5"
-          exit 1
-        fi
-        unzip -q Smokin_Guns_1.1.zip \
-          "Smokin' Guns 1.1/baseq3/*" "Smokin' Guns 1.1/smokinguns/*" -d sgdata
+    - name: Get Smokin' Guns 1.1
+      run: scripts/fetch-data.sh
 
     - name: Build
-      run: scripts/build-release.sh "$PWD/sgdata/Smokin' Guns 1.1"
+      run: scripts/build-release.sh
 
     - name: Upload artifact
       uses: actions/upload-artifact@v4

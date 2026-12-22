@@ -81,9 +81,11 @@ Changes from the official Smokin' Guns 1.1 (2012)
 Building
 ----
 
-The release builds need a copy of the official Smokin' Guns 1.1 for its game
-data, in `SmokinGuns.orig` (download it from
-<https://www.smokin-guns.org/downloads>).
+The release builds need the game data from the official Smokin' Guns 1.1.
+`scripts/fetch-data.sh` downloads it into `SmokinGuns.orig`, from the unmodified
+copy kept in this repository's
+[gamedata-1.1 release](https://github.com/jewel/SmokinGuns/releases/tag/gamedata-1.1)
+or, failing that, from <https://www.smokin-guns.org/downloads>.
 
 * Linux: `scripts/release-chroot.sh` builds in a Debian bullseye chroot.
 * Windows: `scripts/build-windows.sh` cross-builds with MinGW-w64.
