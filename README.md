@@ -12,14 +12,17 @@ Smokin' Guns team, who hold the Smokin' Guns name.  The official game is at
 Download
 ----
 
-**[Releases page](https://github.com/jewel/SmokinGuns/releases)**
+**[Latest release](https://github.com/jewel/SmokinGuns/releases/latest)**
 
-Each build is a single file with the game data inside, so there is nothing
-else to install:
+Each build is a single file with the whole game inside.  There is nothing else
+to download or install:
 
-* Linux (x86_64): `smokinguns-linux-x86_64`.  Mark it executable and run it.
-* Windows (x86_64): `smokinguns-windows-x86_64.exe`
-* macOS (Apple Silicon and Intel): `smokinguns-macos.zip`.  This one is built
+* Linux (x86_64): [smokinguns-linux-x86_64](https://github.com/jewel/SmokinGuns/releases/latest/download/smokinguns-linux-x86_64).
+  Mark it executable and run it.
+* Windows (x86_64):
+  [smokinguns-windows-x86_64.exe](https://github.com/jewel/SmokinGuns/releases/latest/download/smokinguns-windows-x86_64.exe)
+* macOS (Apple Silicon and Intel):
+  [smokinguns-macos.zip](https://github.com/jewel/SmokinGuns/releases/latest/download/smokinguns-macos.zip).  This one is built
   by GitHub Actions and has not been tested yet.  The app isn't notarized, so
   right-click it and pick Open the first time.
 
@@ -99,7 +102,8 @@ Making a release
 2. Tag the commit with the version, e.g. `v0.1.3.0`, and push the tag.
 3. GitHub Actions builds Linux, Windows and macOS and attaches them to a draft
    release.
-4. Try the builds, then publish the draft.
+4. Try the builds, then publish the draft with "Set as the latest release"
+   ticked: the download links above go to whichever release that is.
 
 License
 ----
