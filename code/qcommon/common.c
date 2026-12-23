@@ -2393,14 +2393,14 @@ void Com_ExecuteCfg(void)
 			// the handicap setting is gone from the menus for now
 			Cvar_Set("handicap", "100");
 		}
-		if (Cvar_VariableIntegerValue("com_cfgversion") < 3)
+		if (Cvar_VariableIntegerValue("com_cfgversion") == 3)
 		{
-			// the scope key is gone (the Sharps always has its scope); e opens doors like f
-			Cbuf_ExecuteText(EXEC_NOW, "bind e +button7\n");
-			Cbuf_ExecuteText(EXEC_NOW, "unbind ENTER\n");
+			// version 3 had no scope key and took these binds away
+			Cbuf_ExecuteText(EXEC_NOW, "bind e +button2\n");
+			Cbuf_ExecuteText(EXEC_NOW, "bind ENTER +button2\n");
 		}
-		Cvar_Get("com_cfgversion", "3", CVAR_ARCHIVE);
-		Cvar_Set("com_cfgversion", "3");
+		Cvar_Get("com_cfgversion", "4", CVAR_ARCHIVE);
+		Cvar_Set("com_cfgversion", "4");
 #endif
 		Cbuf_ExecuteText(EXEC_NOW, "exec autoexec.cfg\n");
 		Cbuf_Execute();

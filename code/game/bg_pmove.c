@@ -2681,6 +2681,21 @@ static void PM_WeaponAction( int *weapon, int *weaponTime, int *weaponstate, qbo
 		//return;
 	}
 
+	// check for getting the scope on the weapon
+	if ( pm->cmd.buttons & BUTTON_USE_HOLDABLE && !(pm->ps->oldbuttons & BUTTON_USE_HOLDABLE) &&
+		pm->ps->weapon == WP_SHARPS) {
+		if(pm->ps->powerups[PW_SCOPE]){
+			if(pm->ps->powerups[PW_SCOPE]==1)
+				pm->ps->powerups[PW_SCOPE] = -2;
+			else
+				pm->ps->powerups[PW_SCOPE] = -1;
+
+			PM_StartWeaponAnim(WP_ANIM_SPECIAL, weapon2, qfalse, qfalse);
+			PM_AddEvent(EV_SCOPE_PUT);
+			*weaponTime += PM_AnimLength(WP_ANIM_SPECIAL, weapon2);
+			return;
+		}
+	}
 
 	// finish scope action
 	if(pm->ps->powerups[PW_SCOPE] < 0){
@@ -3768,14 +3783,6 @@ void PmoveSingle (pmove_t *pmove) {
 	vec3_t origin; //just to save origin for PM_Freeze
 #endif
 	pm = pmove;
-
-#ifdef SMOKINGUNS
-	// a player who has bought a scope always has it on the Sharps rifle:
-	// there is no fitting it by hand
-	if ( pm->ps->powerups[PW_SCOPE] && ( pm->ps->stats[STAT_WEAPONS] & ( 1 << WP_SHARPS ) ) ) {
-		pm->ps->powerups[PW_SCOPE] = 2;
-	}
-#endif
 
 	// this counter lets us debug movement problems with a journal
 	// by setting a conditional breakpoint fot the previous frame
