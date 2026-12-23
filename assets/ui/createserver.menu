@@ -19,6 +19,7 @@ menuDef {
 	fadeout fadebox ; 
 	//transition mappreview 7 127 190 1 7 57 190 141 20 10 ; 
 	uiScript loadArenas ;
+	uiScript setupLoad ;
 	hide accept_alt ; 
 	show accept ;
 	hide back_alt ;
@@ -363,7 +364,7 @@ itemDef {
 	group grpsettings
         type ITEM_TYPE_NUMERICFIELD
 	text "Score Limit:"
-	cvar "scorelimit" 
+	cvar "setup_scorelimit" 
 	ownerdrawflag UI_SHOW_NETANYTEAMGAME  
  	rect 447 315 128 12 
 	textalign ITEM_ALIGN_RIGHT
@@ -380,7 +381,7 @@ itemDef {
 	group grpsettings
 	type ITEM_TYPE_NUMERICFIELD
 	text "Frag Limit:"
-	cvar "fraglimit"
+	cvar "setup_fraglimit"
 	ownerdrawflag UI_SHOW_NETANYNONTEAMGAME 
       	rect 447 315 128 12 
       	textalign ITEM_ALIGN_RIGHT
@@ -397,7 +398,7 @@ itemDef {
 	group grpsettings
 	type ITEM_TYPE_NUMERICFIELD
 	text "Duel Limit:"
-	cvar "duellimit"
+	cvar "setup_duellimit"
 	ownerdrawflag UI_SHOW_NETANYDUELGAME 
       	rect 447 315 128 12 
       	textalign ITEM_ALIGN_RIGHT
@@ -414,7 +415,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_NUMERICFIELD
 	text "Time Limit:"
-	cvar "timelimit"
+	cvar "setup_timelimit"
       	rect 447 330 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
@@ -431,7 +432,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_YESNO
 	text "Friendly Fire:"
-	cvar "g_friendlyfire"
+	cvar "setup_g_friendlyFire"
       	rect 447 345 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
@@ -446,7 +447,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_YESNO
 	text "Pure Server:"
-	cvar "sv_pure"
+	cvar "setup_sv_pure"
       	rect 447 360 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
@@ -454,6 +455,8 @@ itemDef {
 	textscale .25        
       	forecolor 1 1 1 1
       	visible 1  
+    		mouseEnter { fadein message_nextmap }
+	mouseExit { fadeout message_nextmap }
     	}
 
     itemDef {
@@ -484,7 +487,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_YESNO
 	text "Force Chasecam:"
-	cvar "g_chaseonly"
+	cvar "setup_g_chaseonly"
       	rect 447 390 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
@@ -500,7 +503,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_NUMERICFIELD
 	text "Round minutes:"
-	cvar "g_roundtime"
+	cvar "setup_g_roundtime"
       	rect 447 405 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
@@ -518,7 +521,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_YESNO
 	text "Enable Trios:"
-	cvar "g_enabletrio"
+	cvar "setup_du_enabletrio"
       	rect 447 390 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
@@ -534,7 +537,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_YESNO
 	text "Force Trios:"
-	cvar "g_forcetrio"
+	cvar "setup_du_forcetrio"
       	rect 447 405 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
@@ -554,7 +557,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_EDITFIELD
 	text "Host Name:"
-	cvar "sv_hostname"
+	cvar "setup_sv_hostname"
 	maxChars 32
 	maxPaintChars 10
       	rect 447 60 128 12 
@@ -573,7 +576,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_YESNO
 	text "Auto Download:"
-	cvar "sv_allowdownload"
+	cvar "setup_sv_allowDownload"
 	rect 447 75 128 12 
 	textalign ITEM_ALIGN_RIGHT
 	textalignx 80
@@ -588,7 +591,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_YESNO
 	text "Enable Voting:"
-	cvar "g_allowvote"
+	cvar "setup_g_allowVote"
       	rect 447 90 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
@@ -605,7 +608,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_NUMERICFIELD
 	text "Maximum Players:"
-	cvar "sv_maxclients"
+	cvar "setup_sv_maxclients"
       	rect 447 105 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
@@ -614,6 +617,8 @@ itemDef {
 	textscale .25        
       	forecolor 1 1 1 1
       	visible 1  
+    		mouseEnter { fadein message_nextmap }
+	mouseExit { fadeout message_nextmap }
     	}
 
 
@@ -623,7 +628,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_NUMERICFIELD
 	text "Minimum Ping:"
-	cvar "sv_minping"
+	cvar "setup_sv_minPing"
       	rect 447 120 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
@@ -639,7 +644,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_NUMERICFIELD
 	text "Maximum Ping:"
-	cvar "sv_maxping"
+	cvar "setup_sv_maxPing"
       	rect 447 135 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
@@ -655,7 +660,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_YESNO
 	text "Force Join:"
-	cvar "g_teamautojoin"
+	cvar "setup_g_teamAutoJoin"
       	rect 447 150 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
@@ -670,7 +675,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_YESNO
 	text "Even Teams:"
-	cvar "g_teamforcebalance"
+	cvar "setup_g_teamForceBalance"
       	rect 447 165 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
@@ -685,7 +690,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_YESNO
 	text "Specs are Flies:"
-	cvar "g_specsareflies"
+	cvar "setup_g_specsareflies"
       	rect 447 180 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
@@ -700,7 +705,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_YESNO
 	text "Split Chat:"
-	cvar "g_splitchat"
+	cvar "setup_g_splitChat"
       	rect 447 195 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
@@ -715,7 +720,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_YESNO
 	text "Synchronous Client:"
-	cvar "g_synchronousclients"
+	cvar "setup_g_synchronousClients"
       	rect 447 210 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
@@ -730,11 +735,11 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_NUMERICFIELD
 	text "Max Rate:"
-	cvar "sv_maxrate"
+	cvar "setup_sv_maxRate"
       	rect 447 225 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
-	maxchars 4
+	maxchars 6
       	textaligny 12
 	textscale .25        
       	forecolor 1 1 1 1
@@ -746,7 +751,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_NUMERICFIELD
 	text "Zombie Time:"
-	cvar "sv_zombietime"
+	cvar "setup_sv_zombietime"
       	rect 447 240 128 12 
 	maxchars 4
       	textalign ITEM_ALIGN_RIGHT
@@ -762,7 +767,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_NUMERICFIELD
 	text "Reconnect Limit:"
-	cvar "sv_reconnectlimit"
+	cvar "setup_sv_reconnectlimit"
 	maxchars 4
       	rect 447 255 128 12 
       	textalign ITEM_ALIGN_RIGHT
@@ -775,25 +780,10 @@ itemDef {
     itemDef {
       	name expert
 	group grpsettings
- 	type ITEM_TYPE_YESNO
-	text "Require Password:"
-	cvar "g_needpassword"
-      	rect 447 270 128 12 
-      	textalign ITEM_ALIGN_RIGHT
-      	textalignx 80
-      	textaligny 12
-	textscale .25        
-      	forecolor 1 1 1 1
-      	visible 1  
-    	}
-
-    itemDef {
-      	name expert
-	group grpsettings
       	type 4
 	text "Password:"
-	cvar "g_password"
-      	rect 447 285 128 12 
+	cvar "setup_g_password"
+      	rect 447 270 128 12 
 	maxchars 10
 	maxPaintChars 10
       	textalign ITEM_ALIGN_RIGHT
@@ -1364,6 +1354,36 @@ itemDef {
 
 
 
+// changes the game being played; only there when hosting one
+itemDef {
+	name apply
+	text "Apply"
+	type 1
+	style WINDOW_STYLE_FILLED
+	background "ui/wq3_assets/button.tga"
+	rect 424 433 96 24
+	textalign 1
+	textalignx 48
+	textaligny 20
+	textscale .3
+	forecolor 1 1 1 1
+	backcolor 1 1 1 1
+	visible 1
+	cvarTest "sv_running"
+	showCvar { "1" }
+	action { close createserver ; uiScript setupApply }
+	mouseEnter { show apply_alt ; fadein message_apply }
+	mouseExit { hide apply_alt ; fadeout message_apply }
+	}
+itemDef {
+	name apply_alt
+	style WINDOW_STYLE_SHADER
+	background "ui/wq3_assets/button_selected.tga"
+	rect 424 433 96 24
+	visible 0
+	decoration
+	}
+
 //	MESSAGES	//
 
 itemDef {
@@ -1377,6 +1397,8 @@ itemDef {
 	textaligny 25
 	textscale .3
 	text "Exit to Main Menu"
+	cvarTest "sv_running"
+	hideCvar { "1" }
 	forecolor 1 1 1 1
 	decoration 
 	visible 0
@@ -1393,6 +1415,76 @@ itemDef {
 	textaligny 25
 	textscale .3
 	text "Start Server"
+	cvarTest "sv_running"
+	hideCvar { "1" }
+	forecolor 1 1 1 1
+	decoration 
+	visible 0
+	}
+
+itemDef {
+	name message_back
+	group grpmessage
+	style 0 
+	rect 270 430 128 30
+	textalign 1
+	textstyle 3
+	textalignx 0
+	textaligny 25
+	textscale .3
+	text "Back Without Changing Anything"
+	cvarTest "sv_running"
+	showCvar { "1" }
+	forecolor 1 1 1 1
+	decoration 
+	visible 0
+	}
+
+itemDef {
+	name message_accept
+	group grpmessage
+	style 0 
+	rect 270 430 128 30
+	textalign 1
+	textstyle 3
+	textalignx 0
+	textaligny 25
+	textscale .3
+	text "Start the Map Over With These Settings"
+	cvarTest "sv_running"
+	showCvar { "1" }
+	forecolor 1 1 1 1
+	decoration 
+	visible 0
+	}
+
+itemDef {
+	name message_apply
+	group grpmessage
+	style 0 
+	rect 270 430 128 30
+	textalign 1
+	textstyle 3
+	textalignx 0
+	textaligny 25
+	textscale .3
+	text "Restarts Only for a New Map or Gametype"
+	forecolor 1 1 1 1
+	decoration 
+	visible 0
+	}
+
+itemDef {
+	name message_nextmap
+	group grpmessage
+	style 0 
+	rect 270 430 128 30
+	textalign 1
+	textstyle 3
+	textalignx 0
+	textaligny 25
+	textscale .3
+	text "Takes Effect When a Map Starts"
 	forecolor 1 1 1 1
 	decoration 
 	visible 0
@@ -1469,7 +1561,7 @@ itemDef {
 	textalignx 0
 	textaligny 25
 	textscale .3
-	text "Click to toggle botnames, human, or closed slots"
+	text "Click for a Bot, a Human or Closed"
 	forecolor 1 1 1 1
 	decoration 
 	visible 0

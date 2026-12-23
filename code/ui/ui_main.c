@@ -3894,6 +3894,283 @@ static qboolean UI_InHostedGame( void ) {
 	trap_GetClientState( &cstate );
 	return cstate.connState >= CA_CONNECTED && trap_Cvar_VariableValue( "sv_running" ) != 0;
 }
+
+/*
+===============================================================================
+
+The game setup screen (createserver.menu)
+
+The host uses the same screen to start a game and to change it while it is
+being played. Its fields edit setup_* copies of the server cvars, so a half
+typed number never reaches the running game: typing a time limit of 10 goes
+through 1, which could end the match. The copies are loaded when the screen
+opens and written back by Apply or Start.
+
+===============================================================================
+*/
+typedef struct {
+	const char	*name;
+	const char	*defaultValue;	// shown until the game module has created the cvar
+	qboolean	needsMap;		// can only change when a map starts
+	char		pending[MAX_CVAR_VALUE_STRING];	// applied, waiting for the next map
+	qboolean	isPending;
+} setupCvar_t;
+
+static setupCvar_t setupCvars[] = {
+	{ "scorelimit", "10" },
+	{ "fraglimit", "20" },
+	{ "duellimit", "3" },
+	{ "timelimit", "0" },
+	{ "g_roundtime", "4" },
+	{ "g_friendlyFire", "1" },
+	{ "g_chaseonly", "0" },
+	{ "du_enabletrio", "0" },
+	{ "du_forcetrio", "0" },
+	{ "sv_pure", "1", qtrue },
+	{ "sv_maxclients", "64", qtrue },
+	{ "sv_hostname", "noname" },
+	{ "sv_allowDownload", "0" },
+	{ "g_allowVote", "1" },
+	{ "sv_minPing", "0" },
+	{ "sv_maxPing", "0" },
+	{ "g_teamAutoJoin", "0" },
+	{ "g_teamForceBalance", "0" },
+	{ "g_specsareflies", "1" },
+	{ "g_splitChat", "1" },
+	{ "g_synchronousClients", "0" },
+	{ "sv_maxRate", "0" },
+	{ "sv_zombietime", "2" },
+	{ "sv_reconnectlimit", "3" },
+	{ "g_password", "" },
+};
+
+// what the bot slots and the skill were when the screen was opened in a game
+static struct {
+	int		client[2][PLAYERS_PER_TEAM];	// client number of the bot in the slot, or -1
+	int		value[2][PLAYERS_PER_TEAM];
+	int		skill;
+} setupBots;
+
+static char *setupSlotCvars[2] = { "ui_redteam%i", "ui_blueteam%i" };
+
+static void UI_SetupLoadCvars( void ) {
+	char	value[MAX_CVAR_VALUE_STRING];
+	int		i;
+
+	for ( i = 0; i < ARRAY_LEN( setupCvars ); i++ ) {
+		setupCvar_t *cv = &setupCvars[i];
+
+		trap_Cvar_VariableStringBuffer( cv->name, value, sizeof( value ) );
+		if ( cv->isPending ) {
+			Q_strncpyz( value, cv->pending, sizeof( value ) );
+		} else if ( !value[0] ) {
+			Q_strncpyz( value, cv->defaultValue, sizeof( value ) );
+		}
+		trap_Cvar_Set( va( "setup_%s", cv->name ), value );
+	}
+}
+
+/*
+===============
+UI_SetupWriteCvars
+
+Writes only what differs, as the server announces every change to the players
+===============
+*/
+static void UI_SetupWriteCvars( qboolean startingMap ) {
+	char	value[MAX_CVAR_VALUE_STRING];
+	char	current[MAX_CVAR_VALUE_STRING];
+	int		i;
+
+	for ( i = 0; i < ARRAY_LEN( setupCvars ); i++ ) {
+		setupCvar_t *cv = &setupCvars[i];
+
+		trap_Cvar_VariableStringBuffer( va( "setup_%s", cv->name ), value, sizeof( value ) );
+		if ( !value[0] ) {
+			Q_strncpyz( value, cv->defaultValue, sizeof( value ) );
+		}
+		trap_Cvar_VariableStringBuffer( cv->name, current, sizeof( current ) );
+
+		if ( cv->needsMap && !startingMap ) {
+			cv->isPending = strcmp( value, current ) != 0;
+			Q_strncpyz( cv->pending, value, sizeof( cv->pending ) );
+			continue;
+		}
+		cv->isPending = qfalse;
+		if ( strcmp( value, current ) ) {
+			trap_Cvar_Set( cv->name, value );
+		}
+	}
+}
+
+/*
+===============
+UI_SetupBotOnClient
+
+The slot value (see UI_DrawTeamMember) for the bot playing as this client, or 0
+===============
+*/
+static int UI_SetupBotOnClient( int client, int *team ) {
+	char	info[MAX_INFO_STRING];
+	char	name[MAX_NAME_LENGTH];
+	int		i;
+
+	trap_GetConfigString( CS_PLAYERS + client, info, sizeof( info ) );
+	if ( !info[0] || !Info_ValueForKey( info, "skill" )[0] ) {
+		return 0;	// only bots have a skill
+	}
+	*team = atoi( Info_ValueForKey( info, "t" ) );
+	Q_strncpyz( name, Info_ValueForKey( info, "n" ), sizeof( name ) );
+	// the second Clint in a game is called "Clint *"
+	for ( i = strlen( name ) - 1; i > 0 && ( name[i] == '*' || name[i] == ' ' ); i-- ) {
+		name[i] = '\0';
+	}
+
+	for ( i = 0; i < UI_GetNumBots(); i++ ) {
+		char *bot = UI_GetBotInfoByNumber( i );
+
+		if ( !Q_stricmp( Info_ValueForKey( bot, "name" ), name ) ||
+			!Q_stricmp( Info_ValueForKey( bot, "funname" ), name ) ) {
+			return i + 2;
+		}
+	}
+	return 0;
+}
+
+/*
+===============
+UI_SetupLoadGame
+
+Shows the game being played: its type, map, team names and bots
+===============
+*/
+static void UI_SetupLoadGame( void ) {
+	char	mapname[MAX_QPATH];
+	int		gametype = trap_Cvar_VariableValue( "g_gametype" );
+	int		i, side, slot, value, team;
+	int		used[2] = { 0, 0 };
+
+	for ( i = 0; i < uiInfo.numGameTypes; i++ ) {
+		if ( uiInfo.gameTypes[i].gtEnum == gametype ) {
+			ui_netGameType.integer = i;
+			trap_Cvar_Set( "ui_netGameType", va( "%d", i ) );
+			trap_Cvar_Set( "ui_actualNetGameType", va( "%d", gametype ) );
+			break;
+		}
+	}
+	UI_MapCountByGameType( qfalse );
+
+	trap_Cvar_VariableStringBuffer( "mapname", mapname, sizeof( mapname ) );
+	for ( i = 0; i < uiInfo.mapCount; i++ ) {
+		if ( uiInfo.mapList[i].active && !Q_stricmp( uiInfo.mapList[i].mapLoadName, mapname ) ) {
+			Menu_SetFeederSelection( NULL, FEEDER_ALLMAPS, UI_GetIndexFromSelection( i ), "createserver" );
+			break;
+		}
+	}
+
+	trap_Cvar_Set( "ui_redteam", UI_Cvar_VariableString( "g_redteam" ) );
+	trap_Cvar_Set( "ui_blueteam", UI_Cvar_VariableString( "g_blueteam" ) );
+	setupBots.skill = trap_Cvar_VariableValue( "g_spSkill" );
+
+	for ( side = 0; side < 2; side++ ) {
+		for ( slot = 0; slot < PLAYERS_PER_TEAM; slot++ ) {
+			setupBots.client[side][slot] = -1;
+		}
+	}
+	// bots that don't fit in the slots just stay out of this screen's hands
+	for ( i = 0; i < MAX_CLIENTS; i++ ) {
+		value = UI_SetupBotOnClient( i, &team );
+		if ( !value ) {
+			continue;
+		}
+		if ( gametype < GT_TEAM ) {
+			// without teams the screen lists blue 1, red 1, blue 2, ...
+			side = used[1] <= used[0];
+		} else if ( team == TEAM_RED || team == TEAM_RED_SPECTATOR ) {
+			side = 0;
+		} else if ( team == TEAM_BLUE || team == TEAM_BLUE_SPECTATOR ) {
+			side = 1;
+		} else {
+			continue;
+		}
+		if ( used[side] < PLAYERS_PER_TEAM ) {
+			slot = used[side]++;
+			setupBots.client[side][slot] = i;
+			setupBots.value[side][slot] = value;
+			trap_Cvar_Set( va( setupSlotCvars[side], slot + 1 ), va( "%i", value ) );
+		}
+	}
+	for ( side = 0; side < 2; side++ ) {
+		for ( slot = used[side]; slot < PLAYERS_PER_TEAM; slot++ ) {
+			const char *cvar = va( setupSlotCvars[side], slot + 1 );
+
+			// a bot that isn't in the game: leave the place for a player
+			if ( trap_Cvar_VariableValue( cvar ) > 1 ) {
+				trap_Cvar_Set( cvar, "1" );
+			}
+		}
+	}
+}
+
+/*
+===============
+UI_SetupNeedsMap
+
+True when another map or gametype was picked than the one being played
+===============
+*/
+static qboolean UI_SetupNeedsMap( void ) {
+	return uiInfo.gameTypes[ui_netGameType.integer].gtEnum != (int)trap_Cvar_VariableValue( "g_gametype" ) ||
+		Q_stricmp( uiInfo.mapList[ui_currentNetMap.integer].mapLoadName, UI_Cvar_VariableString( "mapname" ) );
+}
+
+/*
+===============
+UI_SetupApply
+
+Changes the game being played without restarting it
+===============
+*/
+static void UI_SetupApply( void ) {
+	static const char	*names[2] = { "Red", "Blue" };
+	static const char	*nameCvars[2] = { "g_redteam", "g_blueteam" };
+	int			skill = trap_Cvar_VariableValue( "g_spSkill" );
+	qboolean	teams = trap_Cvar_VariableValue( "g_gametype" ) >= GT_TEAM;
+	int			side, slot, pass, team;
+	char		name[MAX_CVAR_VALUE_STRING];
+
+	UI_SetupWriteCvars( qfalse );
+
+	for ( side = 0; side < 2; side++ ) {
+		trap_Cvar_VariableStringBuffer( side ? "ui_blueteam" : "ui_redteam", name, sizeof( name ) );
+		if ( name[0] && strcmp( name, UI_Cvar_VariableString( nameCvars[side] ) ) ) {
+			trap_Cvar_Set( nameCvars[side], name );
+		}
+	}
+
+	// kick the bots that go before adding the ones that come, to have room
+	for ( pass = 0; pass < 2; pass++ ) {
+		for ( side = 0; side < 2; side++ ) {
+			for ( slot = 0; slot < PLAYERS_PER_TEAM; slot++ ) {
+				int value = trap_Cvar_VariableValue( va( setupSlotCvars[side], slot + 1 ) );
+				int client = setupBots.client[side][slot];
+
+				if ( client >= 0 && value == setupBots.value[side][slot] && skill == setupBots.skill ) {
+					continue;
+				}
+				if ( pass == 0 ) {
+					// it may have left while the screen was open
+					if ( client >= 0 && UI_SetupBotOnClient( client, &team ) == setupBots.value[side][slot] ) {
+						trap_Cmd_ExecuteText( EXEC_APPEND, va( "kicknum %i\n", client ) );
+					}
+				} else if ( value > 1 ) {
+					trap_Cmd_ExecuteText( EXEC_APPEND, va( "addbot %s %i %s\n",
+						UI_GetBotNameByNumber( value - 2 ), skill, teams ? names[side] : "" ) );
+				}
+			}
+		}
+	}
+}
 #endif
 
 static void UI_RunMenuScript(char **args) {
@@ -3904,7 +4181,14 @@ static void UI_RunMenuScript(char **args) {
 #ifndef SMOKINGUNS
 		if (Q_stricmp(name, "StartServer") == 0) {
 #else
-		if (Q_stricmp(name, "StartServer") == 0 ||
+		if (Q_stricmp(name, "setupApply") == 0 && UI_InHostedGame() && !UI_SetupNeedsMap()) {
+			UI_SetupApply();
+			trap_Key_SetCatcher( trap_Key_GetCatcher() & ~KEYCATCH_UI );
+			trap_Key_ClearStates();
+			trap_Cvar_Set( "cl_paused", "0" );
+			Menus_CloseAll();
+		} else if (Q_stricmp(name, "StartServer") == 0 ||
+			Q_stricmp(name, "setupApply") == 0 ||
 			Q_stricmp(name, "SkirmishStart") == 0) {
 #endif
 			int i, clients, oldclients;
@@ -3920,6 +4204,7 @@ static void UI_RunMenuScript(char **args) {
 			} else {
 				trap_Cvar_Set("ui_singlePlayerActive", "0");
 				trap_Cvar_SetValue( "dedicated", Com_Clamp( 0, 2, ui_dedicated.integer ) );
+				UI_SetupWriteCvars( qtrue );
 			}
 #endif
 
@@ -3945,6 +4230,12 @@ static void UI_RunMenuScript(char **args) {
 			trap_Cmd_ExecuteText( EXEC_APPEND, va( "wait ; wait ; map %s\n", uiInfo.mapList[ui_currentNetMap.integer].mapLoadName ) );
 			skill = trap_Cvar_VariableValue( "g_spSkill" );
 			// set max clients based on spots
+#ifdef SMOKINGUNS
+			// the new value is still latched until the map starts
+			if (Q_stricmp(name, "SkirmishStart"))
+				oldclients = trap_Cvar_VariableValue( "setup_sv_maxclients" );
+			else
+#endif
 			oldclients = trap_Cvar_VariableValue( "sv_maxClients" );
 			clients = 0;
 			for (i = 0; i < PLAYERS_PER_TEAM; i++) {
@@ -3997,8 +4288,14 @@ static void UI_RunMenuScript(char **args) {
 			}
 #ifdef SMOKINGUNS
 		} else if (Q_stricmp(name, "createServerBack") == 0) {
-			// back to the in-game menu when changing the map, else the main menu
+			// back to the in-game menu when hosting a game, else the main menu
+			if (UI_InHostedGame())
+				trap_Cvar_SetValue( "g_spSkill", setupBots.skill );
 			Menus_ActivateByName( UI_InHostedGame() ? "ingame" : "main" );
+		} else if (Q_stricmp(name, "setupLoad") == 0) {
+			UI_SetupLoadCvars();
+			if (UI_InHostedGame())
+				UI_SetupLoadGame();
 #endif
 		} else if (Q_stricmp(name, "updateSPMenu") == 0) {
 			UI_SetCapFragLimits(qtrue);
