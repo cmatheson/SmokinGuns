@@ -2134,7 +2134,7 @@ qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
 
 			if ( key == K_END || key == K_KP_END) {// ( tolower(key) == 'e' && trap_Key_IsDown( K_CTRL ) ) ) {
 				item->cursorPos = len;
-				if(item->cursorPos > editPtr->maxPaintChars) {
+				if(editPtr->maxPaintChars && item->cursorPos > editPtr->maxPaintChars) {
 					editPtr->paintOffset = len - editPtr->maxPaintChars;
 				}
 				return qtrue;
