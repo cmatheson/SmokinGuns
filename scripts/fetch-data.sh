@@ -1,6 +1,6 @@
 #!/bin/bash
 # Gets the official Smokin' Guns 1.1 release, for its game data. Our own
-# mirror (the gamedata-1.1 release on GitHub) is tried first, then the
+# mirror (the gamedata-1.1 release on GitHub, tagged v1.1) is tried first, then the
 # official site. The zip is kept in build-data for the next run.
 #
 # usage: scripts/fetch-data.sh [DATA_DIR]
@@ -15,7 +15,7 @@ zip=$src/build-data/Smokin_Guns_1.1.zip
 # as published on https://www.smokin-guns.org/downloads
 md5=f6eac64fa534fa9ff121dda5fd2dba44
 urls=(
-	https://github.com/jewel/SmokinGuns/releases/download/gamedata-1.1/Smokin_Guns_1.1.zip
+	https://github.com/jewel/SmokinGuns/releases/download/v1.1/Smokin_Guns_1.1.zip
 	https://www.smokin-guns.org/downloads/Smokin_Guns_1.1.zip
 )
 
