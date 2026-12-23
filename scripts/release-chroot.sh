@@ -42,7 +42,13 @@ if ! mountpoint -q "$ROOT/proc"; then
 	sudo mount -t proc proc "$ROOT/proc"
 	mounts+=("$ROOT/proc")
 fi
-bind /dev "$ROOT/dev"
+# in a container /dev/null and friends can be mounts of their own, so take
+# those along; as a slave, so that unmounting it leaves the real /dev alone
+if ! mountpoint -q "$ROOT/dev"; then
+	sudo mount --rbind /dev "$ROOT/dev"
+	mounts+=("$ROOT/dev")
+	sudo mount --make-rslave "$ROOT/dev"
+fi
 bind "$src" "$ROOT/src"
 bind "$data" "$ROOT/data"
 sudo cp /etc/resolv.conf "$ROOT/etc/resolv.conf"
