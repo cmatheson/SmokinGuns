@@ -98,9 +98,9 @@ Making a release
 
 1. Bump `PROJECT_VERSION` in `cmake/identity.cmake`.
 2. Tag the commit with the version, e.g. `v0.1.3.0`, and push the tag.
-3. GitHub Actions builds the macOS app and makes a draft release with it.
-4. Build Linux and Windows locally, add `dist/smokinguns-linux-x86_64` and
-   `dist/smokinguns-windows-x86_64.exe` to the draft, and publish it.
+3. GitHub Actions builds Linux, Windows and macOS and attaches them to a draft
+   release.
+4. Try the builds, then publish the draft.
 
 License
 ----

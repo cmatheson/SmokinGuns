@@ -1,0 +1,87 @@
+# Builds the single-file releases for Linux, Windows and macOS.
+#
+# A push to the main branch only checks that they build: each one is over
+# 400 MB, too big to keep as workflow artifacts. A version tag (v0.1.3.0 and
+# so on) also makes a draft release and attaches the builds to it, ready to
+# be published by hand.
+name: Build
+
+on:
+  push:
+    branches: [jewelfork]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # made first, so that the builds don't race to create it
+  draft:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+    - name: Create the draft
+      run: |
+        gh release view "$TAG" || gh release create "$TAG" --draft --verify-tag \
+          --title "Smokin' Guns (unofficial) $TAG" \
+          --notes "Unofficial builds. See the README for what differs from Smokin' Guns 1.1."
+
+  build:
+    name: ${{ matrix.name }}
+    needs: draft
+    # the draft job is skipped when there is no tag
+    if: ${{ !cancelled() && needs.draft.result != 'failure' }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - name: Linux
+          runner: ubuntu-24.04
+          deps: sudo apt-get update && sudo apt-get install -y debootstrap
+          build: scripts/release-chroot.sh
+          file: dist/smokinguns-linux-x86_64
+        - name: Windows
+          runner: ubuntu-24.04
+          deps: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 ninja-build
+          build: scripts/build-windows.sh
+          file: dist/smokinguns-windows-x86_64.exe
+        - name: macOS
+          runner: macos-15
+          deps: brew install ninja
+          build: scripts/build-release.sh
+          file: dist/smokinguns-macos.zip
+    runs-on: ${{ matrix.runner }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        # the version check in CMakeLists.txt needs the tags
+        fetch-depth: 0
+
+    - name: Install build tools
+      run: ${{ matrix.deps }}
+
+    - name: Cache Smokin' Guns 1.1
+      uses: actions/cache@v4
+      with:
+        path: build-data
+        key: gamedata-1.1
+
+    - name: Get Smokin' Guns 1.1
+      run: scripts/fetch-data.sh
+
+    - name: Build
+      run: ${{ matrix.build }}
+
+    - name: Attach to the draft release
+      if: startsWith(github.ref, 'refs/tags/v')
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: gh release upload "$GITHUB_REF_NAME" "${{ matrix.file }}" --clobber
