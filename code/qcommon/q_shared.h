@@ -63,7 +63,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 // PRODUCT_VERSION will be used for sg_version cvar
 #ifndef PRODUCT_VERSION
-  #define PRODUCT_VERSION	"0.1.3.1"
+  #define PRODUCT_VERSION	"0.1.3.2"
 #endif
 #ifndef PRODUCT_RELEASE
   #define PRODUCT_RELEASE	__DATE__

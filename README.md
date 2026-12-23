@@ -23,7 +23,7 @@ else to install:
   by GitHub Actions and has not been tested yet.  The app isn't notarized, so
   right-click it and pick Open the first time.
 
-Version: 0.1.3.1
+Version: 0.1.3.2
 
 Changes from the official Smokin' Guns 1.1 (2012)
 ----
@@ -63,7 +63,8 @@ Changes from the official Smokin' Guns 1.1 (2012)
 * 64 players by default.
 * A join window when a map starts, with your name, face, the team rosters
   and team buttons.  Players who pick a team during buy time play that round.
-* The host can change map from the in-game menu.  Rounds are 2 minutes.
+* The host can change the settings, bots, map and gametype of a running game
+  from Game Setup in the in-game menu.
 * When the host leaves, everyone is disconnected instead of being left
   waiting.
 
