@@ -2399,8 +2399,14 @@ void Com_ExecuteCfg(void)
 			Cbuf_ExecuteText(EXEC_NOW, "bind e +button2\n");
 			Cbuf_ExecuteText(EXEC_NOW, "bind ENTER +button2\n");
 		}
-		Cvar_Get("com_cfgversion", "4", CVAR_ARCHIVE);
-		Cvar_Set("com_cfgversion", "4");
+		if (Cvar_VariableIntegerValue("com_cfgversion") < 5 &&
+			Cvar_VariableIntegerValue("g_roundtime") == 2)
+		{
+			// rounds are back to the original 4 minutes
+			Cvar_Set("g_roundtime", "4");
+		}
+		Cvar_Get("com_cfgversion", "5", CVAR_ARCHIVE);
+		Cvar_Set("com_cfgversion", "5");
 #endif
 		Cbuf_ExecuteText(EXEC_NOW, "exec autoexec.cfg\n");
 		Cbuf_Execute();
