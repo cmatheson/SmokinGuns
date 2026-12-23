@@ -52,8 +52,8 @@ Changes from the official Smokin' Guns 1.1 (2012)
 * Weapons switch right away from the mouse wheel and number keys, and the
   weapon list is shown briefly when you do.
 * Zoom sensitivity matches the zoom.
-* The Sharps rifle always has its scope, and the scope is gone from the buy
-  menu.  E opens doors as well as F.
+* A scope you buy goes on the Sharps rifle by itself, with no key to fit it.
+  E opens doors as well as F.
 * Steadier movement: fixed 125 Hz physics and a 250 fps cap.
 * Riding out wifi stalls of up to 2 seconds without freezing the player.
 * 44.1 kHz sound.
@@ -84,7 +84,7 @@ Building
 The release builds need the game data from the official Smokin' Guns 1.1.
 `scripts/fetch-data.sh` downloads it into `SmokinGuns.orig`, from the unmodified
 copy kept in this repository's
-[gamedata-1.1 release](https://github.com/jewel/SmokinGuns/releases/tag/gamedata-1.1)
+[gamedata-1.1 release](https://github.com/jewel/SmokinGuns/releases/tag/v1.1)
 or, failing that, from <https://www.smokin-guns.org/downloads>.
 
 * Linux: `scripts/release-chroot.sh` builds in a Debian bullseye chroot.
