@@ -13,7 +13,7 @@ SDL_VERSION=2.32.8
 data=${1:-$src/SmokinGuns.orig}
 data=$(cd "$data" && pwd)
 
-packages=ca-certificates,curl,ninja-build,pkg-config,python3,binutils,gcc,libc6-dev,\
+packages=ca-certificates,curl,git,ninja-build,pkg-config,python3,binutils,gcc,libc6-dev,\
 libx11-dev,libxext-dev,libxrandr-dev,libxcursor-dev,libxi-dev,libxinerama-dev,libxss-dev,\
 libxxf86vm-dev,libxfixes-dev,libwayland-dev,libxkbcommon-dev,wayland-protocols,\
 libegl1-mesa-dev,libgl1-mesa-dev,libgles2-mesa-dev,libpulse-dev,libasound2-dev,\
