@@ -3770,8 +3770,9 @@ void PmoveSingle (pmove_t *pmove) {
 	pm = pmove;
 
 #ifdef SMOKINGUNS
-	// the Sharps rifle always has its scope on: no buying or fitting it
-	if ( pm->ps->stats[STAT_WEAPONS] & ( 1 << WP_SHARPS ) ) {
+	// a player who has bought a scope always has it on the Sharps rifle:
+	// there is no fitting it by hand
+	if ( pm->ps->powerups[PW_SCOPE] && ( pm->ps->stats[STAT_WEAPONS] & ( 1 << WP_SHARPS ) ) ) {
 		pm->ps->powerups[PW_SCOPE] = 2;
 	}
 #endif

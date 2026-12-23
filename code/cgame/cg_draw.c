@@ -3777,8 +3777,7 @@ static void CG_SetupItemMenu(void){
 		if(cg.snap->ps.powerups[PW_BELT])
 			belt = 2;
 
-		if ( item->weapon_sort != cg.menustat
-			|| (item->giType == IT_POWERUP && item->giTag == PW_SCOPE)){
+		if ( item->weapon_sort != cg.menustat){
 			continue;
 		};
 
@@ -3913,8 +3912,7 @@ static gitem_t *CG_GetBuyItem(void){
 	item = bg_itemlist+1;
 
 	for(j = 0; item->classname; item++){
-		if ( item->weapon_sort != cg.menustat
-			|| (item->giType == IT_POWERUP && item->giTag == PW_SCOPE) )
+		if ( item->weapon_sort != cg.menustat )
 			continue;
 		j++;
 
