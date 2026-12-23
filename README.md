@@ -23,7 +23,7 @@ else to install:
   by GitHub Actions and has not been tested yet.  The app isn't notarized, so
   right-click it and pick Open the first time.
 
-Version: 0.1.3.0
+Version: 0.1.3.1
 
 Changes from the official Smokin' Guns 1.1 (2012)
 ----
