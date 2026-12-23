@@ -54,7 +54,9 @@ jobs:
           build: scripts/build-windows.sh
           file: dist/smokinguns-windows-x86_64.exe
         - name: macOS
-          runner: macos-15
+          # the build is universal either way, and the Apple Silicon runners
+          # are often too busy to pick a job up at all
+          runner: macos-15-intel
           deps: brew install ninja
           build: scripts/build-release.sh
           file: dist/smokinguns-macos.zip
