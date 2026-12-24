@@ -19,6 +19,8 @@ cmake=${CMAKE:-cmake}
 build=${BUILD_DIR:-$src/build-release}
 dist=$src/dist
 
+# macOS still ships bash 3.2, where set -u rejects expanding an empty array;
+# hence the ${extra[@]+...} below
 extra=()
 strip=strip
 arch=$(uname -m)
@@ -53,7 +55,7 @@ done
 	-DUSE_RENDERER_DLOPEN=OFF \
 	-DUSE_HTTP=OFF \
 	-DUSE_OPENAL=OFF \
-	"${extra[@]}" \
+	${extra[@]+"${extra[@]}"} \
 	${SDL2_DIR:+-DSDL2_DIR="$SDL2_DIR"}
 "$cmake" --build "$build"
 
@@ -92,9 +94,10 @@ python3 "$src/scripts/make-pak.py" "$stage/data.pk3" "${args[@]}"
 if [ $os = macos ]; then
 	# appending to a Mach-O breaks its signature, so the pak goes in the
 	# bundle's Resources, where Sys_EmbeddedPakPath looks for it
-	app=$dist/Smokin\' Guns.app
+	app="$dist/Smokin' Guns.app"
 	rm -rf "$app"
 	cp -R "$out/$exe.app" "$app"
+	cp "$stage/$exe" "$app/Contents/MacOS/$exe"
 	cp "$stage/data.pk3" "$app/Contents/Resources/smokinguns.pk3"
 	codesign --force --deep --sign - --entitlements "$src/cmake/entitlements.plist" "$app"
 	(cd "$dist" && rm -f smokinguns-macos.zip && ditto -c -k --keepParent "Smokin' Guns.app" smokinguns-macos.zip)
