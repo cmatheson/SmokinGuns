@@ -22,9 +22,10 @@ to download or install:
 * Windows (x86_64):
   [smokinguns-windows-x86_64.exe](https://github.com/jewel/SmokinGuns/releases/latest/download/smokinguns-windows-x86_64.exe)
 * macOS (Apple Silicon and Intel):
-  [smokinguns-macos.zip](https://github.com/jewel/SmokinGuns/releases/latest/download/smokinguns-macos.zip).  This one is built
-  by GitHub Actions and has not been tested yet.  The app isn't notarized, so
-  right-click it and pick Open the first time.
+  [smokinguns-macos.zip](https://github.com/jewel/SmokinGuns/releases/latest/download/smokinguns-macos.zip).  The app
+  isn't notarized, so macOS blocks it the first time: try to open it, then go
+  to System Settings > Privacy & Security and click Open Anyway.  (Before
+  macOS 15, right-click it and pick Open instead.)
 
 Version: 0.1.3.2
 
@@ -91,7 +92,9 @@ or, failing that, from <https://www.smokin-guns.org/downloads>.
 
 * Linux: `scripts/release-chroot.sh` builds in a Debian bullseye chroot.
 * Windows: `scripts/build-windows.sh` cross-builds with MinGW-w64.
-* macOS: `scripts/build-release.sh` on a Mac.
+* macOS: `scripts/build-release.sh` on a Mac with Xcode's command line tools,
+  CMake and Ninja (`brew install cmake ninja`).  The app runs on both Apple
+  Silicon and Intel.
 
 The results land in `dist/`.
 
@@ -101,7 +104,9 @@ Making a release
 1. Bump `PROJECT_VERSION` in `cmake/identity.cmake`.
 2. Tag the commit with the version, e.g. `v0.1.3.0`, and push the tag.
 3. GitHub Actions builds Linux, Windows and macOS and attaches them to a draft
-   release.
+   release.  When GitHub has no macOS runner free, that build is retried by
+   itself; the zip from a Mac can also be attached by hand with
+   `gh release upload v0.1.3.0 dist/smokinguns-macos.zip`.
 4. Try the builds, then publish the draft with "Set as the latest release"
    ticked: the download links above go to whichever release that is.
 

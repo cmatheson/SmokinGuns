@@ -1,0 +1,36 @@
+# GitHub's free macOS runners are sometimes so busy that a job is given up on
+# after 15 minutes without having started. When that happens to the macOS
+# build, queue it again, up to 5 attempts in all. A build that did start and
+# then failed is left alone.
+name: Retry macOS
+
+on:
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.run_attempt < 5
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+    steps:
+    - name: Queue the macOS build again if it never got a runner
+      run: |
+        gh api "repos/$GH_REPO/actions/runs/$RUN/jobs" \
+          --jq '.jobs[] | select(.name == "macOS" and .conclusion == "cancelled" and (.steps | length) == 0) | .id' |
+        while read -r job; do
+          # a run cancelled by hand looks the same but for this message
+          if gh api "repos/$GH_REPO/check-runs/$job/annotations" --jq '.[].message' |
+            grep -q 'not acquired by Runner'
+          then
+            gh run rerun --job "$job"
+          fi
+        done
